@@ -1956,7 +1956,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Known limits:** one vault per deployment (Spaces chosen by env); a Space other than the owner's would share his
   notes if listed. `index.md` insertion rewrites that one file in place after a re-read (a Hermes edit in the same
   instant could be lost there; notes themselves are append-only). Long notes with many chunks (the Hermes release
-  clip) are the nearest neighbour of many questions (6 of the 15 eval misses at @1). No PDF/Office import. Scripted
+  clip) are the nearest neighbour of many questions (top 1 in 5 of the 6 eval misses at @1). No PDF/Office import. Scripted
   journeys check the citation from the tool result and log, not from model prose (that is the live check).
 - **Conflicts:** `selectBuiltinToolsForRun` filter chain + options, `CORE_BUILTIN_TOOL_NAMES`, `BUILTIN_TOOL_NAMES`,
   `APPROVAL_EXEMPT_TOOLS`/`OUTSIDE_RUN_SAFE_BUILTIN_TOOLS`/`OWN_STATE_RESULT_TOOLS`, `toolUsageLine`,
@@ -1965,6 +1965,10 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Markers (`ops/post-sync-check.py`):** `startKnowledgeIndexer(`, `KNOWLEDGE_TOOL_NAMES`, `knowledgeVaultOffer(`,
   `knowledge_search`, `appendToNote(`, `knowledge_notes`, `KNOWLEDGE_VAULT_CLAUSE`, `knowledgeVaultProcedures`,
   `KnowledgeVaultSection`, `KNOWLEDGE_VAULT_PATH`; migration on disk + tables with row security.
+- **Mutation proofs (each red, file restored):** symlink-out check removed (2 fail); create without O_EXCL (1);
+  chat-with-others filter removed (1); webhook write filter removed (1); `..` refusal: three independent checks
+  (segment, root prefix, real path of the nearest existing parent), removing all three fails 2.
+- **Host computer bundle:** changes only by the four names in `BUILTIN_TOOL_NAMES` (contracts); no rebuild needed.
 - **Branch:** `feat/knowledge-vault-1128` (report: stack `WORKER-KB-vault-1128.md`); not deployed when written.
 
 ### 1.18 Merge commits
