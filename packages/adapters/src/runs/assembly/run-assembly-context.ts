@@ -349,6 +349,12 @@ export async function buildTurnPrompt(
           },
           { ownerStartedRun, events: deps.events },
         );
+  // Fork (FORK.md 1.42/1.43): the task this run serves, beside the chat's other tasks in flight
+  // and their progress, and the answers other runs already gave here (talk runs too). Fork (1.43b):
+  // kept apart too, so the turn's later blocks (resume, steering) are compared with it.
+  const chatProgressLine = await chatProgressPromptLine(deps.prisma, run, task).catch(
+    () => undefined,
+  );
   // Fork: the skill curator's line rides with the skills catalog (skill-curator/seams.ts).
   const agentSkillsLine =
     [
@@ -357,9 +363,7 @@ export async function buildTurnPrompt(
         ? undefined
         : skillLearningInstruction(skillLearning, task.prompt),
       planInstruction(planState),
-      // Fork (FORK.md 1.42/1.43): the task this run serves, beside the chat's other tasks in
-      // flight and their progress, and the answers other runs already gave here (talk runs too).
-      await chatProgressPromptLine(deps.prisma, run, task).catch(() => undefined),
+      chatProgressLine,
     ]
       .filter(Boolean)
       .join("\n") || undefined;
@@ -572,6 +576,7 @@ export async function buildTurnPrompt(
     resumeAnswerReplyContexts: resumeHistory?.answerReplyContexts,
     botDirectory,
     turnCheckpoint,
+    chatProgressLine,
   };
 }
 

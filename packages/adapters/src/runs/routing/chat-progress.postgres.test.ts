@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@rakazo/db";
 import { appendEventInTransaction, createDb, createThreadMessage, runAsSystem } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chatProgressPromptLine } from "./chat-progress.js";
+import { chatProgressPromptLine, chatProgressReader } from "./chat-progress.js";
 import { routingConfig } from "./routing-config.js";
 
 const describePostgres =
@@ -235,6 +235,43 @@ describePostgres("chat progress snapshot (PostgreSQL)", () => {
     expect(line).toContain("do not answer them again or repeat them");
     expect(line).toContain('asked "By the way, how many days does a leap year have?"');
     expect(line).toContain('answered "A leap year has 366 days.');
+  });
+
+  // Fork (FORK.md 1.43b, live test 1128f R2b): the block a resumed turn and a steered turn get.
+  it("reads the chat's state fresh for a resumed turn; after steering only when it changed", async () => {
+    const w = await world();
+    const asking = await run(w, "write a file with the colour I choose; ask me which colour", {
+      status: "running",
+      trigger: "user",
+    });
+    const before = await runAsSystem("read", () =>
+      chatProgressPromptLine(prisma, asking, asking.task),
+    );
+    expect(before).toBeUndefined();
+    const read = chatProgressReader(prisma, asking, asking.task, { instructionsLine: before })!;
+    expect(await runAsSystem("read", () => read("steering"))).toBeUndefined();
+    const leap = await say(w, "By the way, how many days does a leap year have?");
+    const side = await run(w, "By the way, how many days does a leap year have?", {
+      status: "completed",
+      trigger: "user",
+      sourceMessageId: leap.id,
+      completedAt: new Date(),
+    });
+    await say(w, "A leap year has 366 days.", "bot", side.id);
+    const resumed = await runAsSystem("read", () => read("resume"));
+    expect(resumed).toMatch(/^<chat_progress>\nWhile this task waited, the chat moved on\./);
+    expect(resumed).toContain("do not answer it again or repeat it in your reply");
+    expect(resumed).toContain('answered "A leap year has 366 days."');
+    expect(resumed).toMatch(/<\/chat_progress>$/);
+    // Unchanged since that block: nothing after steering; a resume always gets it.
+    expect(await runAsSystem("read", () => read("steering"))).toBeUndefined();
+    expect(await runAsSystem("read", () => read("resume"))).toBe(resumed);
+    // Off: no reader at all (the 1.42 line stays in the instructions only).
+    expect(
+      chatProgressReader(prisma, asking, asking.task, {
+        config: routingConfig({ CHAT_PROGRESS_SNAPSHOT: "0" }),
+      }),
+    ).toBeUndefined();
   });
 
   it("says nothing for a run alone in its chat, and stays within the byte budget", async () => {

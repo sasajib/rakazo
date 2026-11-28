@@ -787,6 +787,10 @@ export class PiAgentRuntime implements AgentRuntime {
                 timestamp: Date.now(),
               };
             });
+            // Fork (FORK.md 1.43b): a new message may come after other tasks moved on; the chat's
+            // state goes with it when it changed since the run was last told.
+            const progress = await request.chatProgress?.("steering").catch(() => undefined);
+            if (progress) messages.push({ role: "user", content: progress, timestamp: Date.now() });
             // Ordered with the turn's other events, so the run can treat it as a turn boundary.
             queue.push({
               type: "steered",
@@ -1207,6 +1211,15 @@ export class PiAgentRuntime implements AgentRuntime {
                 agent.state.messages.pop();
                 last = agent.state.messages.at(-1);
               }
+              // Fork (FORK.md 1.43b): the saved instructions predate the pause; what the chat did
+              // meanwhile (other tasks' progress, answers already given) rides with this turn.
+              const progress = await request.chatProgress?.("resume").catch(() => undefined);
+              if (progress)
+                agent.state.messages.push({
+                  role: "user",
+                  content: progress,
+                  timestamp: Date.now(),
+                });
               toolWorkPendingFinal = true;
               await agent.continue();
             }

@@ -298,3 +298,41 @@ async function answersGiven(
   }
   return out;
 }
+
+/**
+ * Fork (FORK.md 1.43b, live test 1128f R2b): the block a run gets in its turn when it resumes after
+ * a pause (its saved instructions were built before the pause) or after it took a new message.
+ * Tagged, so it is never read as the person's words.
+ */
+export function chatProgressUpdate(line: string, when: "resume" | "steering"): string {
+  const lead =
+    when === "resume"
+      ? "While this task waited, the chat moved on. Its state now, from the platform's records (it replaces any earlier list of tasks or answers in your instructions; it is not a message from the person). Anything listed as already answered was answered while you waited: do not answer it again or repeat it in your reply."
+      : "The chat's state now, from the platform's records (it replaces any earlier list of tasks or answers you were given; it is not a message from the person):";
+  return `<chat_progress>\n${lead}\n${line}\n</chat_progress>`;
+}
+
+/**
+ * The executor's `chatProgress` for a run: the block, fresh on each call; after steering only when
+ * the state changed since the block last sent (or the one in the instructions). Nothing with the
+ * snapshot switched off (the 1.42 line stays in the instructions only) or when it cannot be read.
+ */
+export function chatProgressReader(
+  prisma: Pick<PrismaClient, "run" | "event" | "message">,
+  run: { id: string; threadId: string; botId: string; taskId: string; trigger: string },
+  task: { prompt: string; createdAt?: Date | null },
+  options: {
+    instructionsLine?: string | undefined;
+    config?: ReturnType<typeof routingConfig>;
+  } = {},
+): ((when: "resume" | "steering") => Promise<string | undefined>) | undefined {
+  const config = options.config ?? routingConfig();
+  if (!config.progressSnapshot) return undefined;
+  let last = options.instructionsLine;
+  return async (when) => {
+    const line = await chatProgressPromptLine(prisma, run, task, config).catch(() => undefined);
+    if (!line || (when === "steering" && line === last)) return undefined;
+    last = line;
+    return chatProgressUpdate(line, when);
+  };
+}

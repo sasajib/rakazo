@@ -835,6 +835,15 @@ export interface AgentRunRequest {
   /** Atomically claim durable user steering at the runtime's next safe turn boundary. */
   claimSteering?: (seenIds: string[]) => Promise<AgentSteeringMessage[]>;
   /**
+   * Fork (FORK.md 1.43b): the chat's state now, read fresh on each call (the other tasks in flight
+   * and their finished files, the answers other runs gave meanwhile), as a ready block for the
+   * model, or undefined when there is nothing (new) to say. A runtime that resumes a saved turn
+   * asks with `resume` and adds the block to that turn's input, because the saved instructions
+   * predate the pause; after it claims steering it asks with `steering` (undefined when nothing
+   * changed since the last block).
+   */
+  chatProgress?: (when: "resume" | "steering") => Promise<string | undefined>;
+  /**
    * Known run secret values, live for the run. The runtime redacts them from a tool
    * argument that is kept outside the tool call itself (the ask card's detail) before
    * any copy of it is stored, recorded or replayed.
