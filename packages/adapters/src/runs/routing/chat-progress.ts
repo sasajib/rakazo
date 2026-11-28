@@ -74,7 +74,11 @@ type Snapshot = {
   state: string;
   steps: number;
   finished: number;
+  /** Files of steps that finished (newest 8), and how many such files in all. */
   wrote: string[];
+  wroteCount: number;
+  /** Files named by steps that started and have not finished yet. */
+  writing: string[];
   latest?: string | undefined;
 };
 
@@ -83,13 +87,19 @@ async function runFacts(
   prisma: Pick<PrismaClient, "event" | "message">,
   run: { id: string; threadId: string },
 ): Promise<Omit<Snapshot, "title" | "state">> {
-  const [steps, finished, called, progress, written] = await Promise.all([
+  const [steps, finished, called, completed, progress, written] = await Promise.all([
     prisma.event.count({ where: { runId: run.id, type: "agent.tool.called" } }),
     prisma.event.count({ where: { runId: run.id, type: "agent.tool.completed" } }),
     prisma.event.findMany({
       where: { runId: run.id, type: "agent.tool.called" },
       orderBy: { seq: "desc" },
       take: 40,
+      select: { payload: true },
+    }),
+    prisma.event.findMany({
+      where: { runId: run.id, type: "agent.tool.completed" },
+      orderBy: { seq: "desc" },
+      take: 80,
       select: { payload: true },
     }),
     prisma.event.findMany({
@@ -105,13 +115,38 @@ async function runFacts(
       select: { id: true, blocks: true },
     }),
   ]);
-  const wrote: string[] = [];
-  for (const event of [...called].reverse()) {
-    const files = (event.payload as { wrote?: unknown } | null)?.wrote;
-    if (Array.isArray(files))
-      for (const file of files)
-        if (typeof file === "string" && !wrote.includes(file)) wrote.push(file);
+  // Fork (live test 1128f R2): a file counts as written when its step has FINISHED (a step's
+  // `wrote` is taken from its arguments when it starts); a step still running is "being written",
+  // a step that failed or paused wrote nothing that can be counted.
+  const outcomes = new Map<string, string>();
+  for (const event of completed) {
+    const payload = event.payload as { executionId?: unknown; outcome?: unknown } | null;
+    if (typeof payload?.executionId === "string" && !outcomes.has(payload.executionId))
+      outcomes.set(
+        payload.executionId,
+        typeof payload.outcome === "string" ? payload.outcome : "ok",
+      );
   }
+  const wrote: string[] = [];
+  const writing: string[] = [];
+  for (const event of [...called].reverse()) {
+    const payload = event.payload as { wrote?: unknown; executionId?: unknown } | null;
+    const files = payload?.wrote;
+    if (!Array.isArray(files)) continue;
+    const id = typeof payload?.executionId === "string" ? payload.executionId : undefined;
+    const outcome = id ? outcomes.get(id) : undefined;
+    const target =
+      outcome === undefined
+        ? writing
+        : outcome === "error" || outcome === "paused"
+          ? undefined
+          : wrote;
+    if (!target) continue;
+    for (const file of files)
+      if (typeof file === "string" && !target.includes(file)) target.push(file);
+  }
+  // A file rewritten later and still being written is not also listed as done.
+  const inFlight = writing.filter((file) => !wrote.includes(file));
   // The newest line the run wrote itself (not a tool status line), else its newest message.
   const line = progress
     .map((event) => event.payload as { text?: unknown; activity?: unknown } | null)
@@ -120,7 +155,14 @@ async function runFacts(
     )?.text as string | undefined;
   const message = written.map((row) => textOf(readMessageBlocks(row).blocks)).find(Boolean);
   const latest = (line ?? message)?.split(/\r?\n/).filter(Boolean).at(-1);
-  return { steps, finished, wrote: wrote.slice(-8), latest: oneLine(latest, 200) };
+  return {
+    steps,
+    finished,
+    wrote: wrote.slice(-8),
+    wroteCount: wrote.length,
+    writing: inFlight.slice(-3),
+    latest: oneLine(latest, 200),
+  };
 }
 
 /** Cut a list of lines to a byte budget, whole lines only, with a note when lines were left out. */
@@ -188,7 +230,12 @@ export async function chatProgressPromptLine(
   for (const snap of snapshots) {
     const parts = [
       `- "${snap.title}" (${snap.state}): ${snap.steps} step${snap.steps === 1 ? "" : "s"} started, ${snap.finished} finished`,
-      snap.wrote.length ? `files written so far: ${snap.wrote.join(", ")}` : undefined,
+      snap.wrote.length
+        ? `files written so far: ${snap.wrote.join(", ")} (${snap.wroteCount} done)`
+        : undefined,
+      snap.writing.length
+        ? `${snap.writing.length} being written now (not done yet): ${snap.writing.join(", ")}`
+        : undefined,
       snap.latest ? `latest progress: "${snap.latest}"` : undefined,
     ].filter(Boolean);
     lines.push(`${parts.join("; ")}.`);

@@ -140,7 +140,12 @@ describePostgres("chat progress snapshot (PostgreSQL)", () => {
       ...part(2),
       ...part(3),
       { type: "thread.progress", payload: { text: "Part 3 is written; writing part 4 next." } },
-      { type: "agent.tool.called", payload: { name: "shell", executionId: "p4" } },
+      // Fork (live test 1128f R2): part 4's step has started (its `wrote` names the file) and
+      // not finished; the side reply said "four of six" from it.
+      {
+        type: "agent.tool.called",
+        payload: { name: "shell", executionId: "p4", wrote: ["zzb/part-4.txt"] },
+      },
     ]);
     const asked = await say(w, "make each part shorter, two lines is enough");
     const talk = await run(w, "make each part shorter, two lines is enough", {
@@ -152,7 +157,11 @@ describePostgres("chat progress snapshot (PostgreSQL)", () => {
     expect(line).toContain("The work in flight in this chat right now");
     expect(line).toContain('"write 6 files zzb/part-1..6.txt about birds');
     expect(line).toContain("4 steps started, 3 finished");
-    expect(line).toContain("files written so far: zzb/part-1.txt, zzb/part-2.txt, zzb/part-3.txt");
+    expect(line).toContain(
+      "files written so far: zzb/part-1.txt, zzb/part-2.txt, zzb/part-3.txt (3 done)",
+    );
+    expect(line).toContain("1 being written now (not done yet): zzb/part-4.txt");
+    expect(line).not.toMatch(/files written so far: [^;]*part-4/);
     expect(line).toContain('latest progress: "Part 3 is written; writing part 4 next."');
     expect(Buffer.byteLength(line!)).toBeLessThanOrEqual(2_000);
     // Off: the talk run gets nothing, as before (1.42 named no tasks for talk runs).
@@ -160,6 +169,44 @@ describePostgres("chat progress snapshot (PostgreSQL)", () => {
     expect(
       await runAsSystem("read", () => chatProgressPromptLine(prisma, talk, talk.task, off)),
     ).toBeUndefined();
+  });
+
+  it("counts only finished steps' files: a failed or paused step wrote nothing countable", async () => {
+    const w = await world();
+    const job = await run(w, "write the three report parts", {
+      status: "running",
+      trigger: "user",
+    });
+    await events(w, job.id, [
+      ...part(1),
+      {
+        type: "agent.tool.called",
+        payload: { name: "shell", executionId: "p2", wrote: ["zzb/part-2.txt"] },
+      },
+      {
+        type: "agent.tool.completed",
+        payload: { name: "shell", executionId: "p2", outcome: "error" },
+      },
+      {
+        type: "agent.tool.called",
+        payload: { name: "write_file", executionId: "p3", wrote: ["zzb/part-3.txt"] },
+      },
+      {
+        type: "agent.tool.completed",
+        payload: { name: "write_file", executionId: "p3", outcome: "paused" },
+      },
+    ]);
+    const asked = await say(w, "how far along is it?");
+    const talk = await run(w, "how far along is it?", {
+      status: "running",
+      trigger: "talk",
+      sourceMessageId: asked.id,
+    });
+    const line = await runAsSystem("read", () => chatProgressPromptLine(prisma, talk, talk.task));
+    expect(line).toContain("files written so far: zzb/part-1.txt (1 done)");
+    expect(line).not.toContain("part-2");
+    expect(line).not.toContain("part-3");
+    expect(line).not.toContain("being written");
   });
 
   it("a resumed run is told the answer another task already gave in the chat (live T5)", async () => {
