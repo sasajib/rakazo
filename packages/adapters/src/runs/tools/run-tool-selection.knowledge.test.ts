@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { parseSkillMd } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import { knowledgeConfig, knowledgeVaultForSpace } from "../../knowledge-vault/config.js";
 import {
@@ -81,5 +84,18 @@ describe("knowledge vault tools offered (fork 1.44)", () => {
     expect(instructions(true)).toContain(KNOWLEDGE_VAULT_CLAUSE);
     expect(instructions(false)).not.toContain("knowledge_");
     expect(Buffer.byteLength(KNOWLEDGE_VAULT_CLAUSE)).toBeLessThanOrEqual(260);
+  });
+
+  it("ships a pinned skill that parses as a skill and stays small", () => {
+    const content = readFileSync(
+      path.resolve(
+        import.meta.dirname,
+        "../../../../../ops/knowledge-vault/knowledge-vault.SKILL.md",
+      ),
+      "utf8",
+    );
+    const parsed = parseSkillMd(content);
+    expect(parsed).toMatchObject({ name: "knowledge-vault" });
+    expect(Buffer.byteLength(content)).toBeLessThanOrEqual(2_048);
   });
 });
