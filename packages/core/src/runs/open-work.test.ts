@@ -141,6 +141,37 @@ describe("a reply's closing lines: does the agent promise more work of its own",
     expect(replyAsksThePerson("Is it done? Yes. I'm continuing with part two.")).toBe(false);
   });
 
+  // Fork (live test 1128f R4, 1128d): the last helper's result run restated the finished work
+  // ("I'm writing up the summary…") and a continuation ran only to report it again.
+  describe("a reply that reports results (helper, job, cloud agent)", () => {
+    const report = (text: string) => declaresFurtherWork(text, { resultReport: true });
+    it("restating the finished work is never a promise by the patterns: the judge reads it", () => {
+      const restated = [
+        "The last helper finished, so all six files are written: zzh/h-1.txt to zzh/h-6.txt. I'm writing up the summary of what each holds below.\n\n- h-1: one\n- h-2: two",
+        "Helper 6 finished and wrote zzh/h-6.txt. I'm now writing the final summary: all six files zzh/h-1.txt to zzh/h-6.txt exist and hold their line.",
+        "Got the last helper result. I'm writing to confirm all six files are in place: zzh/h-1.txt through zzh/h-6.txt.",
+      ];
+      for (const text of restated) {
+        expect(declaresFurtherWork(text)).toBe("promise");
+        expect(report(text)).toBe("unclear");
+      }
+      expect(
+        report("All six helpers have finished. I wrote zzh/h-1.txt through zzh/h-6.txt."),
+      ).toBe("none");
+    });
+    it("a last sentence that promises future work in the first person still is one", () => {
+      expect(
+        report("All six files are written. I'll send you the summary once the check finishes."),
+      ).toBe("promise");
+      expect(report("Parts 1 to 5 are saved. I'm continuing with part 6.")).toBe("promise");
+      // Earlier in the reply, then a finished last sentence: the judge decides.
+      expect(report("I'll continue with part 6. Actually all six parts are written now.")).toBe(
+        "unclear",
+      );
+      expect(report("All six files are written. Want me to add a summary?")).toBe("none");
+    });
+  });
+
   it("quotes the sentence that carries the promise", () => {
     expect(promisedWork("Parts 1 to 5 are saved. I'm continuing with **part 6**.")).toBe(
       "I'm continuing with part 6.",

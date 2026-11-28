@@ -109,6 +109,35 @@ export type OpenWorkPromise = "promise" | "unclear" | "none";
 /** How many closing sentences may carry a promise. */
 const CLOSING_SENTENCES = 3;
 
+/**
+ * First-person statements that the agent goes on to MORE work: future tense ("I'll…", "next I
+ * will…", "I'll report when…"), or a move to the next piece ("I'm continuing with part 6",
+ * "Moving on to part two"). Narrating the work itself in the present ("I'm writing up the
+ * summary") is not among them.
+ */
+const NEXT_WORK = new RegExp(
+  `\\b${AM}\\s+(?:now\\s+)?(?:continu\\w*|proceed\\w*|mov\\w+\\s+on|carry\\w*\\s+on|go\\w*\\s+ahead|start\\w*|begin\\w*|resum\\w*|pick\\w*\\s+up)\\b`,
+);
+const FUTURE_PROMISES: RegExp[] = [
+  PROMISES[1],
+  PROMISES[2],
+  PROMISES[3],
+  PROMISES[4],
+  NEXT_WORK,
+] as RegExp[];
+
+/**
+ * Fork (live tests 1128d/1128f): runs whose reply relays results that came back (a helper's,
+ * a background job's, a cloud agent's). Their reply is a report of finished work, so it restates
+ * that work ("I'm writing up the summary…", "I wrote…"); only a closing first-person promise of
+ * future work counts as one.
+ */
+export const RESULT_REPORT_TRIGGERS: ReadonlySet<string> = new Set([
+  "helper_result",
+  "job_result",
+  "cloud_agent",
+]);
+
 /** Present-progressive narration of the work ("I'm writing it", "I am now drafting"). */
 const NARRATION: RegExp[] = [PROMISES[0] as RegExp, PROMISES[3] as RegExp];
 
@@ -129,12 +158,16 @@ function deliversWork(whole: readonly string[], promising: string): boolean {
  * closing in a script these patterns cannot read, for a model to judge. `none`: everything else,
  * including an offer or a question, which hands the next move to the person.
  */
-export function declaresFurtherWork(reply: string): OpenWorkPromise {
+export function declaresFurtherWork(
+  reply: string,
+  options: { resultReport?: boolean } = {},
+): OpenWorkPromise {
   const closing = replyClosing(reply);
   if (!closing) return "none";
   const parts = sentences(closing);
   // The last word is the person's when the reply ends with a question or an offer.
   if (replyAsksThePerson(reply)) return "none";
+  if (options.resultReport) return resultReportPromise(reply, parts);
   // Fork (live test 1128d): only the closing sentences can promise; the reply's opening sentence
   // narrating the work in the present ("I understood you want…, and I'm writing it…") never does,
   // and a promise in a reply that already carries the work goes to the judge instead.
@@ -161,6 +194,33 @@ export function declaresFurtherWork(reply: string): OpenWorkPromise {
   const letters = closing.replace(/[\s\d\p{P}\p{S}]/gu, "");
   const foreign = letters.replace(/\p{Script=Latin}/gu, "");
   return letters.length >= 12 && foreign.length / letters.length > 0.5 ? "unclear" : "none";
+}
+
+/**
+ * The rule for a reply that reports results (`RESULT_REPORT_TRIGGERS`): a promise only when its
+ * LAST sentence promises future work in the first person ("I'll send the summary once…"), and the
+ * reply is not already the work; any other promising or future wording (restating the work in the
+ * present, an earlier sentence) is unclear and goes to the judge, which defaults to none.
+ */
+function resultReportPromise(reply: string, parts: readonly string[]): OpenWorkPromise {
+  const last = parts.at(-1) ?? "";
+  const whole = sentences(
+    reply
+      .trim()
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[*_`#>]/g, "")
+      .toLowerCase(),
+  );
+  if (!OFFER.test(last) && FUTURE_PROMISES.some((pattern) => pattern.test(last)))
+    return deliversWork(whole, last) ? "unclear" : "promise";
+  const promising = parts
+    .slice(-CLOSING_SENTENCES)
+    .some(
+      (sentence) =>
+        !OFFER.test(sentence) &&
+        (PROMISES.some((pattern) => pattern.test(sentence)) || MAYBE.test(sentence)),
+    );
+  return promising ? "unclear" : "none";
 }
 
 /** The sentence that carries the promise, for the continuation's brief and the owner's notice. */
@@ -359,5 +419,6 @@ export const OPEN_WORK_JUDGE_INSTRUCTIONS = [
   'Answer whether the message says the agent itself is going to do MORE work on the task after this message (for example "I\'m continuing with the next part", "next I will fix the tests", "I\'ll report when it is done"), in any language.',
   "Answer false when the work is reported as finished, when the agent offers something or asks a question and waits for the person, when it waits for another party or a scheduled time, or when it only describes what was done.",
   "Answer false as well when the message itself already contains the work it talks about (the plan, the text, the list, the answer), even if it says it is writing or doing that work: narrating the work that is in the message is not a promise of more.",
+  'A message that reports results which came back (from a helper, a job or another agent) and restates the work they did ("I wrote…", "I\'m writing up the summary…") is a report of finished work: answer false unless it ends by saying the agent will do more.',
   'Reply with JSON only: {"more_work": true} or {"more_work": false}.',
 ].join("\n");

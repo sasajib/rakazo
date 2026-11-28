@@ -25,6 +25,7 @@ import {
   PAUSED_FOR_PERSON_EVENT_TYPES,
   pendingWakers,
   promisedWork,
+  RESULT_REPORT_TRIGGERS,
   ROUTED_ITEM_JUDGE_INSTRUCTIONS,
   ROUTED_ITEM_NOTE_TAG,
   replyClosing,
@@ -463,7 +464,11 @@ export async function followOpenWork(
   // kept item already says work is open.
   let promise: "promise" | "none" = "none";
   if (pendingWakers(wakers).length === 0 && items.open.length === 0) {
-    const read = declaresFurtherWork(input.replyText);
+    // Fork (live test 1128f R4): a reply relaying results reports finished work; only its last
+    // sentence can promise more, and anything less clear goes to the judge.
+    const read = declaresFurtherWork(input.replyText, {
+      resultReport: RESULT_REPORT_TRIGGERS.has(run.trigger),
+    });
     // Asked only to reply, and it replied: wording that might be a promise is not put to the
     // model ("I'll answer with that and nothing more"). A clear promise still counts.
     const replied =

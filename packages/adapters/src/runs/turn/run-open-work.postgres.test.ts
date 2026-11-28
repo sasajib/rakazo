@@ -235,6 +235,39 @@ describePostgres("open work continuation (PostgreSQL)", () => {
     ).toEqual({ action: "none", reason: "no_open_work" });
   });
 
+  // Fork (live test 1128f R4): after the last helper result the agent's final report restated
+  // the work and `basis=promise` started a follow_up that only reported again.
+  it("a result run's final report that restates the finished work starts nothing; the judge reads it", async () => {
+    const w = await world();
+    await userRun(w);
+    const judge = vi.fn(async () => "none" as const);
+    const report = await follow(w, await endedRun(w, { trigger: "helper_result" }), {
+      replyText:
+        "Helper 6 finished and wrote zzh/h-6.txt. I'm now writing the final summary: all six files zzh/h-1.txt to zzh/h-6.txt exist and hold their line.",
+      toolCallCount: 0,
+      judge,
+    });
+    expect(judge).toHaveBeenCalledOnce();
+    expect(report.decision).toEqual({ action: "none", reason: "no_open_work" });
+    expect(
+      await runAsSystem("read", () =>
+        prisma.run.count({
+          where: { threadId: w.threadId, clientNonce: { startsWith: OPEN_WORK_NONCE_PREFIX } },
+        }),
+      ),
+    ).toBe(0);
+    // A closing first-person promise of more work still continues, without the judge.
+    const other = await world();
+    await userRun(other);
+    const promiseJudge = vi.fn(async () => "none" as const);
+    const promised = await follow(other, await endedRun(other, { trigger: "helper_result" }), {
+      replyText: "Five of six files are written. I'll write part 6 once its helper returns.",
+      judge: promiseJudge,
+    });
+    expect(promiseJudge).not.toHaveBeenCalled();
+    expect(promised.decision).toEqual({ action: "continue", basis: "promise" });
+  });
+
   describe("nothing is started while something else will wake the agent", () => {
     const wakers: Array<[string, (w: World, ended: EndedRun) => Promise<unknown>]> = [
       [
