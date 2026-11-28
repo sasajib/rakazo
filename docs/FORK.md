@@ -1852,6 +1852,17 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   waiting-question loop and the schedule after the commit), `claimSteering` where-clause, the writer rule in
   `acquireComputerExecutionLease`, `admissionHold`, `persistMessageInTransaction`.
 
+### 1.44 The owner's knowledge vault is every agent's second brain (`KNOWLEDGE_VAULT_PATH`) (owner decision 2026-11-28)
+- **Purpose:** the owner's Obsidian vault (a folder of markdown notes, also written by his Hermes assistant) is a
+  tool for the agents of the configured Spaces: search by meaning with sources, read, safe create/append, import a
+  document; a semantic index in Rakazo's own Postgres (pgvector) with the deployment's local embeddings (the memory
+  ledger's `MEMORY_EMBEDDINGS_URL`, bge-m3, 1024 dims); a Space-pinned skill so agents use it; a read-only page.
+- **Item 1, mount:** api + worker get `${KNOWLEDGE_VAULT_HOST_PATH:-knowledge-vault}:/knowledge-vault` (an empty
+  named volume when the host folder is not set) in the three compose files; the app reads `KNOWLEDGE_VAULT_PATH`
+  (empty = everything off). The host computer runner needs nothing (the tools run in api/worker). Files: the app
+  runs as uid 1000 (`node`); the stack adds `group_add: ["<owner gid>"]` and the code writes notes 0664 and folders
+  02775 with the vault root's group (owner may chgrp to a group he is in), so the owner keeps editing them.
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.

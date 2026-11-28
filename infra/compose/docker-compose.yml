@@ -291,6 +291,20 @@ x-app-environment: &app-environment # Runtime
   COMPUTER_COMMAND_SLOTS:
   CONTINUATION_ONE_PATH:
   NOTIFY_REPEAT_GUARD:
+  # Fork 1.44: the owner's knowledge vault (markdown notes) for agents; off unless KNOWLEDGE_VAULT_PATH is set
+  # (inside the container: /knowledge-vault, mounted from KNOWLEDGE_VAULT_HOST_PATH below).
+  KNOWLEDGE_VAULT_PATH:
+  KNOWLEDGE_VAULT:
+  KNOWLEDGE_VAULT_SPACES:
+  KNOWLEDGE_VAULT_WRITE:
+  KNOWLEDGE_VAULT_INDEX:
+  KNOWLEDGE_VAULT_INDEX_INTERVAL_MS:
+  KNOWLEDGE_VAULT_INDEX_CONCURRENCY:
+  KNOWLEDGE_VAULT_EMBED_TIMEOUT_MS:
+  KNOWLEDGE_VAULT_EMBED_RETRIES:
+  KNOWLEDGE_VAULT_SEARCH_TIMEOUT_MS:
+  KNOWLEDGE_VAULT_CHUNK_CHARS:
+  KNOWLEDGE_VAULT_GUIDANCE:
   SANDBOX_COMMAND_TIMEOUT_MS:
   SANDBOX_IDLE_MS:
   SANDBOX_MAX_COMPUTERS_PER_USER:
@@ -648,6 +662,8 @@ services:
     volumes:
       - ../../data:/data
       - ingress:/run/ingress
+      # Fork 1.44: the knowledge vault, read-write (an empty named volume unless the host folder is set).
+      - ${KNOWLEDGE_VAULT_HOST_PATH:-knowledge-vault}:/knowledge-vault
     depends_on:
       postgres:
         condition: service_healthy
@@ -683,6 +699,8 @@ services:
       RUN_DRAIN_ENABLED:
     volumes:
       - ../../data:/data
+      # Fork 1.44: the knowledge vault, read-write (an empty named volume unless the host folder is set).
+      - ${KNOWLEDGE_VAULT_HOST_PATH:-knowledge-vault}:/knowledge-vault
     depends_on:
       postgres:
         condition: service_healthy
@@ -743,6 +761,8 @@ services:
         condition: service_healthy
 
 volumes:
+  # Fork 1.44: stands in for the knowledge vault when KNOWLEDGE_VAULT_HOST_PATH is not set.
+  knowledge-vault:
   ingress:
   tailscale-ingress-state:
   postgres:
