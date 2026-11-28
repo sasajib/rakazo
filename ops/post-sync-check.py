@@ -173,7 +173,12 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("retryRunAfterTransientFailure(", 2), ("markRunStopped(", 3), ("MESSAGE_ROUTING", 3),
             ("CHAT_CONCURRENT_TASKS", 2), ("RUN_TRANSIENT_RETRY", 2),
             # open-work promise (live test 1128d): an opening sentence narrating the work never promises
-            ("deliversWork(", 1), ("CLOSING_SENTENCES", 1)]
+            ("deliversWork(", 1), ("CLOSING_SENTENCES", 1),
+            # knowledge vault (1.44): the worker's index loop, the four pinned tools and their offer per Space,
+            # safe append, the index's tables in row security, the guidance clause, the owner's view
+            ("startKnowledgeIndexer(", 2), ("KNOWLEDGE_TOOL_NAMES", 2), ("knowledgeVaultOffer(", 1),
+            ("knowledge_search", 12), ("appendToNote(", 2), ("knowledge_notes", 3), ("KNOWLEDGE_VAULT_CLAUSE", 3),
+            ("knowledgeVaultProcedures", 2), ("KnowledgeVaultSection", 2), ("KNOWLEDGE_VAULT_PATH", 4)]
 results = []
 
 
@@ -229,6 +234,8 @@ def migrations():
     check("queued_helpers table exists with row security", psql("select count(*) from pg_class where relname='queued_helpers' and relrowsecurity") == "1")
     check("open work migration on disk", os.path.isdir(mdir + "/20270130090000_open_work"))
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
+    check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
+    check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
     check("open_work_states table exists with row security", psql("select count(*) from pg_class where relname='open_work_states' and relrowsecurity") == "1")
     check("scratchpad_items.threadId column exists", psql("select 1 from information_schema.columns where table_name='scratchpad_items' and column_name='threadId'") == "1")
     check("memory ledger idempotency columns exist", psql("select count(*) from information_schema.columns where (table_name='memory_facts' and column_name='textKey') or (table_name='memory_ledger_jobs' and column_name='wroteAt')") == "2")

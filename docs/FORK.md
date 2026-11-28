@@ -1929,6 +1929,43 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   ("Ask in your own words"), filterable note list with per-note errors. Read-only; renders nothing without a vault.
   Tests: `KnowledgeVaultSection.test.tsx` (3), `knowledge-vault.postgres.test.ts` (api: own index, filter, words-only
   search, other Space sees nothing even by id), `authorization.test.ts` (+3 procedures).
+- **Item 6, switches (all in the three compose anchors; everything off unless `KNOWLEDGE_VAULT_PATH` is set):**
+  `KNOWLEDGE_VAULT_PATH` (in-container folder, `/knowledge-vault` with the mount), `KNOWLEDGE_VAULT` (0 = all off),
+  `KNOWLEDGE_VAULT_SPACES` (comma Space ids; empty = every Space), `KNOWLEDGE_VAULT_WRITE` (0 = read-only tools),
+  `KNOWLEDGE_VAULT_INDEX` (0 = no index loop), `KNOWLEDGE_VAULT_INDEX_INTERVAL_MS` (60000, 5000..3600000),
+  `KNOWLEDGE_VAULT_INDEX_CONCURRENCY` (2, 1..8), `KNOWLEDGE_VAULT_EMBED_TIMEOUT_MS` (15000),
+  `KNOWLEDGE_VAULT_EMBED_RETRIES` (2), `KNOWLEDGE_VAULT_SEARCH_TIMEOUT_MS` (3000), `KNOWLEDGE_VAULT_CHUNK_CHARS` (1500),
+  `KNOWLEDGE_VAULT_GUIDANCE` (0 = no clause). Embeddings: the memory ledger's `MEMORY_EMBEDDINGS_URL/_MODEL/_API_KEY`
+  (else `STANDING_EMBEDDINGS_URL`); api and worker both need that network (bee: `hermes_memory`, already joined).
+  Compose-only: `KNOWLEDGE_VAULT_HOST_PATH` (the host folder; empty = an empty named volume).
+- **Migration:** `20270201090000_knowledge_vault` (additive, idempotent; previous image never reads the tables).
+- **Search quality (bee's bge-m3 on a copy of the vault, 14 notes / 107 chunks, `search-eval.postgres.test.ts`):**
+  15 paraphrased questions: hit@1 9, hit@3 13 (words alone: 3 / 6); 5 exact names: 4 first; latency p50 74 ms,
+  p90 113 ms (warm endpoint, from the host). First index of the copy 122 s (chunks embedded 2 at a time).
+- **Tests:** `knowledge-vault/{markdown,paths,write}.test.ts`, `indexer.postgres.test.ts`, `search-eval.postgres.test.ts`
+  (skipped without `KNOWLEDGE_VAULT_EVAL_PATH` + `KNOWLEDGE_VAULT_EVAL_EMBEDDINGS_URL`), `run-tool-selection.knowledge.test.ts`,
+  `builtin-tool-bridge.test.ts`, `prompt-surface.test.ts`, `journeys.test.ts` "knowledge vault", `authorization.test.ts`,
+  `apps/api/src/knowledge/knowledge-vault.postgres.test.ts`, `KnowledgeVaultSection.test.tsx`, `ops/test_knowledge_vault_seed.py`,
+  `compose-env.test.ts`, `row-security.postgres.test.ts`.
+- **Logs:** `knowledge.index` (per Space per pass), `knowledge.index_note_failed`, `knowledge.tool`.
+- **Live check (after deploy + stack lines + seed):** worker log `knowledge.index` with `knowledge.files` = the vault's
+  notes and `errors` 0; Settings -> Memory shows "Knowledge vault" with the count and a last indexed time; ask an
+  agent a question a note answers in other words: `knowledge.tool` `knowledge_search` lists that note first and the
+  reply cites its path; ask it to save a decision: a new note with frontmatter, `log.md` and `index.md` lines, file
+  `ubuntu:sasajib 664`; the owner edits it in Obsidian; Hermes still reads it.
+- **Known limits:** one vault per deployment (Spaces chosen by env); a Space other than the owner's would share his
+  notes if listed. `index.md` insertion rewrites that one file in place after a re-read (a Hermes edit in the same
+  instant could be lost there; notes themselves are append-only). Long notes with many chunks (the Hermes release
+  clip) are the nearest neighbour of many questions (6 of the 15 eval misses at @1). No PDF/Office import. Scripted
+  journeys check the citation from the tool result and log, not from model prose (that is the live check).
+- **Conflicts:** `selectBuiltinToolsForRun` filter chain + options, `CORE_BUILTIN_TOOL_NAMES`, `BUILTIN_TOOL_NAMES`,
+  `APPROVAL_EXEMPT_TOOLS`/`OUTSIDE_RUN_SAFE_BUILTIN_TOOLS`/`OWN_STATE_RESULT_TOOLS`, `toolUsageLine`,
+  `modelTurnRequest` instruction parts, `TOOL_HANDLERS`, worker `main()` start/stop, `skills-rpc.ts`, `memoryRoutes`,
+  `MemorySettingsOverlay`.
+- **Markers (`ops/post-sync-check.py`):** `startKnowledgeIndexer(`, `KNOWLEDGE_TOOL_NAMES`, `knowledgeVaultOffer(`,
+  `knowledge_search`, `appendToNote(`, `knowledge_notes`, `KNOWLEDGE_VAULT_CLAUSE`, `knowledgeVaultProcedures`,
+  `KnowledgeVaultSection`, `KNOWLEDGE_VAULT_PATH`; migration on disk + tables with row security.
+- **Branch:** `feat/knowledge-vault-1128` (report: stack `WORKER-KB-vault-1128.md`); not deployed when written.
 
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
