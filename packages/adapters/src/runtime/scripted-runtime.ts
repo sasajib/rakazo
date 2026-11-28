@@ -368,6 +368,11 @@ export function inferScript(
       },
     ];
   }
+  // Fork (1.44): knowledge vault journeys.
+  const vaultCall = knowledgeVaultCall(prompt);
+  if (vaultCall) {
+    return [{ assistant: "using the knowledge vault.", toolCalls: [vaultCall], complete: true }];
+  }
   const childEdit = childEditCalls(prompt);
   if (childEdit) {
     return [{ assistant: "updating your bots.", toolCalls: childEdit, complete: true }];
@@ -1104,6 +1109,27 @@ function childEditCalls(
 }
 
 /** A phrase from a journey prompt without its surrounding space and closing punctuation. */
+/** Fork (1.44): "save to the vault as <path>: <text>", "append to the vault note <path>: <text>", "search the vault for <query>". */
+function knowledgeVaultCall(
+  prompt: string,
+): { name: string; args: Record<string, unknown> } | undefined {
+  const save =
+    /\b(save to the vault as|append to the vault note)\s+([^:\n<&]+?):\s+([^\n<&]+)/i.exec(prompt);
+  if (save) {
+    return {
+      name: "knowledge_write",
+      args: {
+        path: save[2],
+        content: clean(save[3]!),
+        mode: save[1]!.toLowerCase().startsWith("append") ? "append" : "create",
+      },
+    };
+  }
+  const search = /\bsearch the vault for\s+([^\n<&]+)/i.exec(prompt);
+  if (search) return { name: "knowledge_search", args: { query: clean(search[1]!) } };
+  return undefined;
+}
+
 function clean(value: string): string {
   return value.trim().replace(/[.!?]+$/, "");
 }

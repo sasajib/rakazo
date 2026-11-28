@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { knowledgeConfig, knowledgeVaultForSpace } from "../../knowledge-vault/config.js";
+import { selectBuiltinToolsForRun } from "./run-tool-selection.js";
+
+const base = {
+  graphicalToolsAllowed: false,
+  groupId: null,
+  trigger: "user",
+  semanticMemoryEnabled: false,
+  historyRetrievalEnabled: true,
+  messagingChannelRun: false,
+  followUpFromUser: true,
+};
+const offered = (options: Record<string, unknown>) =>
+  selectBuiltinToolsForRun({ ...base, ...options } as never)
+    .map((tool) => tool.name)
+    .filter((name) => name.startsWith("knowledge_"));
+const ALL = ["knowledge_search", "knowledge_read", "knowledge_write", "knowledge_import"];
+
+describe("knowledge vault tools offered (fork 1.44)", () => {
+  it("offers all four to the owner's own runs of a Space with a vault, none without one", () => {
+    expect(offered({})).toEqual([]);
+    expect(offered({ knowledgeVault: { write: true } })).toEqual(ALL);
+    expect(offered({ knowledgeVault: { write: true }, trigger: "routine" })).toEqual(ALL);
+    expect(offered({ knowledgeVault: { write: true }, trigger: "bot_message" })).toEqual(ALL);
+  });
+
+  it("reads only where the vault is read-only or a webhook started the run; nothing in chats with others", () => {
+    expect(offered({ knowledgeVault: { write: false } })).toEqual(ALL.slice(0, 2));
+    expect(offered({ knowledgeVault: { write: true }, trigger: "webhook" })).toEqual(
+      ALL.slice(0, 2),
+    );
+    expect(offered({ knowledgeVault: { write: true }, messagingChannelRun: true })).toEqual([]);
+  });
+
+  it("is on only with a vault path, per Space when KNOWLEDGE_VAULT_SPACES is set, and has switches", () => {
+    expect(knowledgeConfig({}).enabled).toBe(false);
+    const on = knowledgeConfig({ KNOWLEDGE_VAULT_PATH: "/knowledge-vault" });
+    expect(on).toMatchObject({ enabled: true, write: true, index: true, guidance: true });
+    expect(knowledgeVaultForSpace("any", on)).toBe(true);
+    const scoped = knowledgeConfig({
+      KNOWLEDGE_VAULT_PATH: "/knowledge-vault",
+      KNOWLEDGE_VAULT_SPACES: "s1, s2",
+    });
+    expect([knowledgeVaultForSpace("s2", scoped), knowledgeVaultForSpace("s3", scoped)]).toEqual([
+      true,
+      false,
+    ]);
+    expect(knowledgeConfig({ KNOWLEDGE_VAULT_PATH: "/k", KNOWLEDGE_VAULT: "0" }).enabled).toBe(
+      false,
+    );
+    expect(
+      knowledgeConfig({
+        KNOWLEDGE_VAULT_PATH: "/k",
+        KNOWLEDGE_VAULT_WRITE: "0",
+        KNOWLEDGE_VAULT_INDEX: "off",
+        KNOWLEDGE_VAULT_GUIDANCE: "false",
+      }),
+    ).toMatchObject({ enabled: true, write: false, index: false, guidance: false });
+    expect(
+      knowledgeConfig({ KNOWLEDGE_VAULT_PATH: "/k", KNOWLEDGE_VAULT_INDEX_INTERVAL_MS: "10" })
+        .intervalMs,
+    ).toBe(5_000);
+  });
+});

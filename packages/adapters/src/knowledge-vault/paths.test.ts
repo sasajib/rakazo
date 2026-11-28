@@ -17,6 +17,8 @@ beforeAll(async () => {
   await writeFile(path.join(root, "concepts", "a.md"), "# A");
   await writeFile(path.join(root, ".obsidian", "workspace.md"), "hidden");
   await writeFile(path.join(root, "notes.txt"), "not markdown");
+  await writeFile(path.join(root, "index.md"), "# Index");
+  await writeFile(path.join(root, "log.md"), "# Log");
   await symlink(path.join(base, "outside"), path.join(root, "escape-dir"));
   await symlink(path.join(base, "outside", "secret.md"), path.join(root, "escape.md"));
   await symlink(path.join(root, "concepts", "a.md"), path.join(root, "inner-link.md"));
@@ -59,7 +61,7 @@ describe("knowledge vault paths (fork 1.44)", () => {
     );
   });
 
-  it("scans markdown notes only, never hidden folders or symlinks", async () => {
+  it("scans markdown notes only, never hidden folders, symlinks or the vault's index and log", async () => {
     const files = await scanVault(root);
     expect(files.map((file) => file.path)).toEqual(["concepts/a.md"]);
   });

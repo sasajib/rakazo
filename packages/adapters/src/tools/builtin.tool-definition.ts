@@ -6,6 +6,7 @@ import { computerTools } from "./builtin-computer.tool-definition.js";
 import { conversationTools } from "./builtin-conversation.tool-definition.js";
 import { fleetTools } from "./builtin-fleet.tool-definition.js";
 import { jobTools } from "./builtin-jobs.tool-definition.js";
+import { knowledgeToolDefinitions } from "./builtin-knowledge.tool-definition.js";
 import { memoryTools } from "./builtin-memory.tool-definition.js";
 import { serviceTools } from "./builtin-services.tool-definition.js";
 import { vaultFillToolDefinitions } from "./builtin-vault-fill.tool-definition.js";
@@ -26,6 +27,8 @@ export const builtinAgentTools: ConnectorTool[] = [
   ...conversationTools,
   // Fork: a saved login typed through an MCP browser.
   ...vaultFillToolDefinitions,
+  // Fork (1.44): the owner's knowledge vault.
+  ...knowledgeToolDefinitions,
   meetingTranscriptTool,
   ...serviceTools,
   ...memoryTools,

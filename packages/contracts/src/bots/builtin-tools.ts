@@ -47,6 +47,11 @@ export const BUILTIN_TOOL_NAMES = [
   "generate_secret",
   "list_secrets",
   "vault_fill",
+  // Fork (1.44): the owner's knowledge vault.
+  "knowledge_search",
+  "knowledge_read",
+  "knowledge_write",
+  "knowledge_import",
   "secret_request",
   "forget_secret",
   "render_plot",

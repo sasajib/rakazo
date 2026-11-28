@@ -110,6 +110,41 @@ describe("built-in tool bridge", () => {
     );
   });
 
+  // Fork (1.44): with a knowledge vault configured for the Space, its four tools are listed with
+  // full schemas (no find_tool) on top of the owner chat's set; read-only vaults list two.
+  it("lists the knowledge vault tools when the Space has a vault, within their own byte budget", () => {
+    const withVault = (write: boolean) =>
+      partitionTools(
+        selectBuiltinToolsForRun({
+          graphicalToolsAllowed: false,
+          groupId: null,
+          trigger: "user",
+          semanticMemoryEnabled: false,
+          historyRetrievalEnabled: true,
+          messagingChannelRun: false,
+          fleetManagement: true,
+          followUpFromUser: true,
+          knowledgeVault: { write },
+        }),
+      ).listed;
+    const base = partitionTools(ownerChat).listed;
+    const full = withVault(true);
+    const readOnly = withVault(false);
+    const names = (tools: typeof full) =>
+      tools.map((tool) => tool.name).filter((name) => name.startsWith("knowledge_"));
+    expect(names(base)).toEqual([]);
+    expect(names(full)).toEqual([
+      "knowledge_search",
+      "knowledge_read",
+      "knowledge_write",
+      "knowledge_import",
+    ]);
+    expect(names(readOnly)).toEqual(["knowledge_search", "knowledge_read"]);
+    // Measured 1_940 (all four) and 856 (read-only) on top of the owner chat's 49_983.
+    expect(definitionBytes(full) - definitionBytes(base)).toBeLessThanOrEqual(1_990);
+    expect(definitionBytes(readOnly) - definitionBytes(base)).toBeLessThanOrEqual(900);
+  });
+
   it("keeps the tools a bot needs without searching for them in the core set", () => {
     // call_user is offered per run (one-to-one chats that may ring) but must never be hidden behind find_tool when it is
     for (const name of [

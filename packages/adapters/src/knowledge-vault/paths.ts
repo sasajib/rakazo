@@ -15,6 +15,8 @@ export class VaultPathError extends Error {}
 /** Notes over this size are listed with an error instead of being read. */
 export const VAULT_NOTE_MAX_BYTES = 2 * 1024 * 1024;
 const VAULT_MAX_FILES = 20_000;
+/** Root files the scan leaves out of the index. */
+export const VAULT_META_FILES: ReadonlySet<string> = new Set(["schema.md", "index.md", "log.md"]);
 
 /**
  * A path an agent gave, as a clean relative vault path. Absolute paths are taken only when they
@@ -101,6 +103,8 @@ export async function scanVault(root: string): Promise<VaultFile[]> {
       const full = path.join(dir, entry.name);
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) await walk(full, relative);
+      // The vault's own catalog, log and rules (SCHEMA.md, index.md, log.md) are not knowledge.
+      else if (!prefix && VAULT_META_FILES.has(entry.name.toLowerCase())) continue;
       else if (entry.isFile() && /\.md$/i.test(entry.name)) {
         const fileInfo = await lstat(full).catch(() => undefined);
         if (fileInfo?.isFile())

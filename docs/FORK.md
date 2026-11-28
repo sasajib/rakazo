@@ -1879,6 +1879,35 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   note over 2 MB or not UTF-8 is listed with its error and read again only when it changes. Log `knowledge.index`
   per Space per pass (`knowledge.files/changed/removed/chunks/embedded/reused/missing_embeddings/errors/
   error_list/ms`); an unreadable vault folder is logged and stored as the Space's `lastError`.
+- **Item 3, tools** (`tools/builtin-knowledge.tool-definition.ts`, handlers `runs/tools/run-tools-knowledge.ts`, logic in
+  `knowledge-vault/{search,read,write,import}.ts`), all four in `CORE_BUILTIN_TOOL_NAMES` (no `find_tool`), offered only
+  when `knowledgeVaultForSpace(run.spaceId)` (`run-assembly-capabilities.ts` -> `selectBuiltinToolsForRun`
+  `knowledgeVault`): never in a chat with other people (`messagingChannelRun`), writes not in a `webhook` run nor with
+  `KNOWLEDGE_VAULT_WRITE=0` (so no approval card can come from them: approval-exempt, search/read also
+  outside-run-safe, all four own-state results that do not taint the run).
+  `knowledge_search {query, limit?, folder?}`: the query's bge-m3 vector (waited at most
+  `KNOWLEDGE_VAULT_SEARCH_TIMEOUT_MS`, 3 s; then words only, `search: "words"`) -> nearest chunks by cosine (>= 0.45)
+  plus english full text (any word) and trigram on title/heading; score = cosine + up to 0.03 for words, a
+  words-only chunk 0.44 + bonus; one result per note `{path, title, heading, excerpt, score, similarity?, match}` and
+  "cite the notes you use by path". `knowledge_read {path, heading?}`: whole note or one section (sub-sections
+  included), cut with a note. `knowledge_write {path, content, mode: create|append, title?}`: create = O_EXCL (never
+  overwrites), lowercase-hyphen file name, existing folder spelling kept, SCHEMA.md frontmatter added when missing
+  (type from the folder), warns under 2 wikilinks, `log.md` entry `## [date] create | title`, line in `index.md` under
+  the type's section; append = one O_APPEND write of `## <date> (agent <name>)` + text, then the frontmatter
+  `updated:` date swapped in place (same length, no truncation/rename). Refused: `..`, absolute paths outside,
+  hidden folders, symlinks out of the vault (read and write), writing through any symlink (O_NOFOLLOW), `raw/`,
+  `SCHEMA.md`/`index.md`/`log.md`, non-`.md`. Run secrets are redacted from what is written and read. Writes are
+  serialized per file by an in-process lock + a Postgres advisory lock (api and worker); appends from outside
+  writers (Hermes) still never lose text (O_APPEND). Notes 0664, folders 02775, chgrp to the vault root's group.
+  After a write the note is indexed in the background (not awaited). `knowledge_import {file, title?, folder?}`:
+  reads the file through the agent's computer (own folder or `shared/`, 2 MB), markdown split at its main heading
+  level, text into ~6000-char parts; `Sources/<slug>/NN-<section>.md` (parent link, previous/next) + parent
+  `Sources/<slug>.md` listing them; refuses if either exists. No PDF/Office extractor exists in the repo, so those
+  are refused with "convert first (`pdftotext`), then import the .txt". Log `knowledge.tool` (`knowledge.tool`,
+  `.method`, `.results`, `.paths` (top 5), `.matches`, `.ms`, `.path`, `.mode`, `.error`). Pi: labels in
+  `describeToolActivity`, `knowledge_import` sequential; no `builtinParameters` entry (the declared schema is used).
+  Byte cost: +1_940 listed bytes per run in a vault Space (856 read-only), 0 elsewhere (`builtin-tool-bridge.test.ts`
+  cap 1_990 / 900 on top of the owner chat's 49_983; the owner-chat cap 50_040 is unchanged).
 
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.

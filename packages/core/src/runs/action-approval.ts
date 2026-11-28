@@ -40,6 +40,11 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   "generate_secret",
   // Fork: types a saved login only on the login's own site, as browser_act fill_secret does; a login that asks first still asks.
   "vault_fill",
+  // Fork (1.44): the owner's own notes; a write never overwrites or deletes (create refuses, append adds).
+  "knowledge_search",
+  "knowledge_read",
+  "knowledge_write",
+  "knowledge_import",
   "run_subagent",
   "spawn_bot",
   "schedule_create",
@@ -62,6 +67,9 @@ const OUTSIDE_RUN_SAFE_BUILTIN_TOOLS = new Set([
   "ask_user",
   "attach_file",
   "browser_snapshot",
+  // Fork (1.44): reads the owner's knowledge vault.
+  "knowledge_search",
+  "knowledge_read",
   "cloud_agent_status",
   "computer_observe",
   "list_files",
@@ -320,6 +328,11 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "list_fleet",
   // Fork: skill names and one-line descriptions of the bot's own Space, as skill_read.
   "bot_skills",
+  // Fork (1.44): the owner's own notes, and confirmations of what the bot wrote there.
+  "knowledge_search",
+  "knowledge_read",
+  "knowledge_write",
+  "knowledge_import",
   "list_secrets",
   "message_user",
   "read_history",

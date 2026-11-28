@@ -38,6 +38,7 @@ import { checkpointRunComputerWorkspace } from "../../computers/computer-workspa
 import { userMachineServesScreen } from "../../computers/host/host-display-setting.js";
 import { sandboxKindCapabilities } from "../../computers/sandbox/sandbox-kind-capabilities.js";
 import { teamWorkspaceInstruction } from "../../computers/screens/computer-support.prompt.js";
+import { knowledgeConfig, knowledgeVaultForSpace } from "../../knowledge-vault/config.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
 import { approvedModelCreditOffering } from "../../model-credits/offerings.js";
 import { resolveDeploymentModel } from "../../models/deployment-model.js";
@@ -833,6 +834,8 @@ export async function selectRunTools(
       // Fork: vault_fill comes with a configured MCP browser among the run's connector tools.
       vaultFillBrowser:
         !ownerComputerRoutine && vaultFillBrowserInRun(discovered, vaultFillConfig()),
+      // Fork (1.44): the owner's knowledge vault, where the deployment serves it to this Space.
+      knowledgeVault: knowledgeVaultOffer(run.spaceId),
     }).filter(
       (tool) => tool.name !== "run_subagent" || backgroundHelpersAllowed({ trigger: run.trigger }),
     ),
@@ -998,3 +1001,9 @@ export async function loadComputerInstructions(
 }
 
 export type ComputerInstructions = Awaited<ReturnType<typeof loadComputerInstructions>>;
+
+/** Fork (1.44): whether this Space's runs get the knowledge vault tools, and its writes. */
+function knowledgeVaultOffer(spaceId: string): { write: boolean } | undefined {
+  const config = knowledgeConfig();
+  return knowledgeVaultForSpace(spaceId, config) ? { write: config.write } : undefined;
+}

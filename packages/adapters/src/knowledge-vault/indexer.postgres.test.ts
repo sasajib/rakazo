@@ -64,7 +64,10 @@ postgres("knowledge vault index (PostgreSQL, fork 1.44)", () => {
         path.join(vault, "concepts", "tunnel.md"),
         "---\ntitle: Tunnel\ntags: [infra]\n---\n# Tunnel\n\nCloudflare tunnel for the dashboard. [[bee]]\n\n## Ports\n\nPort 9119 only.\n",
       );
-      await writeFile(path.join(vault, "index.md"), "# Index\n\n- [[tunnel]]\n");
+      await writeFile(path.join(vault, "home.md"), "# Index\n\n- [[tunnel]]\n");
+      // The vault's own catalog and log are not indexed.
+      await writeFile(path.join(vault, "index.md"), "# Wiki Index\n");
+      await writeFile(path.join(vault, "log.md"), "# Wiki Log\n");
       await writeFile(path.join(vault, "bad.md"), Buffer.from([0xff, 0xfe, 0x00, 0x41]));
       const config = {
         ...knowledgeConfig({ KNOWLEDGE_VAULT_PATH: vault }),
@@ -76,13 +79,13 @@ postgres("knowledge vault index (PostgreSQL, fork 1.44)", () => {
       const [first] = await pass();
       expect(first).toMatchObject({ spaceId, files: 3, changed: 3, removed: 0 });
       expect(first?.errors).toEqual([expect.stringContaining("bad.md: The note is not UTF-8")]);
-      expect(calls.length).toBe(3); // tunnel: intro + Ports; index: one
+      expect(calls.length).toBe(3); // tunnel: intro + Ports; home: one
       const store = createKnowledgeStore(prisma);
       const notes = await system(() => store.listNotes(spaceId));
       expect(notes.map((note) => [note.path, note.chunkCount, note.error !== null])).toEqual([
         ["bad.md", 0, true],
         ["concepts/tunnel.md", 2, false],
-        ["index.md", 1, false],
+        ["home.md", 1, false],
       ]);
 
       // Nothing changed: no file read again, no embedding.
@@ -92,7 +95,7 @@ postgres("knowledge vault index (PostgreSQL, fork 1.44)", () => {
 
       // Same content, new time: touched, not embedded. One section edited: only it is embedded.
       const later = new Date(Date.now() + 60_000);
-      await utimes(path.join(vault, "index.md"), later, later);
+      await utimes(path.join(vault, "home.md"), later, later);
       await writeFile(
         path.join(vault, "concepts", "tunnel.md"),
         "---\ntitle: Tunnel\ntags: [infra]\n---\n# Tunnel\n\nCloudflare tunnel for the dashboard. [[bee]]\n\n## Ports\n\nPort 9119 and 9120.\n",

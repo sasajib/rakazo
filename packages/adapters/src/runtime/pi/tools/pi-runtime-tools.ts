@@ -243,6 +243,13 @@ export function describeToolActivity(
   if (toolName === "browser_snapshot") return "Reading the page";
   if (toolName === "browser_act") return "Using the page";
   if (toolName === "vault_fill") return "Signing in with a saved login";
+  // Fork (1.44): the knowledge vault.
+  if (toolName === "knowledge_search")
+    return `Searching the knowledge vault: ${detail(record.query)}`;
+  if (toolName === "knowledge_read") return `Reading ${detail(record.path)}`;
+  if (toolName === "knowledge_write")
+    return `${record.mode === "append" ? "Adding to" : "Saving"} ${detail(record.path)}`;
+  if (toolName === "knowledge_import") return `Filing ${detail(record.file)} in the vault`;
   if (toolName === "computer_act") return "Operating the computer";
   if (toolName === "run_subagent") return `Delegating to helper: ${detail(record.name)}`;
   if (toolName === "create_space") return `Creating space: ${detail(record.name)}`;
@@ -393,6 +400,8 @@ function toAgentTool(
     tool.name === "standing_set" ||
     // Fork: add/remove read the selection, then write it.
     tool.name === "bot_skills" ||
+    // Fork (1.44): reads a file the command beside it may be writing.
+    tool.name === "knowledge_import" ||
     tool.name === "request_secret" ||
     // Fork (1.36): a file tool must not run before the command beside it that makes the file.
     writesComputerFiles(tool.name) ||

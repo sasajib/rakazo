@@ -47,6 +47,12 @@ export const CORE_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "request_secret",
   // Fork: the only way to use a saved login in an MCP browser; a bot that must find_tool it asks for a takeover instead.
   "vault_fill",
+  // Fork (1.44): the owner's knowledge vault; offered only where one is configured. Listed so an agent
+  // searches it before research and saves to it after, with no find_tool step it might skip.
+  "knowledge_search",
+  "knowledge_read",
+  "knowledge_write",
+  "knowledge_import",
   "connect_app",
   "run_subagent",
   "message_bot",

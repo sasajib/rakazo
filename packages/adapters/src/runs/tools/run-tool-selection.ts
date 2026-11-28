@@ -18,6 +18,10 @@ import { runMayStartShellJobs } from "../../shell-jobs/shell-job-rules.js";
 import { agentConnectionTools, builtinAgentTools } from "../../tools/builtin.tool-definition.js";
 import { shellDescription } from "../../tools/builtin-computer.tool-definition.js";
 import { JOB_TOOL_NAME_SET } from "../../tools/builtin-jobs.tool-definition.js";
+import {
+  KNOWLEDGE_TOOL_NAMES,
+  KNOWLEDGE_WRITE_TOOL_NAMES,
+} from "../../tools/builtin-knowledge.tool-definition.js";
 import { searchHistoryThisChat } from "../../tools/builtin-memory.tool-definition.js";
 import {
   filterBuiltinToolsForRun,
@@ -197,6 +201,8 @@ export function selectBuiltinToolsForRun(options: {
   emailSend?: boolean;
   /** Fork: the run reaches an MCP browser a saved login may be typed through (vault_fill). */
   vaultFillBrowser?: boolean;
+  /** Fork (1.44): the deployment's knowledge vault serves this Space; `write` also offers the writes. */
+  knowledgeVault?: { write: boolean };
 }) {
   const disabled = disabledBuiltinToolSet(options.disabledBuiltinTools);
   const ownerStartedRun = isOwnerStartedRun(
@@ -258,6 +264,13 @@ export function selectBuiltinToolsForRun(options: {
       (!isBackgroundRunTrigger(options.trigger) || !BACKGROUND_DROPPED_TOOL_NAMES.has(tool.name)) &&
       (options.voiceCall || tool.name !== "end_call") &&
       (options.vaultFillBrowser || tool.name !== VAULT_FILL_TOOL) &&
+      // Fork (1.44): the owner's notes reach his own agents' runs only: not chats with other people,
+      // and no writes where outside text started the run (a webhook) or the vault is read-only.
+      (!KNOWLEDGE_TOOL_NAMES.has(tool.name) ||
+        (Boolean(options.knowledgeVault) &&
+          !options.messagingChannelRun &&
+          (!KNOWLEDGE_WRITE_TOOL_NAMES.has(tool.name) ||
+            (Boolean(options.knowledgeVault?.write) && options.trigger !== "webhook")))) &&
       (emailMailbox || !EMAIL_INBOX_TOOL_NAMES.has(tool.name)) &&
       ((emailMailbox && options.emailSend) || tool.name !== "send_email") &&
       (emailClaimOffered || tool.name !== "claim_email_address") &&

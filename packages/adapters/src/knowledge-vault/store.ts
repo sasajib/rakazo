@@ -68,7 +68,10 @@ const likePrefix = (folder: string) => `${folder.replace(/[\\%_]/g, (c) => `\\${
 
 /** Search words as an OR query for to_tsquery: letters and digits only, so input cannot inject operators. */
 export function orQuery(query: string): string {
-  const words = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 24);
+  const words = [...new Set(query.toLowerCase().match(/[\p{L}\p{M}\p{N}]{2,}/gu) ?? [])].slice(
+    0,
+    24,
+  );
   return words.join(" | ");
 }
 

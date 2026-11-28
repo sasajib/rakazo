@@ -5490,6 +5490,188 @@ describeJourneys("required product journeys", () => {
       });
     });
 
+    // Fork (1.44): the owner's knowledge vault as every agent's second brain. One agent saves a
+    // note through the real executor, the worker's index pass picks it up, and a second agent
+    // finds it by MEANING (a paraphrase that shares no word with the note) and is told to cite
+    // its path; parallel appends of two agents lose nothing; a path out of the vault is refused.
+    describe("knowledge vault", () => {
+      /** A stand-in for bee's bge-m3: words of one meaning share a dimension, others count little. */
+      const CONCEPTS = [
+        ["supplier", "suppliers", "vendor", "vendors"],
+        ["invoice", "invoices", "bill", "bills", "payment", "payments", "paid", "pay"],
+        ["due", "deadline", "must", "latest"],
+        ["fifth", "5th", "working", "business", "day", "days"],
+      ];
+      function conceptVector(text: string) {
+        const vector = new Array<number>(1024).fill(0);
+        for (const word of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+          const concept = CONCEPTS.findIndex((group) => group.includes(word));
+          if (concept >= 0) vector[concept] = (vector[concept] ?? 0) + 1;
+          else {
+            let hash = 7;
+            for (const char of word) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+            vector[100 + (hash % 900)] = (vector[100 + (hash % 900)] ?? 0) + 0.15;
+          }
+        }
+        const norm = Math.hypot(...vector) || 1;
+        return vector.map((value) => value / norm);
+      }
+
+      it("an agent saves a note, the index picks it up, another agent finds it by meaning; appends and paths are safe", async () => {
+        const { runKnowledgeIndexPass, createKnowledgeStore } = await import("@rakazo/adapters");
+        const { mkdir, readFile, writeFile, readdir } = await import("node:fs/promises");
+        const base = mkdtempSync(path.join(tmpdir(), "kb-journey-"));
+        const vault = path.join(base, "vault");
+        await mkdir(path.join(vault, "concepts"), { recursive: true });
+        await writeFile(
+          path.join(vault, "index.md"),
+          "# Wiki Index\n\n## Concepts\n- [[bee-server-setup]] - hosting\n\n## Queries\n",
+        );
+        await writeFile(path.join(vault, "log.md"), "# Wiki Log\n");
+        await writeFile(
+          path.join(vault, "concepts", "bee-server-setup.md"),
+          "---\ntitle: Bee Server Setup\nupdated: 2026-10-27\n---\n# Bee Server Setup\n\nCloudflare tunnel serves the dashboard.\n",
+        );
+        const embedRequests: string[] = [];
+        const embeddings = createServer((request, response) => {
+          let body = "";
+          request.on("data", (chunk) => {
+            body += chunk;
+          });
+          request.on("end", () => {
+            const { prompt } = JSON.parse(body) as { prompt: string };
+            embedRequests.push(prompt);
+            response.setHeader("content-type", "application/json");
+            response.end(JSON.stringify({ embedding: conceptVector(prompt) }));
+          });
+        });
+        await new Promise<void>((resolve) => embeddings.listen(0, "127.0.0.1", resolve));
+        const { port } = embeddings.address() as AddressInfo;
+        const sink = createTestSink();
+        const previousLogger = getLogger();
+        installLogger(createLogger({ service: "test", sinks: [sink] }));
+        try {
+          const { cookie, me } = await fleetOwner("knowledge-vault");
+          vi.stubEnv("KNOWLEDGE_VAULT_PATH", vault);
+          vi.stubEnv("KNOWLEDGE_VAULT_SPACES", me.spaceId);
+          vi.stubEnv("MEMORY_EMBEDDINGS_URL", `http://127.0.0.1:${port}`);
+          vi.stubEnv("MEMORY_EMBEDDINGS_MODEL", "bge-m3");
+          const writer = await createBot(cookie, "Writer");
+          const finder = await createBot(cookie, "Finder");
+
+          // 1. The writer saves a decision as a new note: by the vault's convention, logged, listed.
+          const saved = await sendAndWait(
+            app,
+            cookie,
+            writer.id,
+            "save to the vault as concepts/Supplier Payments.md: Supplier invoices are due on the fifth working day. Related: [[bee-server-setup]] [[hermes-agent-setup]]",
+          );
+          expect(await toolOutcomes(saved.run.id, "knowledge_write")).toEqual([
+            expect.objectContaining({ outcome: "succeeded" }),
+          ]);
+          expect(
+            saved.messages.flatMap((message) => message.blocks).map((block) => block.kind),
+          ).not.toContain("approval");
+          const note = await readFile(path.join(vault, "concepts", "supplier-payments.md"), "utf8");
+          expect(note).toMatch(/^---\ntitle: "Supplier Payments"\ncreated: \d{4}-\d{2}-\d{2}\n/);
+          expect(note).toContain("Supplier invoices are due on the fifth working day.");
+          expect(await readFile(path.join(vault, "log.md"), "utf8")).toMatch(
+            /\] create \| Supplier Payments\n- Created concepts\/supplier-payments\.md \(agent Writer\)/,
+          );
+          expect(await readFile(path.join(vault, "index.md"), "utf8")).toContain(
+            "- [[concepts/supplier-payments]] - Supplier Payments",
+          );
+
+          // 2. The worker's index pass picks it up (the write also indexes it in the background).
+          await runAsSystem("test", () => runKnowledgeIndexPass({ prisma: appPrisma as never }));
+          const indexed = await runAsSystem("test", () =>
+            createKnowledgeStore(appPrisma as never).listNotes(me.spaceId),
+          );
+          expect(indexed.map((row) => [row.path, row.missingEmbeddings])).toEqual(
+            expect.arrayContaining([
+              ["concepts/supplier-payments.md", 0],
+              ["concepts/bee-server-setup.md", 0],
+            ]),
+          );
+
+          // 3. Another agent asks in other words (no word shared with the note) and finds it.
+          const found = await sendAndWait(
+            app,
+            cookie,
+            finder.id,
+            "search the vault for when must vendor bills be paid",
+          );
+          expect(await toolOutcomes(found.run.id, "knowledge_search")).toEqual([
+            expect.objectContaining({ outcome: "succeeded" }),
+          ]);
+          const searched = sink.events.find(
+            (event) => event.message === "knowledge.tool" && event["run.id"] === found.run.id,
+          );
+          expect(searched).toMatchObject({
+            "knowledge.tool": "knowledge_search",
+            "knowledge.method": "meaning+words",
+          });
+          expect((searched?.["knowledge.paths"] as string[] | undefined)?.[0]).toBe(
+            "concepts/supplier-payments.md",
+          );
+          expect((searched?.["knowledge.matches"] as string[] | undefined)?.[0]).toBe("meaning");
+
+          // 4. Two agents append to one note at once: every section lands, the owner's text stays.
+          // (one message at a time per chat, both chats at once, so the runs write side by side)
+          for (let round = 0; round < 3; round += 1) {
+            await Promise.all(
+              [writer.id, finder.id].map((botId, side) =>
+                sendAndWait(
+                  app,
+                  cookie,
+                  botId,
+                  `append to the vault note concepts/supplier-payments.md: Lesson ${round * 2 + side} from the run`,
+                ),
+              ),
+            );
+          }
+          const appended = await readFile(
+            path.join(vault, "concepts", "supplier-payments.md"),
+            "utf8",
+          );
+          expect(appended).toContain("Supplier invoices are due on the fifth working day.");
+          for (let index = 0; index < 6; index += 1)
+            expect(appended).toContain(`Lesson ${index} from the run`);
+          expect(appended.match(/^## \d{4}-\d{2}-\d{2} \(agent (Writer|Finder)\)$/gm)).toHaveLength(
+            6,
+          );
+
+          // 5. A path out of the vault is refused and writes nothing.
+          const escaped = await sendAndWait(
+            app,
+            cookie,
+            writer.id,
+            "save to the vault as ../escaped.md: should never land",
+          );
+          const [refused] = await toolOutcomes(escaped.run.id, "knowledge_write");
+          expect(refused).toMatchObject({ outcome: "error" });
+          expect(await readdir(base)).toEqual(["vault"]);
+
+          // 6. A Space the deployment did not give the vault gets no knowledge tools.
+          vi.stubEnv("KNOWLEDGE_VAULT_SPACES", "some-other-space");
+          const without = await sendAndWait(
+            app,
+            cookie,
+            finder.id,
+            "search the vault for supplier invoices",
+          );
+          expect(await toolOutcomes(without.run.id, "knowledge_search")).toEqual([
+            expect.objectContaining({ outcome: "error" }),
+          ]);
+          expect(embedRequests.length).toBeGreaterThan(0);
+        } finally {
+          vi.unstubAllEnvs();
+          installLogger(previousLogger);
+          embeddings.close();
+        }
+      });
+    });
+
     async function createManagedBot(cookie: string, name: string) {
       const child = await createBot(cookie, name);
       const thread = await prisma.thread.findFirstOrThrow({ where: { botId: child.id } });
