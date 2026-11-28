@@ -5124,6 +5124,8 @@ describe("claimSteering", () => {
             .fn()
             .mockResolvedValue({ id: "run-1", spaceId: "space-1", userId: "user-1" }),
           findUnique: vi.fn().mockResolvedValue({ status: "running", startedAt: null }),
+          // Fork (FORK.md 1.43): no talk run answered these messages beside the run.
+          findMany: vi.fn().mockResolvedValue([]),
         },
         thread: {
           findUniqueOrThrow: vi.fn().mockResolvedValue({ nextMessageSeq: 7 }),
@@ -5167,6 +5169,8 @@ describe("claimSteering", () => {
       run: {
         findFirst: vi.fn().mockResolvedValue({ id: "run-1", spaceId: "space-1", userId: "user-1" }),
         findUnique: vi.fn().mockResolvedValue({ status: "running", startedAt: null }),
+        // Fork (FORK.md 1.43): no talk run answered these messages beside the run.
+        findMany: vi.fn().mockResolvedValue([]),
       },
       thread: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({ nextMessageSeq: 7 }),

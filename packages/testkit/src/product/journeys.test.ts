@@ -2977,6 +2977,50 @@ describeJourneys("required product journeys", () => {
         await prisma.message.count({ where: { runId: run.id, role: "bot" } }),
       );
     });
+
+    // Fork (FORK.md 1.43, live test 1128e T1): the job took the routed addition and did it, but the
+    // item routing kept for it stayed open, so a follow_up run started only to say "done" again.
+    it("14i: an addition the working run takes and does closes its open item; no extra run", async () => {
+      const { cookie, bot, chat } = await newChief("Route Addition Done");
+      const { runId } = await send(
+        cookie,
+        bot.id,
+        "work for 3 seconds and take messages on the report",
+      );
+      await waitStatus(runId, ["running"]);
+      await send(cookie, bot.id, "also add a summary at the top of 14i");
+      const message = await messageOf(chat.id, "summary at the top of 14i");
+      await heldSettled(message.id);
+      // Judged once: the call the send started early (fork 1.43) is the one the route used.
+      expect(judged.filter((text) => text.includes("summary at the top of 14i"))).toHaveLength(1);
+      expect(
+        await prisma.scratchpadItem.count({
+          where: { botId: bot.id, threadId: chat.id, status: "open" },
+        }),
+      ).toBe(1);
+      await waitStatus(runId, ["completed"]);
+      // The run took the message while it worked (its claim) and worked after it.
+      expect(
+        await prisma.event.count({ where: { runId, type: "run.steering.claimed" } }),
+      ).toBeGreaterThan(0);
+      await waitForDatabase(
+        async () =>
+          (await prisma.scratchpadItem.count({
+            where: { botId: bot.id, threadId: chat.id, status: "done" },
+          })) === 1,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(
+        await prisma.run.count({
+          where: { threadId: chat.id, clientNonce: { startsWith: "open-work:" } },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.run.count({
+          where: { threadId: chat.id, trigger: { in: ["user", "follow_up"] }, id: { not: runId } },
+        }),
+      ).toBe(0);
+    });
   });
 
   // Fork (FORK.md 1.33, A3/A4): the whole path through the executor. The scripted runtime keeps no

@@ -169,11 +169,17 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # new tasks run beside others (chatTask), replies quote their task; transient retry; stop audit
             ("holdMessageForRouting(", 2), ("scheduleMessageRoute(", 2), ("ROUTING_JUDGE_INSTRUCTIONS", 2),
             ("decideMessageRoute(", 3), ("routeHeldUntil", 3), ("separateChatTasks(", 2),
-            ("chatTaskBlock(", 2), ("chatTaskReplyTag(", 2), ("chatTasksPromptLine(", 2),
+            ("chatTaskBlock(", 2), ("chatTaskReplyTag(", 2), ("chatProgressPromptLine(", 2),
             ("retryRunAfterTransientFailure(", 2), ("markRunStopped(", 3), ("MESSAGE_ROUTING", 3),
             ("CHAT_CONCURRENT_TASKS", 2), ("RUN_TRANSIENT_RETRY", 2),
             # open-work promise (live test 1128d): an opening sentence narrating the work never promises
-            ("deliversWork(", 1), ("CLOSING_SENTENCES", 1)]
+            ("deliversWork(", 1), ("CLOSING_SENTENCES", 1),
+            # routing follow-ups (1.43): a routed addition's item is closed by the run that took and did
+            # it; one acknowledgement per addition; side/concurrent runs see the other tasks' progress
+            # and the answers already given; the judge reads a bounded input, starts early, hedges
+            ("closeAddressedRoutedItems(", 1), ("routedItemNotes(", 3), ("answeredBeside", 5),
+            ("stepWrites(", 2), ("judgeHedgeMs", 2), ("routeTasksFingerprint(", 1),
+            ("MESSAGE_ROUTING_ITEM_CLOSE", 2), ("CHAT_PROGRESS_SNAPSHOT", 2)]
 results = []
 
 

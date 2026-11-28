@@ -626,6 +626,11 @@ export interface AgentSteeringMessage {
   origin?: "user" | "member" | "messaging" | "webhook" | "routine" | "job";
   /** Persisted history text before attachment paths are appended. */
   historyText?: string;
+  /**
+   * Fork (FORK.md 1.43): the person was already answered about this message beside the run (a
+   * talk run), so the run does not acknowledge it again.
+   */
+  answeredBeside?: boolean;
   images?: AgentInputImage[];
   /** Server verified legacy attachment bytes remain available to file tools. */
   imageFileFallback?: boolean;

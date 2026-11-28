@@ -33,9 +33,11 @@ import {
   certainRoute,
   decideMessageRoute,
   isConversationalRun,
+  JUDGE_RECENT_TURNS,
   overrideNotice,
   queuedTaskNotice,
   repliedTask,
+  routedItemNotes,
   routingJudgeInput,
   TALK_RUN_TRIGGER,
   taskKeys,
@@ -161,6 +163,20 @@ export interface HeldRoute {
    * resumes the task with the person's words.
    */
   fallbackAnswerRunId?: string | undefined;
+  /**
+   * Fork (FORK.md 1.43): the judge's input, built inside the send from the tasks it already loaded,
+   * so the call starts the moment the message is committed. `fingerprint` names the tasks it saw;
+   * when the router finds others, it asks again with what it found.
+   */
+  early?: { input: string; fingerprint: string } | undefined;
+}
+
+/** Which tasks (and in which state) a judge input was written for. */
+export function routeTasksFingerprint(tasks: readonly RouteTask[]): string {
+  return tasks
+    .map((task) => `${task.runId}:${task.state}:${task.question?.messageId ?? ""}`)
+    .sort()
+    .join(",");
 }
 
 /**
@@ -198,9 +214,8 @@ export async function holdMessageForRouting(
   // A run waiting on an approval, a secret or a login card is never a task a chat message reaches
   // (the card is answered on the card); with one of those only, the send keeps its old path,
   // where the message starts a run of its own and the card stays.
-  const tasks = (await loadRouteTasks(tx, { threadId: input.threadId, runs: input.runs })).filter(
-    (task) => task.state !== "waiting_approval",
-  );
+  const allTasks = await loadRouteTasks(tx, { threadId: input.threadId, runs: input.runs });
+  const tasks = allTasks.filter((task) => task.state !== "waiting_approval");
   if (!tasks.length) return null;
   const certain = certainRoute({
     text: input.text,
@@ -247,6 +262,21 @@ export async function holdMessageForRouting(
       routeHeldUntil: heldUntil,
     },
   });
+  // Fork (1.43): the judge's input is written now, from the tasks loaded above, so the call can
+  // start as soon as the send commits instead of after the router loads it all again.
+  const early = config.judgeEarly
+    ? {
+        input: await judgeInputFor(tx, {
+          threadId: input.threadId,
+          messageId: input.message.id,
+          text: input.text,
+          replyToMessageId: input.replyToMessageId,
+          tasks: allTasks,
+          maxBytes: config.judgeMaxInputBytes,
+        }),
+        fingerprint: routeTasksFingerprint(allTasks),
+      }
+    : undefined;
   return {
     kind: "held",
     run,
@@ -259,8 +289,44 @@ export async function holdMessageForRouting(
       hasAttachments: input.hasAttachments,
       heldUntil,
       fallbackAnswerRunId,
+      early,
     },
   };
+}
+
+/** The judge's input for a message: the tasks, the replied-to text and the newest turns, bounded. */
+async function judgeInputFor(
+  db: Prisma.TransactionClient | PrismaClient,
+  input: {
+    threadId: string;
+    messageId: string;
+    text: string;
+    replyToMessageId?: string | undefined;
+    tasks: readonly RouteTask[];
+    maxBytes: number;
+  },
+): Promise<string> {
+  const pinned = repliedTask(input.tasks, input.replyToMessageId);
+  const keys = taskKeys(input.tasks);
+  const keyOf = (runId: string | undefined) =>
+    [...keys].find(([, task]) => task.runId === runId)?.[0];
+  const replyText = input.replyToMessageId
+    ? await db.message
+        .findFirst({
+          where: { id: input.replyToMessageId, threadId: input.threadId },
+          select: { id: true, blocks: true },
+        })
+        .then((row) => (row ? textOf(readMessageBlocks(row).blocks) : undefined))
+    : undefined;
+  return routingJudgeInput({
+    message: input.text,
+    replyTo: input.replyToMessageId
+      ? { taskKey: keyOf(pinned?.runId), text: replyText }
+      : undefined,
+    tasks: input.tasks,
+    recentTurns: await recentTurns(db, input.threadId, input.messageId),
+    maxBytes: input.maxBytes,
+  });
 }
 
 /** Routes still being decided, so tests (and a graceful shutdown) can wait for them. */
@@ -293,7 +359,18 @@ export function scheduleMessageRoute(
   input: Parameters<typeof routeHeldMessage>[1],
   hooks: Parameters<typeof routeHeldMessage>[2] = {},
 ): Promise<RouteResult | undefined> {
-  const routed = routeHeldMessage(deps, input, hooks).catch((error: unknown) => {
+  // Fork (1.43): the judge is asked at once, with the input the send wrote; the router's own reads
+  // run beside the call.
+  const config = input.config ?? routingConfig();
+  const early =
+    input.held.early && config.judge && !input.earlyJudge
+      ? (input.judge ?? judgeMessageRoute)(input.held.early.input, config)
+      : undefined;
+  const routed = routeHeldMessage(
+    deps,
+    early ? { ...input, earlyJudge: early } : input,
+    hooks,
+  ).catch((error: unknown) => {
     getLogger().error("message.route_failed", error, {
       "message.id": input.held.messageId,
       "thread.id": input.threadId,
@@ -305,11 +382,16 @@ export function scheduleMessageRoute(
   return routed;
 }
 
-async function recentTurns(prisma: PrismaClient, threadId: string, beforeMessageId: string) {
-  const rows = await prisma.message.findMany({
+async function recentTurns(
+  db: Prisma.TransactionClient | PrismaClient,
+  threadId: string,
+  beforeMessageId: string,
+) {
+  // Fork (1.43): only the newest turns (the judge reads a bounded window, never the history).
+  const rows = await db.message.findMany({
     where: { threadId, role: { in: ["user", "bot"] }, id: { not: beforeMessageId } },
     orderBy: { seq: "desc" },
-    take: 8,
+    take: JUDGE_RECENT_TURNS,
     select: { id: true, role: true, blocks: true },
   });
   return rows
@@ -331,6 +413,8 @@ export async function routeHeldMessage(
     config?: RoutingConfig;
     /** Test seam: the judge's answer. */
     judge?: typeof judgeMessageRoute;
+    /** The judge call started from the send's own input (fork 1.43), if any. */
+    earlyJudge?: ReturnType<typeof judgeMessageRoute> | undefined;
   },
   hooks: {
     /** Answer beside a busy task, as the send did before routing (thread-target's talk lane). */
@@ -362,30 +446,30 @@ export async function routeHeldMessage(
   const inFlight = runs.filter((run) => isRoutableTask(run, actor));
   const tasks = await loadRouteTasks(deps.prisma, { threadId: input.threadId, runs: inFlight });
   const pinned = repliedTask(tasks, held.replyToMessageId);
-  const keys = taskKeys(tasks);
-  const keyOf = (runId: string | undefined) =>
-    [...keys].find(([, task]) => task.runId === runId)?.[0];
-  const replyText = held.replyToMessageId
-    ? await deps.prisma.message
-        .findFirst({
-          where: { id: held.replyToMessageId, threadId: input.threadId },
-          select: { id: true, blocks: true },
-        })
-        .then((row) => (row ? textOf(readMessageBlocks(row).blocks) : undefined))
-    : undefined;
-  const judged = tasks.length
-    ? await (input.judge ?? judgeMessageRoute)(
-        routingJudgeInput({
-          message: held.text,
-          replyTo: held.replyToMessageId
-            ? { taskKey: keyOf(pinned?.runId), text: replyText }
-            : undefined,
+  // The early call answers for the tasks it was written for; if the chat changed meanwhile (a task
+  // ended or started), the judge is asked again about what is in flight now.
+  const earlyState = !input.earlyJudge
+    ? "off"
+    : held.early?.fingerprint === routeTasksFingerprint(tasks)
+      ? "used"
+      : "stale";
+  const judgeInput =
+    tasks.length && earlyState !== "used"
+      ? await judgeInputFor(deps.prisma, {
+          threadId: input.threadId,
+          messageId: held.messageId,
+          text: held.text,
+          replyToMessageId: held.replyToMessageId,
           tasks,
-          recentTurns: await recentTurns(deps.prisma, input.threadId, held.messageId),
-        }),
-        config,
-      )
-    : { answer: "off" as const, ms: 0 };
+          maxBytes: config.judgeMaxInputBytes,
+        })
+      : held.early?.input;
+  const judged = !tasks.length
+    ? { answer: "off" as const, ms: 0 }
+    : earlyState === "used" && input.earlyJudge
+      ? await input.earlyJudge
+      : await (input.judge ?? judgeMessageRoute)(judgeInput ?? "", config);
+  const judgeMs = judged.ms;
   const decision = tasks.length
     ? decideMessageRoute({
         tasks,
@@ -437,8 +521,11 @@ export async function routeHeldMessage(
     "route.stopped_run_id": applied.stoppedRunId,
     "route.queued_position": applied.queuedPosition,
     "route.tasks": tasks.length,
-    "route.judge_ms": judged.ms,
+    "route.judge_ms": judgeMs,
     "route.judge_model": "model" in judged ? judged.model : undefined,
+    "route.judge_hedged": "hedged" in judged && judged.hedged ? true : undefined,
+    "route.judge_early": earlyState,
+    "route.judge_input_bytes": judgeInput ? Buffer.byteLength(judgeInput) : undefined,
     "route.ms": ms,
   });
   for (const id of applied.wake) await wakeRun(deps.jobs, id);
@@ -603,7 +690,9 @@ async function applyRoute(
                 userId: run.userId,
                 threadId: input.threadId,
                 title: `Added to "${target.title}": ${taskTitle(held.text, 120)}`,
-                notes: `The person added this to the task in message ${held.messageId.slice(0, 8)}; close it when done.`,
+                // Fork (1.43): names the message and its steering row, so the run that takes the
+                // message closes the item when it completes having done it (run-open-work.ts).
+                notes: routedItemNotes({ messageId: held.messageId, steeringId: steering.id }),
                 status: "open",
               },
             });

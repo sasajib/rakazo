@@ -11,6 +11,7 @@ import { listCurrentTurnFiles } from "../../storage/thread-artifacts.js";
 import { currentTurnFilesInstruction } from "../../storage/thread-artifacts.prompt.js";
 import { loadReplyContext } from "../assembly/reply-context.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
+import { routingConfig } from "../routing/routing-config.js";
 import {
   STEERING_ATTACHMENT_UNAVAILABLE,
   unavailableImageMarker,
@@ -395,6 +396,8 @@ export async function claimRunSteering(
         messageId: item.messageId,
         origin: item.origin,
         historyText: item.text,
+        // Fork (1.43): one acknowledgement per message (MESSAGE_ROUTING_SINGLE_ACK).
+        ...(item.answeredBeside && routingConfig().singleAck ? { answeredBeside: true } : {}),
         text: [
           answerReplyContext ??
             (await loadReplyContext(deps.prisma, lease.threadId, item.messageId)),

@@ -778,6 +778,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   ? midTaskMessagePrompt(
                       steeringText(item),
                       toolDefs.some((tool) => tool.name === "message_user"),
+                      item.answeredBeside,
                     )
                   : midTaskMessageFromPrompt(steeringText(item), item.origin);
               return {

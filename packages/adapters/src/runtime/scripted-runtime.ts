@@ -83,9 +83,26 @@ export class ScriptedAgentRuntime implements AgentRuntime {
         }
         yield { type: "progress", text: "still working…", activity: true };
         const hangUntil = Date.now() + hangMs;
+        // Fork (FORK.md 1.43 journey): "… and take messages" claims steering while it works, as Pi
+        // does before each model turn, and takes one step for each message it took.
+        const takesMessages = /\btake messages\b/i.test(prompt);
+        const seen = steering.map((item) => item.id);
+        let takenSteps = 0;
         while (!controller.signal.aborted && !signal.aborted && Date.now() < hangUntil) {
           await abortableDelay(50, controller.signal);
           if (controller.signal.aborted || signal.aborted) break;
+          if (takesMessages && request.claimSteering) {
+            const taken = await request.claimSteering([...seen]);
+            for (const item of taken) {
+              seen.push(item.id);
+              yield {
+                type: "tool",
+                name: "list_files",
+                args: { path: "" },
+                executionId: `${request.runId}:list_files:taken:${takenSteps++}`,
+              };
+            }
+          }
           yield { type: "progress", text: "still working…", activity: true };
         }
         yield { type: "done", text: Number.isFinite(hangMs) ? "done." : "stopped" };

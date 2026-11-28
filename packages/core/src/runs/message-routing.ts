@@ -227,6 +227,14 @@ export const ROUTING_JUDGE_INSTRUCTIONS = [
   "only for an override.",
 ].join("\n");
 
+/**
+ * Fork (FORK.md 1.43): appended to the judge's instructions. The judge is a reasoning model whose
+ * latency is its thinking; on bee this line halves its tokens (about 4 s to 2.4 s on a long-chat
+ * input) with the eval set's accuracy kept (`MESSAGE_ROUTING_JUDGE_BRIEF=0` drops it).
+ */
+export const ROUTING_JUDGE_BRIEF =
+  "\n\nDecide fast: think in at most three short sentences, then answer.";
+
 const MAX_TEXT = 600;
 
 function cut(text: string | undefined, max = MAX_TEXT): string | undefined {
@@ -235,37 +243,58 @@ function cut(text: string | undefined, max = MAX_TEXT): string | undefined {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
+/**
+ * Fork (FORK.md 1.43): the judge's input is bounded, so a long chat costs what a short one does:
+ * the newest turns only (at most {@link JUDGE_RECENT_TURNS}, each cut short), task summaries (title,
+ * a cut request, the latest progress line), never the history. Over the byte budget the oldest
+ * turns go first, then the requests shrink. The reasoning a small model spends grows with what it
+ * reads, so this is also its latency.
+ */
+export const JUDGE_RECENT_TURNS = 6;
+export const JUDGE_INPUT_MAX_BYTES = 3_000;
+
 /** The judge's user message: the new message, the tasks and recent turns, as JSON. */
 export function routingJudgeInput(input: {
   message: string;
   replyTo?: { taskKey?: string | undefined; text?: string | undefined } | undefined;
   tasks: readonly RouteTask[];
   recentTurns?: ReadonlyArray<{ role: "person" | "agent"; text: string }> | undefined;
+  /** Byte budget of the whole input (the new message itself is never dropped). */
+  maxBytes?: number | undefined;
 }): string {
   const keys = taskKeys(input.tasks);
-  return JSON.stringify({
-    new_message: cut(input.message, 2_000),
-    ...(input.replyTo
-      ? { replies_to: { task: input.replyTo.taskKey, text: cut(input.replyTo.text, 300) } }
-      : {}),
-    tasks: [...keys].map(([key, task]) => ({
-      task: key,
-      state: task.state,
-      title: cut(task.title, 120),
-      request: cut(task.request),
-      latest_progress: cut(task.progress, 300),
-      ...(task.question
-        ? {
-            open_question: cut(task.question.text, 400),
-            ...(task.question.options.length ? { options: task.question.options.slice(0, 8) } : {}),
-          }
+  const maxBytes = input.maxBytes ?? JUDGE_INPUT_MAX_BYTES;
+  const build = (turns: number, requestChars: number) =>
+    JSON.stringify({
+      new_message: cut(input.message, 1_500),
+      ...(input.replyTo
+        ? { replies_to: { task: input.replyTo.taskKey, text: cut(input.replyTo.text, 300) } }
         : {}),
-    })),
-    recent_turns: (input.recentTurns ?? []).slice(-8).map((turn) => ({
-      from: turn.role,
-      text: cut(turn.text, 300),
-    })),
-  });
+      tasks: [...keys].map(([key, task]) => ({
+        task: key,
+        state: task.state,
+        title: cut(task.title, 120),
+        request: cut(task.request, requestChars),
+        latest_progress: cut(task.progress, 240),
+        ...(task.question
+          ? {
+              open_question: cut(task.question.text, 400),
+              ...(task.question.options.length
+                ? { options: task.question.options.slice(0, 8) }
+                : {}),
+            }
+          : {}),
+      })),
+      recent_turns: (input.recentTurns ?? [])
+        .slice(-Math.min(turns, JUDGE_RECENT_TURNS))
+        .map((turn) => ({ from: turn.role, text: cut(turn.text, 240) })),
+    });
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  let turns = JUDGE_RECENT_TURNS;
+  let out = build(turns, 500);
+  while (bytes(out) > maxBytes && turns > 2) out = build(--turns, 500);
+  if (bytes(out) > maxBytes) out = build(turns, 200);
+  return out;
 }
 
 /** Parse the judge's JSON (tolerating a code fence or text around it). */
@@ -454,3 +483,41 @@ export function chatTasksInstruction(input: {
     "replies are shown as answers to the message that started your task.",
   ].join(" ");
 }
+
+/**
+ * Fork (FORK.md 1.43): the open-work item an addition is kept as names the message and the
+ * steering row it was routed with, so the run that takes that message can close the item when it
+ * finishes having done it (the agent does not tick an item it never wrote).
+ */
+const ROUTED_ITEM_MARK = /\[routed message=([A-Za-z0-9_-]+) steering=([A-Za-z0-9_-]+)\]/;
+
+export function routedItemNotes(input: { messageId: string; steeringId: string }): string {
+  return [
+    `The person added this to the task in message ${input.messageId.slice(0, 8)}; close it when done.`,
+    `[routed message=${input.messageId} steering=${input.steeringId}]`,
+  ].join(" ");
+}
+
+export function routedItemOf(
+  notes: string | null | undefined,
+): { messageId: string; steeringId: string } | undefined {
+  const match = notes ? ROUTED_ITEM_MARK.exec(notes) : null;
+  return match?.[1] && match[2] ? { messageId: match[1], steeringId: match[2] } : undefined;
+}
+
+/** The text that finds routed items in a query (`notes contains`). */
+export const ROUTED_ITEM_NOTE_TAG = "[routed message=";
+
+/**
+ * The judge asked when a run took a person's addition but did no step after it: did its final
+ * reply settle the addition? Shares the open-work judge's small model.
+ */
+export const ROUTED_ITEM_JUDGE_INSTRUCTIONS = [
+  "While an AI agent worked on a task, the person added a request to it. The agent read the",
+  "addition and then finished the task with the final reply below.",
+  "Decide whether that final reply settles the addition: it did it, answered it, included it, or",
+  "said clearly why it cannot be done. If the reply leaves the addition still to be done (it is not",
+  "mentioned and the reply is only about the original task, or the reply says it will do it later),",
+  "it is not settled.",
+  'Reply with JSON only: {"settled": true} or {"settled": false}.',
+].join("\n");
