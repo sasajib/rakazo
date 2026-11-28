@@ -1933,6 +1933,57 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   costs one extra small call on slow messages; `wrote` is what a step's arguments name (a script that writes files
   without naming them shows none); the snapshot adds a few reads per turn prompt in a chat with other work.
 
+#### 1.43b Resume and progress follow-ups (live test 1128f R2, R4; branch `fix/resume-progress-1128`)
+- **Found live (stack `LIVE-TEST-1128f.md`, image `main-1128f`):** (R2b) a run paused on `ask_user` resumed after a
+  concurrent chat task had answered "how many days does a leap year have?", and its reply opened with "A leap year has
+  366 days" again; (R2a) a side reply said "four of six parts are written" while part 4 was still being written;
+  (R4) after the last `helper_result` the agent's final report got `run.open_work_continued basis=promise` and a
+  `follow_up` ran only to report again (1128d had the same class).
+- **P1, a resumed turn is told what the chat did meanwhile (adapter-kit `AgentRunRequest.chatProgress`, routing
+  `chatProgressReader` / `chatProgressUpdate`, `run-model-turn.ts`, `pi-runtime.ts`):** cause: a paused run resumes
+  from its turn checkpoint (`turn-checkpoint.ts`) and keeps the system prompt saved with it, built before the pause,
+  so the 1.43 snapshot (`chatProgressPromptLine`, assembled only into the instructions) never reached the resumed
+  turn; the restored transcript also ended on the other task's question, because its answer (a trailing reply of this
+  bot) is dropped before Pi continues. Fix: the executor passes `chatProgress(when)`, which reads the snapshot fresh;
+  Pi adds the result as a tagged user message (`<chat_progress>` … "While this task waited, the chat moved on …
+  Anything listed as already answered was answered while you waited: do not answer it again or repeat it") right
+  before it continues a restored turn (ask_user, approval, takeover, secret: every checkpoint resume), and after
+  claimed steering when the state changed since the run was last told (compared with the instructions' line and the
+  last block). A run alone in its chat gets nothing. Off with `CHAT_PROGRESS_SNAPSHOT=0` (no reader at all).
+- **P2, only finished files count (`chat-progress.ts` `runFacts`):** cause: `wrote` is taken from a step's arguments at
+  `agent.tool.called`, so the in-flight step's file was listed as written. Fix: a file counts when its step's
+  `agent.tool.completed` (same `executionId`) did not fail or pause: "files written so far: … (3 done)"; steps
+  started and not finished: "1 being written now (not done yet): zzb/part-4.txt"; failed or paused steps: nowhere.
+- **P3, a result report is not a promise (core `open-work.ts` `RESULT_REPORT_TRIGGERS`, `resultReportPromise`,
+  `declaresFurtherWork(reply, { resultReport })`; `run-open-work.ts` `followOpenWork`):** cause: the reply of the last
+  `helper_result` run restated the finished work in the present ("I'm now writing the final summary: all six files
+  …"), which the present-progressive promise patterns read as a promise (the reply text is sealed; the wording class
+  is reproduced in the tests). Fix: for `helper_result`, `job_result` and `cloud_agent` runs only a LAST sentence that
+  promises more work in the first person (future tense, "I'm continuing with / moving on to …") is a promise; any
+  other promising or future wording is `unclear` and goes to the existing judge (`OPEN_WORK_JUDGE_INSTRUCTIONS` gains
+  one line: a report of results that restates their work is finished work), whose failure default is none.
+- **Env:** none new. `CHAT_PROGRESS_SNAPSHOT=0` also turns P1 off. No migration.
+- **Tests:** `testkit/src/runtime/resume-progress.postgres.test.ts` (the live R2b sequence through the real executor,
+  the Pi runtime, its saved turn and the routing judge fixture: ask_user -> a routed side task answers -> answer ->
+  resume; the fixture model repeats the answer unless its turn says it was given; asserts on the stored reply and the
+  block); `chat-progress.postgres` (+2: T2 with part 4 in flight = live R2a; failed/paused steps; reader: fresh on
+  resume, nothing after unchanged steering, off); `pi-runtime-tool-dispatch.test.ts` (+1, block after steering, none
+  when unchanged); `open-work.test.ts` (+2) and `run-open-work.postgres` (+1: a helper_result final report restating
+  the work asks the judge and starts nothing; a closing "I'll write part 6 once …" still continues). Mutation proofs:
+  stack report `WORKER-RP-resume-progress-1128.md`.
+- **Seams in upstream files:** adapter-kit `types.ts` (one optional field), `pi-runtime.ts` (two inserts: restored
+  branch before `agent.continue()`, `prepareNextTurnWithContext` after steering), `run-model-turn.ts` (one field),
+  `run-assembly-context.ts` (the 1.43 line kept apart).
+- **Live check (after deploy):** (1) a run asks with ask_user; meanwhile ask an unrelated question (routed
+  `new_task`, answered); answer the card -> the resumed reply does not repeat the side answer. (2) While a job writes
+  parts with a `sleep` before each write, ask "how many parts are done?" -> the count equals the files on disk, the
+  part in flight named apart. (3) A 6-helper queue ends with no `run.open_work_continued basis=promise` after the last
+  `helper_result` (an `open_work.promise` judged `none` is fine).
+- **Risks:** the block adds one user message to a resumed turn in a chat with other work (and after steering when the
+  state changed), costing the snapshot's reads; a result report whose last sentence genuinely promises work still
+  continues, and an unclear one now costs one judge call (default none, so a real but vague promise in a result run
+  is not continued).
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.

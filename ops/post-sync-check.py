@@ -179,7 +179,11 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # and the answers already given; the judge reads a bounded input, starts early, hedges
             ("closeAddressedRoutedItems(", 1), ("routedItemNotes(", 3), ("answeredBeside", 5),
             ("stepWrites(", 2), ("judgeHedgeMs", 2), ("routeTasksFingerprint(", 1),
-            ("MESSAGE_ROUTING_ITEM_CLOSE", 2), ("CHAT_PROGRESS_SNAPSHOT", 2)]
+            ("MESSAGE_ROUTING_ITEM_CLOSE", 2), ("CHAT_PROGRESS_SNAPSHOT", 2),
+            # resume and progress follow-ups (1.43b): a resumed turn gets the chat's state now; only
+            # finished steps' files count; a result run's report restating its work is no promise
+            ("chatProgressReader(", 2), ("request.chatProgress?.(", 1), ("chatProgressUpdate(", 1),
+            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1)]
 results = []
 
 
