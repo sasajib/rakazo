@@ -23,6 +23,7 @@ import { SETTINGS_CONTENT_WIDTH } from "../../components/settings/SettingsRows";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorCode, errorText } from "../../lib/query/user-error";
 import { SpaceMemorySection } from "../space/KnowledgeSection";
+import { KnowledgeVaultSection } from "./KnowledgeVaultSection";
 
 type MemoryScope = "isolated" | "shared";
 
@@ -171,6 +172,8 @@ export function MemorySettingsOverlay({
       <div className="rk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-6 sm:px-8 sm:pb-8">
         <div className={`space-y-8 ${SETTINGS_CONTENT_WIDTH}`}>
           <SpaceMemorySection />
+          {/* Fork (1.44): the owner's knowledge vault; nothing shows without one. */}
+          <KnowledgeVaultSection />
 
           {providers === undefined && providersQuery.isError ? (
             <div role="alert" className="text-body-sm text-destructive">

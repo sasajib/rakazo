@@ -540,6 +540,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["agentSkills/agents"],
       ["agentSkills/pinned"],
       ["agentSkills/pin", { skillId: "missing-skill", pinned: true }],
+      // Fork (1.44): the knowledge vault view.
+      ["knowledgeVault/status"],
+      ["knowledgeVault/notes", {}],
+      ["knowledgeVault/search", { query: "anything" }],
       ["skillLearning/settings", {}],
       ["skillLearning/setMode", { mode: "ask" }],
       ["skillLearning/decide", { proposalId: "missing-proposal", decision: "keep" }],

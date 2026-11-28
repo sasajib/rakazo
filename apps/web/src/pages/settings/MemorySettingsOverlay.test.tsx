@@ -35,6 +35,8 @@ vi.mock("@lingui/react/macro", () => ({
   }),
 }));
 vi.mock("../space/KnowledgeSection", () => ({ SpaceMemorySection: () => null }));
+// Fork (1.44): the knowledge vault section reads its own procedures (KnowledgeVaultSection.test.tsx).
+vi.mock("./KnowledgeVaultSection", () => ({ KnowledgeVaultSection: () => null }));
 
 import { MemorySettingsOverlay } from "./MemorySettingsOverlay";
 

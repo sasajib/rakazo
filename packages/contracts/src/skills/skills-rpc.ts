@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import * as z from "zod";
 import { SpaceAvailabilitySchema } from "../account/space-availability.js";
 import { Id } from "../ids.js";
+import { knowledgeVaultProcedures } from "../knowledge/knowledge-vault.js";
 import { planProcedures } from "../plans/plans.js";
 import { botId } from "../rpc/inputs.js";
 import {
@@ -75,6 +76,8 @@ export const skillsRpc = {
   },
   // Fork: auto-learned skills and chat teaching (skill-learning.ts).
   skillLearning: skillLearningProcedures,
+  // Fork (1.44): the owner's knowledge vault, read-only (knowledge/knowledge-vault.ts).
+  knowledgeVault: knowledgeVaultProcedures,
   // Fork: plan confirmation cards, workflow trust (plans.ts).
   plans: planProcedures,
   availability: {

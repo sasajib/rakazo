@@ -2,6 +2,7 @@
 
 export type { KnowledgeConfig } from "./config.js";
 export { knowledgeConfig, knowledgeVaultForSpace } from "./config.js";
+export { knowledgeEmbedder } from "./embed.js";
 export {
   indexNote,
   indexVaultForSpace,
@@ -11,4 +12,5 @@ export {
 } from "./indexer.js";
 export { chunkNote, parseNote } from "./markdown.js";
 export { normalizeVaultPath, resolveInVault, scanVault, VaultPathError } from "./paths.js";
+export { KNOWLEDGE_MIN_SIMILARITY, searchKnowledge } from "./search.js";
 export { createKnowledgeStore } from "./store.js";

@@ -21,11 +21,13 @@ import {
   updateMemoryProviderConfig,
   updateMemoryProviderDefaultScope,
 } from "../integrations/memory-provider-config.js";
+import { createKnowledgeVaultService } from "../knowledge/knowledge-vault.js";
 import type { RouterContext } from "./context.js";
 
 export function memoryRoutes(ctx: RouterContext) {
   const { deps, repos, taughtSkills, agentSkills, authed } = ctx;
   const botSkills = createBotSkillsService(deps.prisma);
+  const knowledgeVault = createKnowledgeVaultService(deps.prisma);
   const skillLearning = createSkillLearningService({
     prisma: deps.prisma,
     secretStore: deps.secrets,
@@ -293,6 +295,18 @@ export function memoryRoutes(ctx: RouterContext) {
       ),
       agents: authed.agentSkills.agents.handler(async ({ context }) =>
         botSkills.agents(context.actor),
+      ),
+    },
+    // Fork (1.44): the owner's knowledge vault, read-only.
+    knowledgeVault: {
+      status: authed.knowledgeVault.status.handler(async ({ context }) =>
+        knowledgeVault.status(context.actor),
+      ),
+      notes: authed.knowledgeVault.notes.handler(async ({ context, input }) =>
+        knowledgeVault.notes(context.actor, input),
+      ),
+      search: authed.knowledgeVault.search.handler(async ({ context, input }) =>
+        knowledgeVault.search(context.actor, input),
       ),
     },
     // Fork: auto-learned skills and chat teaching.

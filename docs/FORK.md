@@ -1919,6 +1919,16 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   (`run-model-turn.ts` `knowledgeVaultOffered`) and `KNOWLEDGE_VAULT_GUIDANCE` is not 0. Prompt-surface snapshot
   `__prompt_surface__/knowledge-vault.md` (offering per run kind, the four tools, the clause, the pinned block);
   the existing snapshots are unchanged (no vault in their scenarios).
+- **Item 5, owner view:** procedures `knowledgeVault/status` (enabled, write, indexing, counts, last pass time/ms,
+  lastError), `knowledgeVault/notes {filter?, limit?}` (path, title, tags, links, sections, missing vectors, error,
+  mtime, indexedAt; failed notes first), `knowledgeVault/search {query, limit?}` (the agents' search) in
+  `contracts/src/knowledge/knowledge-vault.ts` (mounted beside `skillLearning` in `skills-rpc.ts`), served by
+  `apps/api/src/knowledge/knowledge-vault.ts` (`routes/memory.ts`, tenant context; a Space without the vault gets
+  `enabled: false` and no rows). Web: `pages/settings/KnowledgeVaultSection.tsx` under Shared memory in Settings ->
+  Memory (`MemorySettingsOverlay.tsx`, one line; its test mocks the section): status line, pass error, a search box
+  ("Ask in your own words"), filterable note list with per-note errors. Read-only; renders nothing without a vault.
+  Tests: `KnowledgeVaultSection.test.tsx` (3), `knowledge-vault.postgres.test.ts` (api: own index, filter, words-only
+  search, other Space sees nothing even by id), `authorization.test.ts` (+3 procedures).
 
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.

@@ -233,6 +233,27 @@ export function createKnowledgeStore(prisma: KnowledgeSql) {
       return row;
     },
 
+    /** Totals for the owner's page. */
+    async counts(
+      spaceId: string,
+    ): Promise<{ notes: number; chunks: number; missingEmbeddings: number; errors: number }> {
+      const [row] = await sql.$queryRawUnsafe<
+        Array<{ notes: number; chunks: number; missing: number; errors: number }>
+      >(
+        `SELECT count(*)::int AS "notes", coalesce(sum("chunkCount"), 0)::int AS "chunks",
+                coalesce(sum("missingEmbeddings"), 0)::int AS "missing",
+                count(*) FILTER (WHERE "error" IS NOT NULL)::int AS "errors"
+           FROM "knowledge_notes" WHERE "spaceId" = $1`,
+        spaceId,
+      );
+      return {
+        notes: row?.notes ?? 0,
+        chunks: row?.chunks ?? 0,
+        missingEmbeddings: row?.missing ?? 0,
+        errors: row?.errors ?? 0,
+      };
+    },
+
     /** Nearest chunks by cosine similarity (1 = same direction). */
     async vectorSearch(
       spaceId: string,
