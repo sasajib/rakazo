@@ -54,6 +54,7 @@ import {
   SpaceMemoryProviderResolver,
   sandboxProviderOptionsFromEnv,
   shutdownPiTelemetry,
+  startKnowledgeIndexer,
   startServerFoundation,
   UserDevices,
   userDeviceForwardSecret,
@@ -298,6 +299,7 @@ async function main() {
     { messagingDelivery, teamChat },
   );
   let stopHealth: (() => Promise<void>) | undefined;
+  let stopKnowledgeIndex: (() => Promise<void>) | undefined;
   let stopping = false;
   let stopped: Promise<void> | undefined;
   const stop = () =>
@@ -307,6 +309,7 @@ async function main() {
       stopStallWatch();
       try {
         await stopHealth?.();
+        await stopKnowledgeIndex?.();
         await reconciler.stop();
         await jobHost.stop();
         await email?.drain?.();
@@ -378,6 +381,8 @@ async function main() {
   }
   if (stopping) return;
   reconciler.start();
+  // Fork (1.44): the knowledge vault's index loop (off unless KNOWLEDGE_VAULT_PATH is set).
+  stopKnowledgeIndex = startKnowledgeIndexer({ prisma, signal: shutdown.signal });
   stopHealth = startWorkerHealth(reconciler.lastCompletedAt);
 
   logger.info("worker ready", { degraded: secrets.describe().capabilities.degraded ?? false });

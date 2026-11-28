@@ -220,6 +220,10 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "plan_trust",
   // Space-pinned skills (fork 1.32): raw-SQL table, listed by table name.
   "space_pinned_skills",
+  // Knowledge vault index (fork 1.44): raw-SQL tables, listed by table name.
+  "knowledge_notes",
+  "knowledge_chunks",
+  "knowledge_index_state",
 ]);
 
 /**

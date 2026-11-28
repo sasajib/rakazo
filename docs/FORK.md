@@ -1862,6 +1862,23 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   (empty = everything off). The host computer runner needs nothing (the tools run in api/worker). Files: the app
   runs as uid 1000 (`node`); the stack adds `group_add: ["<owner gid>"]` and the code writes notes 0664 and folders
   02775 with the vault root's group (owner may chgrp to a group he is in), so the owner keeps editing them.
+- **Item 2, index:** migration `20270201090000_knowledge_vault` (raw SQL, no Prisma models; `CREATE EXTENSION IF
+  NOT EXISTS vector, pg_trgm`): `knowledge_notes` (spaceId, path unique per Space, title, tags, links, headings,
+  size, mtime, contentHash, chunkCount, missingEmbeddings, error, indexedAt), `knowledge_chunks` (noteId FK cascade,
+  title, heading path, text, contentHash, `embedding vector(1024)` + HNSW cosine, english `fts` GIN, trigram on
+  title+heading), `knowledge_index_state` (one per Space: pass lease, last pass time/ms/counts, lastError); RLS
+  tenant-by-`spaceId` + system bypass, all three in `ROW_SECURITY_MODELS`. Indexer (`knowledge-vault/indexer.ts`,
+  started in `apps/worker/src/index.ts` after the reconciler, stopped before it): a pass 5 s after start, then
+  every `KNOWLEDGE_VAULT_INDEX_INTERVAL_MS` (60 s), never overlapping; per Space a lease row (one pass at a time
+  across processes); a note is read only when size/mtime changed, re-chunked only when its sha256 changed; chunks
+  by markdown heading path, cut at `KNOWLEDGE_VAULT_CHUNK_CHARS` (1500) by paragraph/line; a chunk whose text is
+  unchanged keeps its vector (looked up by chunk hash, also across Spaces); new vectors through the memory
+  ledger's embedder with `KNOWLEDGE_VAULT_EMBED_TIMEOUT_MS` (15 s), `KNOWLEDGE_VAULT_EMBED_RETRIES` (2, 0.5/1 s
+  pause) and at most `KNOWLEDGE_VAULT_INDEX_CONCURRENCY` (2) calls at once; a chunk without a vector is stored
+  (keyword-searchable) and retried next pass; deleted notes removed; hidden folders and symlinks never scanned; a
+  note over 2 MB or not UTF-8 is listed with its error and read again only when it changes. Log `knowledge.index`
+  per Space per pass (`knowledge.files/changed/removed/chunks/embedded/reused/missing_embeddings/errors/
+  error_list/ms`); an unreadable vault folder is logged and stored as the Space's `lastError`.
 
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.

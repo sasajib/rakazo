@@ -21,7 +21,12 @@ export interface KnowledgeConfig {
   intervalMs: number;
   /** Embedding requests at once during a pass (the endpoint is shared with live runs). */
   concurrency: number;
-  embeddings: { url: string | undefined; model: string; apiKey: string | undefined; timeoutMs: number };
+  embeddings: {
+    url: string | undefined;
+    model: string;
+    apiKey: string | undefined;
+    timeoutMs: number;
+  };
   embedRetries: number;
   /** The query's embedding is waited for at most this long; then search is by words only. */
   searchTimeoutMs: number;
