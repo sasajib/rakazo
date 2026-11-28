@@ -1796,7 +1796,8 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   counted in `runs.transientRetries`, at most `RUN_TRANSIENT_RETRY_MAX` (3). Account, output, 4xx errors fail once as
   before (one-line reason). After the last repeat it fails normally (`run.transient_retry_exhausted`); a failed run
   is never continued (1.33 follows completed runs only). Logs `run.transient_retry` (attempt, wait_ms, reason).
-- **Task awareness (item 6, `routing/chat-tasks-prompt.ts`, seam `run-assembly-context.ts`):** with other tasks in
+- **Task awareness (item 6; since 1.43 `routing/chat-progress.ts` `chatProgressPromptLine`, which keeps this
+  line when `CHAT_PROGRESS_SNAPSHOT=0`; seam `run-assembly-context.ts`):** with other tasks in
   flight the skills line carries "Tasks in this chat: this run serves the task "<title>". Other tasks are in flight
   here, each handled by its own run: …". Absent with one task, so the prompt-surface snapshot is unchanged.
 - **Stop audit (item 7):** `runLeaseLost` logs `run.stopped` once when it sees its run cancelled
@@ -1851,6 +1852,86 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Conflicts:** `thread-target.ts` (upstream rewrites the send often: keep the route block before the
   waiting-question loop and the schedule after the commit), `claimSteering` where-clause, the writer rule in
   `acquireComputerExecutionLease`, `admissionHold`, `persistMessageInTransaction`.
+
+### 1.43 Routing follow-ups: one run and one acknowledgement per addition, side replies know the progress, a fast judge on long chats (live test 1128e findings 1-3)
+- **Found live (stack `LIVE-TEST-1128e.md`, image `main-1128e`):** (1) an addition ("also include a summary file at
+  the end") was kept as a 1.42 open item; the job run took the message, wrote the summary and said "Done", but never
+  ticked an item it had not written, so the open-work rule (1.33) started a `follow_up` run that only said "the job is
+  done" again; the same addition got two acknowledgements (the talk run beside the job, then the job run, told by
+  `midTaskMessagePrompt` to "answer briefly with message_user"). (2) A talk run said "haven't finished any yet" while
+  3 parts were written (it had no view of the work), and a resumed run repeated "A leap year has 366 days" that a
+  concurrent task had already answered (the 1.42 line lists tasks in flight only, so a finished task's answer was
+  invisible). (3) In the owner's real chat 2 of 3 routed messages hit the 8 s judge timeout (addition fallback).
+- **F1, the routed item is closed by the run that did it (`run-open-work.ts` `closeAddressedRoutedItems`, called by
+  `followOpenWork` before the items are counted; `MESSAGE_ROUTING_ITEM_CLOSE`):** the item routing writes
+  (`applyRoute`) carries `[routed message=<id> steering=<id>]` (core `routedItemNotes` / `routedItemOf`). When a run
+  completes, each open routed item whose steering row this run claimed (its `run.steering.claimed` event) is closed
+  (`done`, the note says why) when the run took at least one step (`agent.tool.called`) after the claim and its reply
+  does not promise more work (`declaresFurtherWork`); a run that took it but did no step after it is put to the
+  open-work judge's model with its final reply (`judgeRoutedItemSettled`, `ROUTED_ITEM_JUDGE_INSTRUCTIONS`): only
+  `settled` closes, `open` or unknown keep it (an addition is never dropped on a guess). An item no run took is left
+  for the run that takes it. Logs `run.routed_item_closed` (basis `steps_after_claim` | `judge`), `run.routed_item_judged`.
+- **F1, one acknowledgement (`thread-steering.ts` `claimSteering`, `run-turn-images.ts`, `pi-runtime.ts`,
+  `run-replies.prompt.ts`; `MESSAGE_ROUTING_SINGLE_ACK`):** a claimed message a talk run already answered (a `talk`
+  run with that `sourceMessageId`) is handed over with `answeredBeside`, and the run is told "The person was already
+  answered about this message while you worked: do not acknowledge it again or message them about it. ..." instead
+  of "answer briefly with message_user". The second ack came from that instruction; the third (the follow_up's
+  "done") is the item above.
+- **F2, progress snapshot (`routing/chat-progress.ts` `chatProgressPromptLine`, replaces 1.42's `chatTasksPromptLine`;
+  `CHAT_PROGRESS_SNAPSHOT`, `CHAT_PROGRESS_SNAPSHOT_MAX_BYTES` 2000):** every run's prompt (talk runs included, which
+  had nothing) gets, when its chat has other work: each other task in flight (up to 4) with title, state, steps
+  started / finished (`agent.tool.called` / `agent.tool.completed`), the files its steps wrote, and its latest
+  progress line (newest non-activity `thread.progress`, else its newest message); and the answers other runs of the
+  agent gave in this chat since this run's task began (asked -> answered, up to 4), with "do not answer them again or
+  repeat them". Whole lines within the byte budget, "(N more left out)". A run alone in its chat gets nothing (prompt
+  unchanged). The files: `agent.tool.called` now carries `wrote` (sealed like the payload; a file tool's path, or a
+  shell command's `>` / `>>` / `tee` targets, at most 3, secrets redacted; `stepWrites`).
+- **F3, judge speed (core `routingJudgeInput`, `routing/routing-judge.ts`, `apps/api/src/threads/message-routing.ts`):**
+  measured: the 1.42 input was already field-capped (8 turns x 300 chars, request 600, progress 300; a long chat is
+  about 3.8 KB, and each of the owner's 3 messages had 1 task), and the latency is the reasoning model's thinking
+  (glm-5.3-flash spent about twice the tokens on the long input: ~330 vs ~140 completion tokens). Changes:
+  (a) bounded input: the newest `JUDGE_RECENT_TURNS` (6) turns x 240 chars, request 500, progress 240, total
+  `MESSAGE_ROUTING_JUDGE_MAX_INPUT_BYTES` (3000; the oldest turns go first, then requests shrink to 200);
+  (b) `ROUTING_JUDGE_BRIEF` appended to the instructions ("Decide fast: think in at most three short sentences, then
+  answer."; `MESSAGE_ROUTING_JUDGE_BRIEF`), which halves the thinking; (c) early start: the judge's input is built
+  inside the send from the tasks it already loaded (`HeldRoute.early`) and the call starts the moment the send
+  commits, before the router's own reads; the router uses it when the tasks are unchanged (`routeTasksFingerprint`),
+  else asks again (`route.judge_early` used | stale | off; `MESSAGE_ROUTING_JUDGE_EARLY`); (d) hedged call: unanswered
+  after `MESSAGE_ROUTING_JUDGE_HEDGE_MS` (4000; 0 = off) a second call starts beside it, its body one newline longer
+  because the omni endpoint folds byte-identical in-flight requests into one (seen: same response id); the first
+  readable answer wins, the other is aborted (`route.judge_hedged`). Logs add `route.judge_input_bytes`.
+- **Eval (75 messages, real endpoint, `--fresh` request id so the endpoint's cache cannot answer):** before (1.42)
+  72/75, dangerous 0, p50 3.1 s / p90 5.2 s / max 8.0 s, 3 timeouts; after 73/75 (override 28/28, addition 18/20,
+  answer 7/7, new task 11/11, ambiguous 9/9, held-out 20/20), **dangerous 0**, p50 2.4 s / p90 3.9 s / max 7.4 s,
+  0 timeouts (1 low-confidence fallback). Long-chat replay (owner-chat shaped: one 2954-char helper-result task, 8 long
+  turns; 18 calls a side, interleaved): before 3.8 KB, p50 4.0 s / p90 5.5 s / max 6.5 s; after 2.6 KB, p50 2.4 s /
+  p90 4.3 s / max 4.4 s.
+- **Env (all three compose files):** `MESSAGE_ROUTING_ITEM_CLOSE`, `MESSAGE_ROUTING_SINGLE_ACK`,
+  `MESSAGE_ROUTING_JUDGE_HEDGE_MS`, `MESSAGE_ROUTING_JUDGE_MAX_INPUT_BYTES`, `MESSAGE_ROUTING_JUDGE_EARLY`,
+  `MESSAGE_ROUTING_JUDGE_BRIEF`, `CHAT_PROGRESS_SNAPSHOT`, `CHAT_PROGRESS_SNAPSHOT_MAX_BYTES`. All on by default; each
+  `=0` restores the 1.42 behaviour of that piece. No migration.
+- **Tests:** journey `14i` (the live T1 sequence through the executor: the scripted run "... and take messages"
+  claims the addition mid-work and steps; the item is closed, no `open-work:` run, judged once);
+  `run-open-work.postgres` (+4: the live sequence closes without the judge; judge settled / open / unknown; never
+  claimed, or promised, stays open; switch off); `steering-replay.postgres` (+1, `answeredBeside`);
+  `chat-progress.postgres` (3: a talk run sees 3 parts written, 4 steps, the files and the latest line = live T2; a
+  resumed run is told the leap-year answer = live T5; the budget); `chat-progress.test.ts` (`stepWrites`);
+  `routing-judge.test.ts` (hedge wins, not byte-identical, no hedge when fast, hedge off = timeout, brief line,
+  defaults); `message-routing.test.ts` (+2: long-chat bound, item marker); `user-progress.test.ts` (+1) and
+  `pi-runtime-tool-dispatch.test.ts` (+1, no second ack). Mutation proofs: stack report
+  `WORKER-RF-routing-followups-1128.md`.
+- **Seams in upstream files:** `thread-steering.ts` (`claimSteering` result), adapter-kit `AgentSteeringMessage`,
+  `pi-runtime.ts` (one argument), `run-replies.prompt.ts`, `run-turn-tools.ts` (`wrote` on the step event),
+  `run-turn-images.ts`, `run-assembly-context.ts`, `thread-target.ts` (route scheduled before `notify`),
+  `scripted-runtime.ts` (journey phrase "take messages").
+- **Live check (after deploy):** (1) an addition during a tool job -> `message.routed intent=addition`, then
+  `run.routed_item_closed basis=steps_after_claim` at the job's end and no `run.open_work_continued`; one talk-run ack,
+  no "Got it" from the job. (2) While a job writes parts, ask "how far along are you?" -> the talk reply names the
+  parts written. (3) `message.routed` lines carry `route.judge_early=used` and `route.judge_input_bytes` <= 3000;
+  watch `route.judge_ms` on the owner's chats and `route.judge_hedged`.
+- **Risks:** the brief line trades thinking for speed (the eval held; real sealed wording is unmeasured); a hedge
+  costs one extra small call on slow messages; `wrote` is what a step's arguments name (a script that writes files
+  without naming them shows none); the snapshot adds a few reads per turn prompt in a chat with other work.
 
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
