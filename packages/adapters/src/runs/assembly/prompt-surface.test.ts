@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { formatSkillsCatalogInstruction } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
@@ -13,6 +15,7 @@ import {
 import { selectBuiltinToolsForRun } from "../tools/run-tool-selection.js";
 import {
   COMPUTER_USE_INSTRUCTION,
+  KNOWLEDGE_VAULT_CLAUSE,
   PRIVATE_WORKSPACE_INSTRUCTION,
   RAKAZO_PLATFORM_INSTRUCTION,
   secretGuidance,
@@ -187,6 +190,60 @@ describe("prompt surface", () => {
       "",
     ].join("\n");
     await expect(text).toMatchFileSnapshot("./__prompt_surface__/vault-fill.md");
+  });
+
+  // Fork (1.44): a Space with the owner's knowledge vault: the four tools, where each is offered,
+  // the one guidance clause, and the pinned skill the deployer seeds (ops/knowledge-vault/).
+  it("knowledge vault: tools, offering per run kind, guidance clause and pinned skill", async () => {
+    const names = (options: Record<string, unknown>) =>
+      selectBuiltinToolsForRun(options as never)
+        .map((tool) => tool.name)
+        .filter((name) => name.startsWith("knowledge_"));
+    const vault = { knowledgeVault: { write: true } };
+    const tools = selectBuiltinToolsForRun({
+      ...SCENARIOS["owner-chat"],
+      ...vault,
+    } as never).filter((tool) => tool.name.startsWith("knowledge_"));
+    const skillFile = readFileSync(
+      path.resolve(
+        import.meta.dirname,
+        "../../../../../ops/knowledge-vault/knowledge-vault.SKILL.md",
+      ),
+      "utf8",
+    );
+    const pinned = renderPinnedSkills(
+      [{ id: "kv", name: "knowledge-vault", description: "vault", content: skillFile }],
+      16_384,
+    );
+    const text = [
+      "# knowledge vault surface (a Space the deployment gives the vault)",
+      "",
+      "## offered",
+      ...(Object.keys(SCENARIOS) as (keyof typeof SCENARIOS)[]).map(
+        (name) => `- ${name}: ${names({ ...SCENARIOS[name], ...vault }).join(", ") || "none"}`,
+      ),
+      `- webhook: ${names({ ...SCENARIOS["owner-chat"], ...vault, trigger: "webhook" }).join(", ")}`,
+      `- read-only vault: ${names({ ...SCENARIOS["owner-chat"], knowledgeVault: { write: false } }).join(", ")}`,
+      `- no vault: ${names(SCENARIOS["owner-chat"]).join(", ") || "none"}`,
+      "",
+      "## tools",
+      ...tools.flatMap((tool) => [
+        `### ${tool.name}`,
+        tool.description,
+        "",
+        "```json",
+        JSON.stringify(tool.inputSchema, null, 2),
+        "```",
+        "",
+      ]),
+      `## guidance clause in the tool usage line (${Buffer.byteLength(KNOWLEDGE_VAULT_CLAUSE)} bytes)`,
+      KNOWLEDGE_VAULT_CLAUSE,
+      "",
+      `## pinned skill block (${pinned.bytes} bytes)`,
+      pinned.text ?? "",
+      "",
+    ].join("\n");
+    await expect(text).toMatchFileSnapshot("./__prompt_surface__/knowledge-vault.md");
   });
 
   it("every scenario still offers the queue and standing tools it should", () => {

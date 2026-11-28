@@ -350,18 +350,25 @@ function userComputerInstruction(state: UserComputerState): string | undefined {
   return undefined;
 }
 
+/** Fork (1.44): one clause; the pinned knowledge-vault skill carries the full how-to. */
+export const KNOWLEDGE_VAULT_CLAUSE =
+  "The owner's knowledge vault holds his notes: use knowledge_search before research, writing or a decision and cite the note paths you use; save lasting results, decisions and lessons with knowledge_write as short linked notes, never secrets.";
+
 function toolUsageLine(parts: {
   computerInstruction: string;
   pageBrowserAllowed: boolean;
   disabledBuiltinTools?: ReadonlySet<string>;
   followUpsOffered?: boolean;
   vaultFillOffered?: boolean;
+  knowledgeVaultOffered?: boolean;
 }): string {
   const disabled = parts.disabledBuiltinTools;
   const clauses = [
     pageWorkClause(parts.pageBrowserAllowed, disabled),
     webLookupClause(disabled),
     ...secretGuidance(disabled, parts.vaultFillOffered),
+    // Fork (1.44): the owner's knowledge vault, only where the run has its tools.
+    parts.knowledgeVaultOffered ? KNOWLEDGE_VAULT_CLAUSE : undefined,
     builtinOffered(disabled, "ask_user")
       ? "When you would end your reply asking the user to choose, call ask_user with the two to four best options instead of listing them in text."
       : undefined,
@@ -482,6 +489,8 @@ export function userTurnInstructions(parts: {
   followUpsOffered?: boolean;
   /** Fork: the run was offered vault_fill (it reaches an MCP browser saved logins are typed through). */
   vaultFillOffered?: boolean;
+  /** Fork (1.44): the run was offered knowledge_search (the Space has the owner's knowledge vault). */
+  knowledgeVaultOffered?: boolean;
   /** Whether this turn may start a background helper (fork 1.33: every run of the agent itself). */
   backgroundHelpersAllowed?: boolean;
   userComputer?: UserComputerState;

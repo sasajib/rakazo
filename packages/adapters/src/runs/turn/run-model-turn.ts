@@ -8,6 +8,7 @@ import {
 } from "@rakazo/core";
 import { isDatabaseUnavailable, recordUsage } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { knowledgeConfig } from "../../knowledge-vault/config.js";
 import { splitStandingOrders } from "../../memory/standing-orders.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
@@ -16,6 +17,7 @@ import { withShellJobSteering } from "../../shell-jobs/shell-job-steering.js";
 import { logSkillAutoload } from "../../skill-autoload/autoload.js";
 import { backgroundHelpersAllowed } from "../../tasks/background-helpers.js";
 import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
+import { KNOWLEDGE_SEARCH_TOOL } from "../../tools/builtin-knowledge.tool-definition.js";
 import { deferredToolCount } from "../../tools/lazy-tool-catalog.js";
 import { promptVersion } from "../assembly/prompt-version.js";
 import type { AssembledTurn } from "../assembly/run-assembly.js";
@@ -350,6 +352,10 @@ function modelTurnRequest(
       offeredFleetTools: offeredFleetTools(strategicBuiltins),
       followUpsOffered: followUpsOffered(strategicBuiltins, ownerStartedRun, run.trigger),
       vaultFillOffered: strategicBuiltins.some((tool) => tool.name === VAULT_FILL_TOOL),
+      // Fork (1.44): KNOWLEDGE_VAULT_GUIDANCE=0 leaves the clause out (the tools stay).
+      knowledgeVaultOffered:
+        knowledgeConfig().guidance &&
+        strategicBuiltins.some((tool) => tool.name === KNOWLEDGE_SEARCH_TOOL),
       backgroundHelpersAllowed: backgroundHelpersAllowed({
         trigger: run.trigger,
       }),

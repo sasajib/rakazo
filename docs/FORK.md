@@ -1908,6 +1908,17 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `describeToolActivity`, `knowledge_import` sequential; no `builtinParameters` entry (the declared schema is used).
   Byte cost: +1_940 listed bytes per run in a vault Space (856 read-only), 0 elsewhere (`builtin-tool-bridge.test.ts`
   cap 1_990 / 900 on top of the owner chat's 49_983; the owner-chat cap 50_040 is unchanged).
+- **Item 4, agent behaviour:** the skill text ships as `ops/knowledge-vault/knowledge-vault.SKILL.md` (search before
+  research/writing/decisions and cite paths; save results, decisions, lessons as short linked notes at the end,
+  append when a note exists; folders; never secrets; skip small talk). The deployer seeds and pins it once with
+  `python3 ops/knowledge-vault-seed.py --apply` (owner's Neo tab via `ops/rakazo_rpc.py`: `agentSkills/list` ->
+  `create` or `update` by name -> `agentSkills/pin {skillId, pinned: true}`; dry run without `--apply`; idempotent),
+  so it reaches every agent of the owner in his Space through 1.32 (no live DB write by this branch). Pinned block
+  1_902 bytes in every run's system prompt once pinned. The tool usage line gains one clause
+  (`KNOWLEDGE_VAULT_CLAUSE`, 240 bytes, `run-instructions.prompt.ts`) only when the run has `knowledge_search`
+  (`run-model-turn.ts` `knowledgeVaultOffered`) and `KNOWLEDGE_VAULT_GUIDANCE` is not 0. Prompt-surface snapshot
+  `__prompt_surface__/knowledge-vault.md` (offering per run kind, the four tools, the clause, the pinned block);
+  the existing snapshots are unchanged (no vault in their scenarios).
 
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.

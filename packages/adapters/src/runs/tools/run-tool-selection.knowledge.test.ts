@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { knowledgeConfig, knowledgeVaultForSpace } from "../../knowledge-vault/config.js";
+import {
+  KNOWLEDGE_VAULT_CLAUSE,
+  userTurnInstructions,
+} from "../assembly/run-instructions.prompt.js";
 import { selectBuiltinToolsForRun } from "./run-tool-selection.js";
 
 const base = {
@@ -61,5 +65,21 @@ describe("knowledge vault tools offered (fork 1.44)", () => {
       knowledgeConfig({ KNOWLEDGE_VAULT_PATH: "/k", KNOWLEDGE_VAULT_INDEX_INTERVAL_MS: "10" })
         .intervalMs,
     ).toBe(5_000);
+  });
+
+  it("adds one guidance clause only to runs that have the vault tools", () => {
+    const instructions = (knowledgeVaultOffered: boolean) =>
+      userTurnInstructions({
+        botInstructions: "",
+        computerInstruction: "",
+        pageBrowserAllowed: false,
+        disabledBuiltinTools: new Set<string>(),
+        knowledgeVaultOffered,
+      } as never)
+        .filter(Boolean)
+        .join("\n");
+    expect(instructions(true)).toContain(KNOWLEDGE_VAULT_CLAUSE);
+    expect(instructions(false)).not.toContain("knowledge_");
+    expect(Buffer.byteLength(KNOWLEDGE_VAULT_CLAUSE)).toBeLessThanOrEqual(260);
   });
 });
