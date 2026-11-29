@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DecisionClass, PendingDecision, WorkBriefContext } from "@rakazo/core";
 import { DEFAULT_DECISION_POLICY, resolveDecision } from "@rakazo/core";
+import { uncachedFetch } from "../../judges/eval/uncached-fetch.js";
 import { decisionsConfig } from "../config.js";
 import { judgePendingDecision } from "../judge.js";
 
@@ -83,7 +84,7 @@ async function run(item: EvalCase, index: number): Promise<Row> {
       ...(item.workBrief ? { workBrief: item.workBrief } : {}),
     },
     DEFAULT_DECISION_POLICY,
-    { config },
+    { config, fetchImpl: uncachedFetch },
   );
   const resolved = resolveDecision({
     judged: judged.answer,

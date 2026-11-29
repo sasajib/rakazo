@@ -20,6 +20,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { uncachedFetch } from "../../judges/eval/uncached-fetch.js";
 import { decisionsConfig } from "../config.js";
 import { judgeFinalReply, judgeSettledByAnswer } from "../judge.js";
 
@@ -107,7 +108,7 @@ const answerRows =
           const judged = await judgeSettledByAnswer(
             { question: item.answered.q, answer: item.answered.answer },
             candidates,
-            { config },
+            { config, fetchImpl: uncachedFetch },
           );
           const raw = typeof judged.answer === "string" ? judged.answer : "ok";
           answerCalls.push({ ms: judged.ms, raw });
@@ -146,7 +147,7 @@ const replyRows =
               reader: item.reader,
               openItems: item.open.map((entry, at) => ({ id: `q${at + 1}`, question: entry.q })),
             },
-            { config },
+            { config, fetchImpl: uncachedFetch },
           );
           const answer = typeof judged.answer === "string" ? undefined : judged.answer;
           const raw = typeof judged.answer === "string" ? judged.answer : "ok";

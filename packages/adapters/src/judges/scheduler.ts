@@ -144,6 +144,24 @@ interface Waiting {
   grant: () => void;
 }
 
+/** One finished judge call, as the `judge.call` line tells it. */
+export interface JudgeCallRecord {
+  name: string;
+  priority: JudgePriority;
+  queueMs: number;
+  runMs: number;
+  outcome: "ran" | "threw" | "queue_timeout" | "aborted";
+  hedged: boolean;
+}
+
+const observers = new Set<(record: JudgeCallRecord) => void>();
+
+/** For measuring scripts and tests: every finished judge call of this process. Returns the undo. */
+export function observeJudgeCalls(listener: (record: JudgeCallRecord) => void): () => void {
+  observers.add(listener);
+  return () => observers.delete(listener);
+}
+
 export interface JudgeScheduler {
   run<T>(
     spec: JudgeCallSpec,
@@ -214,7 +232,14 @@ export function createJudgeScheduler(
       current = readConfig(spec.env);
       const enqueuedAt = now();
       let priority = spec.priority;
-      const log = (outcome: string, queueMs: number, runMs: number, hedged: boolean) =>
+      const log = (
+        outcome: JudgeCallRecord["outcome"],
+        queueMs: number,
+        runMs: number,
+        hedged: boolean,
+      ) => {
+        for (const observer of observers)
+          observer({ name: spec.name, priority, queueMs, runMs, outcome, hedged });
         getLogger().info("judge.call", {
           "judge.name": spec.name,
           "judge.class": priority,
@@ -223,6 +248,7 @@ export function createJudgeScheduler(
           "judge.outcome": outcome,
           ...(hedged ? { "judge.hedged": true } : {}),
         });
+      };
       if (spec.signal?.aborted) {
         log("aborted", 0, 0, false);
         return onNoSlot("aborted");
@@ -292,7 +318,7 @@ export function createJudgeScheduler(
           };
         },
       };
-      let outcome = "ran";
+      let outcome: JudgeCallRecord["outcome"] = "ran";
       try {
         return await run(slot);
       } catch (error) {

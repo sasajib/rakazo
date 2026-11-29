@@ -251,6 +251,14 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("ingestOwnerAttention(", 3), ("ATTENTION_INBOX_KINDS", 3), ("workItemIdOfRun(", 3),
             ("linkRunArtifactsToWork(", 2), ("inbox.backfill", 1), ("inbox.attention_ingested", 1),
             ("editUnreadAddition(", 2),
+            # integration 1129 part 3 (1.52): one judge scheduler per process (limit, classes,
+            # queue wait apart from the judge's limit, hedge only into a free slot, its two log
+            # lines), the three judgement fixes, evals that do not measure the gateway's cache
+            ("JUDGE_MAX_CONCURRENT", 4), ("scheduleJudge", 7), ("judge.saturated", 1),
+            ("tryHedge(", 3), ("judgeQueueWaitMs(", 5), ("judgeTicket(", 2),
+            ("JUDGE_QUEUE_WAIT_P0_MS", 4), ("requestedByOwner", 2), ("owner_request", 2),
+            ("deferring is", 1), ("STILL waiting on him", 1), ("uncachedFetch", 4),
+            ("WORK_INTAKE_FIRST_QUEUE_WAIT_MS", 2), ("DECISION_JUDGE_QUEUE_WAIT_MS", 1),
             # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
             # the prompt sentence, the deny rule), signed preview/download routes, the Files RPC,
             # streaming a large file from a computer

@@ -47,8 +47,8 @@ describe("the decision judges ask twice before they fall back", () => {
 
   it("takes its limits from the shared judge budget", () => {
     expect(decisionsConfig({})).toMatchObject({
-      judgeTimeoutMs: 10_000,
-      judgeHedgeMs: 3_000,
+      judgeTimeoutMs: 20_000,
+      judgeHedgeMs: 8_000,
       replyJudgeTimeoutMs: 30_000,
     });
     expect(

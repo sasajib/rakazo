@@ -60,6 +60,9 @@ export interface DecisionJudgeOptions {
 
 type Failure = "off" | "timeout" | "error" | "invalid";
 
+/** The longest the decision judge waits for a slot of the judge scheduler (FORK.md 1.52). */
+export const DECISION_JUDGE_QUEUE_WAIT_MS = 30_000;
+
 /** The judges' endpoint: their own when set, else the memory ledger's. Undefined = no model. */
 export function decisionJudgeEndpoint(
   config: Pick<DecisionsConfig, "judgeModel" | "judgeUrl" | "judgeApiKey">,
@@ -130,16 +133,23 @@ async function ask<T extends object>(input: {
       queueWaitMs:
         input.queueWaitMs === undefined
           ? undefined
-          : Math.min(input.queueWaitMs, judgeQueueWaitMs(input.priority, env)),
+          : input.priority === "p2"
+            ? Math.min(input.queueWaitMs, judgeQueueWaitMs(input.priority, env))
+            : input.queueWaitMs,
       signal: input.options.signal,
       env: input.options.env,
     },
     async (slot) => {
       const runStarted = Date.now();
       const deadline = AbortSignal.timeout(input.timeoutMs);
-      const signal = input.options.signal
-        ? AbortSignal.any([input.options.signal, deadline])
-        : deadline;
+      // Ends the call that lost (the other of a hedged pair): it must not go on loading the
+      // endpoint, nor hold its slot, after the reading has its answer.
+      const settledAbort = new AbortController();
+      const signal = AbortSignal.any([
+        ...(input.options.signal ? [input.options.signal] : []),
+        deadline,
+        settledAbort.signal,
+      ]);
       const MAX_CALLS = 2;
       const attempt = (again: boolean): Promise<T | "error" | "invalid"> =>
         chatWithBudget({
@@ -172,6 +182,7 @@ async function ask<T extends object>(input: {
           settled = true;
           clearTimeout(hedge);
           resolve(value);
+          settledAbort.abort();
         };
         const launch = (release?: () => void) => {
           calls += 1;
@@ -186,7 +197,9 @@ async function ask<T extends object>(input: {
           });
         };
         // The deadline also ends a call that ignores its own signal.
-        const cut = () => finish(deadline.aborted ? "timeout" : "error");
+        const cut = () => {
+          if (!settledAbort.signal.aborted) finish(deadline.aborted ? "timeout" : "error");
+        };
         if (signal.aborted) return cut();
         signal.addEventListener("abort", cut, { once: true });
         launch();
@@ -220,6 +233,9 @@ export async function judgePendingDecision(
     event: "decision.judge",
     name: "decision",
     priority: "p0",
+    // What waits is a tool call of the agent, not a person: it may wait longer for a slot than
+    // the class does before the owner is asked instead.
+    queueWaitMs: DECISION_JUDGE_QUEUE_WAIT_MS,
     enabled: config.policy && config.judge,
     instructions: `${DECISION_JUDGE_INSTRUCTIONS}${DECISION_JUDGE_BRIEF}`,
     content: decisionJudgeInput(pending, policy),

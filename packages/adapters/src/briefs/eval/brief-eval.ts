@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { GateCoverCandidate, GateVerdict, PivotWorkCandidate } from "@rakazo/core";
 import { briefGateJudgeInput, decideBriefGate, decidePivot, pivotJudgeInput } from "@rakazo/core";
+import { uncachedFetch } from "../../judges/eval/uncached-fetch.js";
 import { briefConfig } from "../config.js";
 import { judgeBriefGate, judgeDirectionChange } from "../judge.js";
 
@@ -99,6 +100,7 @@ async function gate() {
         maxBytes: config.judgeMaxInputBytes,
       }),
       config,
+      { fetchImpl: uncachedFetch },
     );
     const decision = decideBriefGate({
       judged: judged.answer,
@@ -182,6 +184,7 @@ async function pivot() {
         maxBytes: config.pivotMaxInputBytes,
       }),
       config,
+      { fetchImpl: uncachedFetch },
     );
     const decision = decidePivot({
       judged: judged.answer,

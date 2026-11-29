@@ -13,22 +13,32 @@
  *                (work intake, work ending). It must never be awaited before a reply.
  *
  * The limit of a judge is its own env key when set (kept per judge), else the class key
- * (`JUDGE_BUDGET_<CLASS>_MS`), else the default below. The defaults come from 326 calls to the
- * deployment's judge endpoint (glm-5.3-flash, 2026-11-29, one call each, no hedge): at the limit
- * at most about 5% of calls of the class's slowest judge are cut (blocking: 3.6% of gate calls and
- * 1.5% of direction calls took longer than 10 s; with the hedged second call far fewer). Every
- * judge keeps its safe default for a cut call; the limit only decides how often that default rules.
+ * (`JUDGE_BUDGET_<CLASS>_MS`), else the default below. Every judge keeps its safe default for a
+ * cut call; the limit only decides how often that default rules.
+ *
+ * FORK.md 1.52: the blocking limit is 20 s (was 10 s) and the hedge comes after 8 s (was 3 s).
+ * The earlier numbers were measured with repeated eval prompts, which the gateway answers from a
+ * cache in about a second. A NEW request to the slowest blocking judge (the decision judge) takes
+ * p50 5 to 8 s and p90 8 to 13 s at one to four calls at once (max 17 s in 112 calls;
+ * `adapters/src/judges/eval/capacity.ts`), so a 10 s limit cut a quarter of them with nothing
+ * else running, and a hedge after 3 s doubled almost every call. Since 1.51 no blocking judge
+ * holds a reply or a first model call: what waits is a tool call of the agent, for which 20 s
+ * costs little and a wrongly asked owner costs much. A limit counts from the START of the call;
+ * the wait for a slot of the judge scheduler (`adapters/src/judges/scheduler.ts`) is bounded apart.
  */
 export type JudgeClass = "blocking" | "interactive" | "background";
 
 export const JUDGE_BUDGET_DEFAULT_MS: Record<JudgeClass, number> = {
-  blocking: 10_000,
+  blocking: 20_000,
   interactive: 12_000,
   background: 30_000,
 };
 
-/** A blocking judge asks a second time after this long and takes the first answer (0 = never). */
-export const JUDGE_BLOCKING_HEDGE_DEFAULT_MS = 3_000;
+/**
+ * A blocking judge asks a second time after this long and takes the first answer (0 = never);
+ * since 1.52 only when the judge scheduler has a free slot nobody waits for.
+ */
+export const JUDGE_BLOCKING_HEDGE_DEFAULT_MS = 8_000;
 
 const CLASS_KEY: Record<JudgeClass, string> = {
   blocking: "JUDGE_BUDGET_BLOCKING_MS",

@@ -174,8 +174,8 @@ describe("brief settings and helpers (fork 1.49)", () => {
     expect(config).toMatchObject({
       gate: true,
       judge: true,
-      judgeTimeoutMs: 10_000,
-      judgeHedgeMs: 3_000,
+      judgeTimeoutMs: 20_000,
+      judgeHedgeMs: 8_000,
       minConfidence: 0.6,
       largeNeedsOwner: true,
       tasteNeedsOwner: true,
@@ -190,7 +190,7 @@ describe("brief settings and helpers (fork 1.49)", () => {
       defaultMaxMinutes: 120,
       liveHours: 72,
       pivot: true,
-      pivotTimeoutMs: 10_000,
+      pivotTimeoutMs: 20_000,
       pivotMinConfidence: 0.8,
       vault: true,
     });

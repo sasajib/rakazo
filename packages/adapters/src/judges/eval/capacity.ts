@@ -8,6 +8,8 @@
  *     npx tsx packages/adapters/src/judges/eval/capacity.ts [--levels 1,2,3,4,6,8] [--calls 24]
  *     [--pause 30] [--limit 30000] [--json out.json]
  *
+ * Every request is made new (`uncached-fetch.ts`): the gateway answers a repeated request from
+ * its cache in about a second, which is not what a judge call costs.
  * The endpoint is shared with a live system: never more than 8 at once, a pause between levels.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -24,8 +26,8 @@ import {
 } from "@rakazo/core";
 import { decisionsConfig } from "../../decisions/config.js";
 import { decisionJudgeEndpoint } from "../../decisions/judge.js";
-import type { FetchLike } from "../../memory-ledger/embeddings.js";
 import { chatWithBudget } from "../../memory-ledger/model.js";
+import { uncachedFetch } from "./uncached-fetch.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const set = JSON.parse(
@@ -79,7 +81,7 @@ for (const [position, level] of levels.entries()) {
         const deadline = AbortSignal.timeout(limitMs);
         try {
           const got = await chatWithBudget({
-            fetchImpl: fetch as unknown as FetchLike,
+            fetchImpl: uncachedFetch,
             url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
             endpoint,
             messages: [
