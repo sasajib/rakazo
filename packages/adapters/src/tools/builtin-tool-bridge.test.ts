@@ -105,8 +105,10 @@ describe("built-in tool bridge", () => {
     // bot_skills takes pin, unpin and list_pinned for the Space's pinned skills (+142, measured
     // 49_962). Upstream sync 1128b: find_tool's wording for apps and paid services (+21, measured
     // 49_983). Fork 1.49: brief_write is pinned (the brief gate tells a run to write a brief; +1_175,
-    // measured 51_158; kept small so the set still fits a 32k window).
-    expect(definitionBytes(listed)).toBeLessThanOrEqual(51_210);
+    // measured 51_158; kept small so the set still fits a 32k window). Integration 1129 (1.45 +
+    // 1.48 + 1.49 on main 80cea0130): find_tool's name index gains work_list and work_update
+    // (+24, measured 51_182).
+    expect(definitionBytes(listed)).toBeLessThanOrEqual(51_230);
     expect(deferred.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(["render_plot", "create_space", "generate_secret"]),
     );

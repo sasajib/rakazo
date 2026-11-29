@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { selectBuiltinToolsForRun } from "../runs/tools/run-tool-selection.js";
 import { selectContext } from "../runtime/context/context-selection.js";
 import { resolveCompletionMaxTokens } from "../runtime/pi/pi-runtime-limits.js";
+import { partitionTools } from "../tools/builtin-tool-bridge.js";
 
 const instructions = [
   "You are a helpful assistant for a small bakery. Answer customer questions about opening hours, prices, allergens and custom cake orders. Keep replies short and friendly, and never promise a delivery time you cannot confirm.",
@@ -11,14 +12,20 @@ const instructions = [
 ].join("\n\n");
 
 function typicalBotBudget(contextWindow: number) {
-  const tools = selectBuiltinToolsForRun({
-    historyRetrievalEnabled: true,
-    graphicalToolsAllowed: false,
-    groupId: null,
-    trigger: "user",
-    semanticMemoryEnabled: false,
-    messagingChannelRun: false,
-  }).map((tool) => ({
+  // Fork (integration 1129): a run is sent the listed set (the pinned tools plus find_tool and
+  // use_tool, see pi-runtime-tools.ts), never the definitions of the tools kept behind find_tool.
+  // Counting the whole catalog made every deferred fork tool (work_list, work_update) eat window
+  // room it does not use in a run; the listed set is what must fit.
+  const tools = partitionTools(
+    selectBuiltinToolsForRun({
+      historyRetrievalEnabled: true,
+      graphicalToolsAllowed: false,
+      groupId: null,
+      trigger: "user",
+      semanticMemoryEnabled: false,
+      messagingChannelRun: false,
+    }),
+  ).listed.map((tool) => ({
     name: tool.name,
     description: tool.description,
     parameters: tool.inputSchema,
