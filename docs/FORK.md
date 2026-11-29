@@ -2482,10 +2482,14 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      (`chatTaskBlock(..., serialWaitingOnPerson)`, reason `earlier task waits on the person`; Run now answers
      `started: false`); parallel mode is unchanged. A merged task is handed the pictures and files of every merged
      message (`mergedTurnBlocks` in `run-assembly-history.ts`).
-  7. *Catalogs:* `pnpm intl:extract` was run once (the fork had never extracted): 260 fork strings are now in all 16
-     catalogs, untranslated ones fall back to the English source. See "Conflicts".
+  7. *Catalogs: NOT extracted.* `pnpm intl:extract` (what upstream's `translation-catalogs` workflow runs) adds the
+     fork's 262 web and mobile strings to all 16 catalogs with empty translations, and upstream's own
+     `apps/web/src/lib/locale/i18n-catalog.test.ts` then fails (4 cases: every message with a placeholder or a plural
+     must be translated in `pl`, `zh-CN`, `zh-TW`). Upstream's workflow has a second step that translates the new
+     strings; the fork has none. The extraction was committed and reverted; the fork's texts stay English source in
+     every locale, as before (the web build's `lingui extract-template` covers English).
 - **Commits (branch `integrate/1129`):** `0b7300080` (queue -> work), `498be1dd3` (briefs <-> work, attention read,
-  seam), the one-at-a-time rule, the merged files, the turn-end check, `fc8aa407d` (budget rule), the catalogs;
+  seam), the one-at-a-time rule, the merged files, the turn-end check, `fc8aa407d` (budget rule);
   `d4a2cb2cf` (pinned cap 51,182 -> cap 51,230; the 32k-window test counts the listed tool set), `c20da8ee0`
   (`messageText` exported twice after the merge).
 - **Env (name = default):** `JUDGE_BUDGET_BLOCKING_MS` = 10000, `JUDGE_BUDGET_INTERACTIVE_MS` = 12000,
@@ -2509,10 +2513,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   until he answers, stops that task or switches the mode off. An unread addition still cannot be edited (its text is
   the chat message itself; an edit needs a column on `steering_messages` and a change where a run claims steering).
   `ownerAttentionItems` has no consumer until 1.46 is merged.
-- **Conflicts:** the 16 `packages/i18n/locales/*/messages.po` now hold fork strings: when an upstream sync conflicts
-  there, take upstream's file and run `pnpm intl:extract` again (it re-adds the fork's strings). `model-context.test.ts`
-  (upstream test, now counts the listed set), `run-assembly-context.ts` (the judge overhead line beside the brief
-  seam), `run-open-work.ts` (`continueOpenWork`), `chat-task-gate.ts`, `run-lifecycle.ts` (`admissionHold`).
+- **Conflicts:** `model-context.test.ts` (upstream test, now counts the listed set), `run-assembly-context.ts` (the
+  judge overhead line beside the brief seam), `run-open-work.ts` (`continueOpenWork`), `chat-task-gate.ts`,
+  `run-lifecycle.ts` (`admissionHold`). The catalogs are untouched, so they merge as before.
 
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
