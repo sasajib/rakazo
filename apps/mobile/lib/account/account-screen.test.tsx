@@ -899,6 +899,8 @@ it.each([false, true])(
         "Skills",
         "Artifacts",
         "Pages shared with you",
+        // Fork (FORK.md 1.45): the owner's open work.
+        "Work",
         "General",
         "Models",
         "Approvals",
