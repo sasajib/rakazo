@@ -1,10 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Bot } from "@rakazo/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
-import { Bell, PanelLeft, PanelLeftClose, Plus, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Bell, Inbox, PanelLeft, PanelLeftClose, Plus, Search } from "lucide-react";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
+import { useSpaceQueries } from "../../../lib/query/query";
 import { useAppRail } from "../app-rail";
 import { BotCreatePicker } from "../bots/bot-picker";
 import type { Panel } from "../right-panel-state";
@@ -102,6 +104,13 @@ export function SidebarHeader({
             </Button>
           </IconTooltip>
         ) : null}
+        <WaitingOnYouButton
+          mini={mini}
+          onOpen={() => {
+            setMobileSidebarOpen(false);
+            navigate("/app/inbox");
+          }}
+        />
         {mini ? null : (
           <IconTooltip label={t`Activity`} side={labelSide}>
             <Button
@@ -178,5 +187,37 @@ export function SidebarHeader({
         </Popover>
       </div>
     </div>
+  );
+}
+
+/**
+ * Fork (FORK.md 1.46): the way to everything that waits on the owner, with how many. The count is
+ * read on a slow timer and whenever the window is shown again; it never drives a notification.
+ */
+function WaitingOnYouButton({ mini, onOpen }: { mini?: boolean | undefined; onOpen: () => void }) {
+  const { t } = useLingui();
+  const queries = useSpaceQueries();
+  const count =
+    useQuery({ ...queries.inbox.count.queryOptions(), refetchInterval: 60_000 }).data?.open ?? 0;
+  const label = t`Waiting on you (${count})`;
+  return (
+    <IconTooltip label={label} side={mini ? "inline-end" : undefined}>
+      <Button
+        variant={mini ? "ghost" : "floating"}
+        size="icon"
+        aria-label={label}
+        data-testid="waiting-on-you"
+        data-waiting={count}
+        onClick={onOpen}
+        className={`app-no-drag relative ${mini ? "size-12 rounded-xl text-muted-foreground" : ""}`}
+      >
+        <Inbox className={ICON} strokeWidth={STROKE} aria-hidden="true" />
+        {count > 0 ? (
+          <span className="absolute -end-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
+            {count > 99 ? "99+" : count}
+          </span>
+        ) : null}
+      </Button>
+    </IconTooltip>
   );
 }
