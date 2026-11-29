@@ -269,6 +269,7 @@ export function briefBlock(
     ...(row.results.length ? { results: row.results } : {}),
     ...(spoken ? { spoken } : {}),
     ...(row.workItemId ? { workItemId: row.workItemId } : {}),
+    ...(row.draftBuiltAt ? { builtBeforeLock: true } : {}),
   };
 }
 
@@ -1394,6 +1395,7 @@ export async function writeBrief(
     decisionId: null,
     lockedAt: ownerLocks ? null : new Date(),
     lockedVia: ownerLocks ? null : "agent",
+    draftBuiltAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -1523,6 +1525,8 @@ export async function applyBriefDecision(
         ? "done"
         : config.optionsFirst &&
             row.gate === "owner_brief" &&
+            // A draft built before the lock is the first direction he has already seen.
+            !row.draftBuiltAt &&
             !row.pickedDirection &&
             !row.ownerReference
           ? "options"
@@ -1573,6 +1577,171 @@ export async function applyBriefDecision(
       getLogger().warn("brief.brand_kit_note_failed", { error: String(error) });
     });
   return { changed, row: fresh, block };
+}
+
+// --- The end of a turn: work built without the owner's brief ------------------------------------
+
+/** Tools that only read or look something up: calling them builds nothing. */
+const BRIEF_LOOKUP_TOOLS: ReadonlySet<string> = new Set([
+  "find_tool",
+  "web_search",
+  "web_fetch",
+  "skill_read",
+  "task_catalog",
+  "schedule_list",
+  "work_list",
+  "list_secrets",
+  "list_calendars",
+  "list_calendar_events",
+  "list_reminders",
+]);
+
+/** A tool step that produces something (by the tool's kind, never by what the request says). */
+export function isProducingStep(name: string): boolean {
+  return !BRIEF_REPORTING_TOOLS.has(name) && !BRIEF_LOOKUP_TOOLS.has(name);
+}
+
+/**
+ * Fork (integration 1129): the bounded check at the end of a turn. The gate asked for the owner's
+ * brief (a firm `owner_brief` verdict) and the agent built the work in the same turn anyway, with
+ * shell or file tools the hand-off gate does not see. Nothing is discarded: what it delivered
+ * stands as a DRAFT, the brief (the agent's, or one the platform writes from his request) waits
+ * for him on its card, and the next runs of the work are bound to it. Counts tool steps by kind;
+ * reads no text. Never throws.
+ */
+export async function settleBriefGateAtTurnEnd(
+  deps: BriefDeps,
+  run: BriefRun,
+  input: { config?: BriefConfig | undefined; lease?: unknown } = {},
+): Promise<{ bypassed: boolean; briefId?: string; steps?: number }> {
+  const config = input.config ?? briefConfig();
+  if (!config.gate || !config.bypassCheck || !BRIEF_TRIGGERS.has(run.trigger))
+    return { bypassed: false };
+  try {
+    const store = createBriefStore(deps.prisma);
+    const gate = await store.gateOf(run.id, "run_start");
+    if (gate?.verdict !== "owner_brief" || gate.soft) return { bypassed: false };
+    const bound = await store.boundTo(run.id);
+    // His lock (or his "skip the brief, just build") is the permission the gate asked for.
+    if (bound.some((row) => row.state === "locked_by_owner" || row.skipped))
+      return { bypassed: false };
+    const called = await deps.prisma.event.findMany({
+      where: { runId: run.id, type: "agent.tool.called" },
+      orderBy: { seq: "desc" },
+      take: 200,
+      select: { payload: true },
+    });
+    const steps = called.filter((event) => {
+      const name = (event.payload as { name?: unknown } | null)?.name;
+      return typeof name === "string" && isProducingStep(name);
+    }).length;
+    if (steps < config.bypassMinSteps) return { bypassed: false, steps };
+    let row = bound.find((candidate) => candidate.state !== "superseded");
+    if (row?.draftBuiltAt) return { bypassed: false, steps };
+    const hadBrief = Boolean(row);
+    if (row) {
+      // The agent wrote a brief and built on without waiting: the brief goes (back) to him.
+      await store.update(row.id, {
+        state: "draft",
+        stage: "brief",
+        gate: "owner_brief",
+        lockedAt: null,
+        lockedVia: null,
+        draftBuiltAt: new Date(),
+      });
+    } else {
+      const source = run.sourceMessageId
+        ? await deps.prisma.message.findFirst({
+            where: { id: run.sourceMessageId, threadId: run.threadId },
+            select: { id: true, role: true, blocks: true },
+          })
+        : null;
+      const request = source ? messageText(readMessageBlocks(source as never).blocks) : "";
+      const fresh: BriefRow = {
+        id: randomUUID(),
+        spaceId: run.spaceId,
+        botId: run.botId,
+        userId: run.userId,
+        threadId: run.threadId,
+        runId: run.id,
+        sourceMessageId: run.sourceMessageId,
+        messageId: null,
+        kind: "work",
+        title: clip(request.split("\n")[0], 100) || "Work built without a brief",
+        goal: clip(request, 600),
+        audience: "",
+        mustHaves: [],
+        mustNot: [],
+        references: [],
+        acceptance: ["He has seen the draft and confirmed it, or said what must change"],
+        budget: {},
+        budgetExtra: {},
+        questions: [],
+        state: "draft",
+        stage: "brief",
+        gate: "owner_brief",
+        version: 1,
+        revisesId: null,
+        supersededById: null,
+        skipped: false,
+        directions: [],
+        recommendedDirection: null,
+        directionsMessageId: null,
+        pickedDirection: null,
+        ownerReference: null,
+        results: [],
+        reliesOn: [],
+        runIds: [run.id],
+        budgetMessageId: null,
+        budgetAskedAt: null,
+        budgetStoppedAt: null,
+        holdChangeId: null,
+        vaultPath: null,
+        workItemId: null,
+        inboxItemId: null,
+        decisionId: null,
+        lockedAt: null,
+        lockedVia: null,
+        draftBuiltAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      await store.insert(fresh);
+      await store.update(fresh.id, { draftBuiltAt: fresh.draftBuiltAt });
+      fresh.workItemId = (await workLink(() => linkBriefToWork(deps.prisma, fresh))) ?? null;
+      row = fresh;
+    }
+    const current = (await store.get(row.id)) ?? row;
+    // The card says what the delivered work is (`builtBeforeLock`): a new card, or the agent's
+    // own card back to pending.
+    if (current.messageId) {
+      await refreshBriefCard(deps, current.id, "brief", "pending");
+    } else {
+      const messageId = await postCard(
+        deps,
+        current,
+        briefBlock(current, "brief", "pending"),
+        `brief:${current.id}:card`,
+      );
+      await store.update(current.id, { messageId });
+    }
+    await store.setGateBrief(run.id, current.id);
+    await workLink(() =>
+      noteBriefWaiting(deps.prisma, { workItemId: current.workItemId, on: "brief" }),
+    );
+    // Verdict and counts only: never the request.
+    getLogger().warn("brief.gate_bypassed", {
+      "run.id": run.id,
+      "brief.id": current.id,
+      "brief.steps": steps,
+      "brief.min_steps": config.bypassMinSteps,
+      "brief.had_brief": hadBrief,
+    });
+    return { bypassed: true, briefId: current.id, steps };
+  } catch (error) {
+    getLogger().warn("brief.bypass_check_failed", { "run.id": run.id, error: String(error) });
+    return { bypassed: false };
+  }
 }
 
 /** The message that goes to the agent as the owner's, after a card decision. */

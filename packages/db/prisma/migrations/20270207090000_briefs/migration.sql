@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS "briefs" (
     "decisionId" TEXT,
     "lockedAt" TIMESTAMP(3),
     "lockedVia" TEXT,
+    "draftBuiltAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -66,6 +67,9 @@ CREATE TABLE IF NOT EXISTS "briefs" (
     CONSTRAINT "briefs_state_check" CHECK ("state" IN ('draft', 'locked_by_agent', 'locked_by_owner', 'superseded')),
     CONSTRAINT "briefs_stage_check" CHECK ("stage" IN ('brief', 'options', 'production', 'done'))
 );
+-- Integration 1129: set when the work was built in the same turn, before the owner locked the brief
+-- (the result is then shown to him as a draft, with the brief card).
+ALTER TABLE "briefs" ADD COLUMN IF NOT EXISTS "draftBuiltAt" TIMESTAMP(3);
 CREATE INDEX IF NOT EXISTS "briefs_thread_idx" ON "briefs"("threadId", "botId", "createdAt");
 CREATE INDEX IF NOT EXISTS "briefs_space_state_idx" ON "briefs"("spaceId", "state", "updatedAt");
 

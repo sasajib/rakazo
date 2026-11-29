@@ -30,6 +30,13 @@ export interface BriefConfig {
   handoff: boolean;
   /** `BRIEF_REUSE=0`: an approved brief / brand kit / standing decision does not cover later work. */
   reuse: boolean;
+  /**
+   * `BRIEF_GATE_BYPASS=0`: a run that built the work in the same turn although the gate asked for
+   * the owner's brief is left as it is (integration 1129).
+   */
+  bypassCheck: boolean;
+  /** Producing tool steps (not reading, not reporting) from which a turn counts as having built. */
+  bypassMinSteps: number;
   /** `BRIEF_OPTIONS_FIRST=0`: an owner-locked brief goes straight to production. */
   optionsFirst: boolean;
   /** How many cheap directions the agent shows first. */
@@ -94,6 +101,8 @@ export function briefConfig(env: Record<string, string | undefined> = process.en
     tasteNeedsOwner: on(env.BRIEF_GATE_TASTE_NEEDS_OWNER),
     handoff: on(env.BRIEF_GATE_HANDOFF),
     reuse: on(env.BRIEF_REUSE),
+    bypassCheck: on(env.BRIEF_GATE_BYPASS),
+    bypassMinSteps: intEnv(env.BRIEF_GATE_BYPASS_MIN_STEPS, 4, 1, 200),
     optionsFirst: on(env.BRIEF_OPTIONS_FIRST),
     optionsCount: intEnv(env.BRIEF_OPTIONS_COUNT, 3, 2, 6),
     optionsMaxRuns: intEnv(env.BRIEF_OPTIONS_MAX_RUNS, 4, 1, 50),

@@ -49,6 +49,7 @@ import {
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
+import { settleBriefGateAtTurnEnd } from "../../briefs/briefs.js";
 import { ledgerConfig } from "../../memory-ledger/config.js";
 import type { FetchLike } from "../../memory-ledger/embeddings.js";
 import { chatWithBudget, envModelEndpoint } from "../../memory-ledger/model.js";
@@ -953,6 +954,22 @@ export async function continueOpenWork(
   const { reply } = ctx.state;
   const run = { ...ctx.run, id: ctx.runId };
   let outcome: OpenWorkOutcome | undefined;
+  // Fork (integration 1129; FORK.md 1.49): work the gate wanted the owner's brief for, built in
+  // this same turn. Checked first: the brief card it raises waits on him, so nothing below
+  // continues the building.
+  await settleBriefGateAtTurnEnd(
+    { prisma: ctx.deps.prisma, events: ctx.deps.events },
+    {
+      id: run.id,
+      spaceId: run.spaceId,
+      threadId: run.threadId,
+      botId: run.botId,
+      userId: run.userId,
+      trigger: run.trigger,
+      sourceMessageId: run.sourceMessageId ?? null,
+      delegatedFromRunId: run.delegatedFromRunId ?? null,
+    },
+  ).catch((error) => getLogger().error("brief gate turn end", error));
   try {
     outcome = await followOpenWork(ctx.deps, {
       run,

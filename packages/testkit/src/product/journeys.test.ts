@@ -4378,6 +4378,63 @@ describeJourneys("required product journeys", () => {
       expect(sized.filter((text) => text.includes("Go with direction"))).toHaveLength(0);
     });
 
+    // Fork (integration 1129): the hole in the gate. An agent that ignores the owner_brief verdict
+    // and builds with its own tools in the same turn passes every hand-off check; the end of the
+    // turn catches it. Nothing is discarded: the result stands as a draft and the brief waits.
+    it("14B-e: work built in the same turn without his brief is kept as a draft; the brief card waits for him and approval goes straight on", async () => {
+      const before = process.env.BRIEF_GATE_BYPASS_MIN_STEPS;
+      process.env.BRIEF_GATE_BYPASS_MIN_STEPS = "1";
+      try {
+        const { cookie, bot, chat } = await newChief("Brief Bypass");
+        await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+        // Sized as large and taste-bound; the scripted agent builds instead of writing a brief.
+        const { run } = await sendAndWait(
+          app,
+          cookie,
+          bot.id,
+          "zz-large run the shell command echo built-the-site",
+        );
+        await idle([bot.id]);
+        expect((await gates(bot.id)).at(-1)).toEqual({ verdict: "owner_brief", basis: "judge" });
+        type Built = BriefCardBlock & { builtBeforeLock?: boolean; title?: string };
+        const cards = await blocksOf<Built>(chat.id, "brief");
+        expect(cards).toHaveLength(1);
+        expect(cards[0]).toMatchObject({
+          view: "brief",
+          status: "pending",
+          briefState: "draft",
+          builtBeforeLock: true,
+        });
+        // The work it did is kept: the run completed and its reply is in the chat.
+        expect(run.status).toBe("completed");
+        expect(
+          await prisma.message.count({ where: { runId: run.id, role: "bot" } }),
+        ).toBeGreaterThan(0);
+        // Nothing went on building by itself: the card waits on him.
+        expect(await prisma.run.count({ where: { threadId: chat.id, trigger: "follow_up" } })).toBe(
+          0,
+        );
+        // A small request built the same way raises nothing.
+        const small = await newChief("Brief Bypass Small");
+        await rpc(app, small.cookie, "plans/setMode", { botId: small.bot.id, mode: "never" });
+        await sendAndWait(app, small.cookie, small.bot.id, "run the shell command echo tidy");
+        await idle([small.bot.id]);
+        expect(await blocksOf<Built>(small.chat.id, "brief")).toHaveLength(0);
+        // He approves: the draft was the first direction, so the work goes on (no directions stage).
+        const approved = await rpc<BriefCardBlock>(app, cookie, "briefs/decide", {
+          briefId: cards[0]!.briefId,
+          decision: "approve",
+        });
+        expect(approved).toMatchObject({ status: "approved", stage: "production" });
+        await idle([bot.id]);
+        // The run his approval started works under the brief and raises no second card.
+        expect(await blocksOf<Built>(chat.id, "brief")).toHaveLength(1);
+      } finally {
+        if (before === undefined) delete process.env.BRIEF_GATE_BYPASS_MIN_STEPS;
+        else process.env.BRIEF_GATE_BYPASS_MIN_STEPS = before;
+      }
+    });
+
     it("14B-c: a spent budget stops the hand-offs and asks him once", async () => {
       const { cookie, bot, chat } = await newChief("Brief Budget");
       const other = await maker(cookie);

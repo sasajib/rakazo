@@ -67,6 +67,11 @@ export interface BriefRow {
   decisionId: string | null;
   lockedAt: Date | null;
   lockedVia: string | null;
+  /**
+   * Integration 1129: the agent built the work in the same turn, before he locked this brief. What
+   * it delivered is shown to him as a draft; the brief still waits for him.
+   */
+  draftBuiltAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -199,6 +204,7 @@ const BRIEF_COLUMNS: Record<string, "text" | "jsonb" | "int" | "bool" | "time"> 
   decisionId: "text",
   lockedAt: "time",
   lockedVia: "text",
+  draftBuiltAt: "time",
 };
 const CAST = { text: "text", jsonb: "jsonb", int: "integer", bool: "boolean", time: "timestamp" };
 

@@ -96,7 +96,9 @@ export function BriefCard({ block, rpc }: { block: BriefBlock; rpc: Rpc }) {
         ? t`Which direction? Production starts after your pick.`
         : shown.view === "budget"
           ? t`The budget is spent. Continue or stop?`
-          : t`Nothing is built until you approve.`,
+          : shown.builtBeforeLock
+            ? t`A first version was built before you approved this brief. Take it as a draft: approve to go on from it, or edit to say what must change.`
+            : t`Nothing is built until you approve.`,
     notice: t`For your information: the agent locked this brief and is working. Say what to change if you want it different.`,
     approved: t`Approved and locked by you.`,
     skipped: t`You said: skip the brief, just build.`,
