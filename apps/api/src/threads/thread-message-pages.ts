@@ -252,6 +252,8 @@ type MessageRow = {
   } | null;
   runId: string | null;
   clientNonce?: string | null;
+  /** Fork (FORK.md 1.48). */
+  queueState?: string | null;
   createdAt: Date;
 };
 
@@ -290,6 +292,9 @@ function toThreadMessage(row: MessageRow, authors: Map<string, MessageAuthor>): 
     replyQuote: row.replyQuote ?? undefined,
     replyPreview,
     runId: row.runId ?? undefined,
+    ...(row.queueState === "edited" || row.queueState === "removed" || row.queueState === "merged"
+      ? { queueState: row.queueState }
+      : {}),
     callId: callIdFromClientNonce(row.clientNonce),
     createdAt: row.createdAt.toISOString(),
   };

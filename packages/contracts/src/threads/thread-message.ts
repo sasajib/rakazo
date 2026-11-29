@@ -36,6 +36,11 @@ export const ThreadMessageSchema = z.object({
   replyQuote: z.string().optional(),
   replyPreview: ReplyPreviewSchema.nullable().optional(),
   runId: Id.optional(),
+  /**
+   * Fork (FORK.md 1.48): what the chat queue did to this message of the person while its task
+   * waited: its text was edited, it was removed (it will not run), or it was merged into one task.
+   */
+  queueState: z.enum(["edited", "removed", "merged"]).optional(),
   /** Set when the message was sent from a live voice call; groups one call's transcript. */
   callId: z.string().optional(),
   createdAt: z.string(),

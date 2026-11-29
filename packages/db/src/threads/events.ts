@@ -978,6 +978,7 @@ async function finalizeRunOnce(
         botId: input.botId,
         runId: input.runId,
         ...(tag ? { replyToMessageId: tag.replyToMessageId } : {}),
+        ...(tag?.replyQuote ? { replyQuote: tag.replyQuote } : {}),
         ...(input.outcome === "completed"
           ? { markUnread: input.markUnread }
           : { clientNonce: partialReplyClientNonce(input.runId) }),
@@ -993,7 +994,11 @@ async function finalizeRunOnce(
           role: "bot",
           blocks: replyBlocks,
           ...(tag
-            ? { replyToMessageId: tag.replyToMessageId, replyPreview: tag.replyPreview }
+            ? {
+                replyToMessageId: tag.replyToMessageId,
+                replyPreview: tag.replyPreview,
+                ...(tag.replyQuote ? { replyQuote: tag.replyQuote } : {}),
+              }
             : {}),
         },
       });

@@ -184,6 +184,7 @@ export async function persistMessageInTransaction(
   const tag = role === "bot" ? await chatTaskReplyTag(tx, run) : undefined;
   const message = await createThreadMessageInTransaction(tx, {
     ...(tag ? { replyToMessageId: tag.replyToMessageId } : {}),
+    ...(tag?.replyQuote ? { replyQuote: tag.replyQuote } : {}),
     threadId: run.threadId,
     role,
     blocks,
@@ -209,6 +210,7 @@ export async function persistMessageInTransaction(
       blocks,
       callId: callIdFromClientNonce(clientNonce),
       ...(tag ? { replyToMessageId: tag.replyToMessageId, replyPreview: tag.replyPreview } : {}),
+      ...(tag?.replyQuote ? { replyQuote: tag.replyQuote } : {}),
     },
   });
   return {

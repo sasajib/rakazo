@@ -92,7 +92,13 @@ export const threadsRpc = {
         }),
       )
       .output(z.object({ ok: z.literal(true), runIds: z.array(Id).optional() })),
-    stop: oc.input(threadTarget).output(z.object({ ok: z.literal(true) })),
+    /**
+     * Stops the chat's work. Fork (FORK.md 1.48): with `runId`, only that task of an agent chat
+     * (the queue strip's per-task Stop); the rest of the chat keeps working.
+     */
+    stop: oc
+      .input(threadTarget.safeExtend({ runId: Id.optional() }))
+      .output(z.object({ ok: z.literal(true) })),
     /** Runs a failed reply again from the message that started it. */
     retry: oc.input(threadTarget.safeExtend({ runId: Id })).output(z.object({ runId: Id })),
     // Its own route, so a server without it refuses rather than stopping the whole chat.

@@ -6,6 +6,7 @@ import {
   getActiveTeachingSession,
   nativeCalendarDeviceDigest,
   pendingNativeCalendar,
+  queueConfig,
   settleCallRequest,
   wakeRun,
 } from "@rakazo/adapters";
@@ -41,6 +42,18 @@ import {
   routineTestRunNonce,
   routineTestTarget,
 } from "../routines/routines.js";
+import type { QueueMutation, QueueTarget } from "../threads/chat-queue.js";
+import {
+  editQueueItem,
+  loadChatQueue,
+  mergeQueueItems,
+  QueueOffError,
+  removeQueueItem,
+  reorderQueueItem,
+  resolveQueueTarget,
+  runQueueItemNow,
+  setQueueOptions,
+} from "../threads/chat-queue.js";
 import { purgeClearedThreadMemory } from "../threads/thread-memory.js";
 import {
   isBackgroundRun,
@@ -119,7 +132,56 @@ export function threadsRoutes(ctx: RouterContext) {
   const plans = createPlansService({ prisma: deps.prisma, events: deps.events }, (actor, input) =>
     send(actor, { botId: input.botId, text: input.text, clientNonce: input.clientNonce }),
   );
+  // Fork (FORK.md 1.48): the chat work queue. Every call resolves its chat the way a chat call
+  // does (the agent must be the caller's to open); a change answers with the queue as it is after.
+  const queueChange = async (
+    actor: Actor,
+    itemId: string,
+    change: (target: QueueTarget) => Promise<QueueMutation>,
+  ) => {
+    if (!queueConfig().enabled) throw new QueueOffError();
+    const target = await resolveQueueTarget(deps.prisma, actor, { itemId });
+    const result = await change(target);
+    return { ...result, queue: await loadChatQueue(deps.prisma, actor, target) };
+  };
   return {
+    chatQueue: {
+      get: authed.chatQueue.get.handler(async ({ context, input }) => {
+        const target = await resolveQueueTarget(deps.prisma, context.actor, input);
+        return loadChatQueue(deps.prisma, context.actor, target);
+      }),
+      remove: authed.chatQueue.remove.handler(({ context, input }) =>
+        queueChange(context.actor, input.itemId, (target) =>
+          removeQueueItem(deps, context.actor, target, input.itemId),
+        ),
+      ),
+      reorder: authed.chatQueue.reorder.handler(({ context, input }) =>
+        queueChange(context.actor, input.itemId, (target) =>
+          reorderQueueItem(deps, context.actor, target, input),
+        ),
+      ),
+      edit: authed.chatQueue.edit.handler(({ context, input }) =>
+        queueChange(context.actor, input.itemId, (target) =>
+          editQueueItem(deps, context.actor, target, input),
+        ),
+      ),
+      merge: authed.chatQueue.merge.handler(({ context, input }) =>
+        queueChange(context.actor, input.itemIds[0]!, (target) =>
+          mergeQueueItems(deps, context.actor, target, input),
+        ),
+      ),
+      runNow: authed.chatQueue.runNow.handler(({ context, input }) =>
+        queueChange(context.actor, input.itemId, (target) =>
+          runQueueItemNow(deps, context.actor, target, input.itemId),
+        ),
+      ),
+      setOptions: authed.chatQueue.setOptions.handler(async ({ context, input }) => {
+        if (!queueConfig().enabled) throw new QueueOffError();
+        const target = await resolveQueueTarget(deps.prisma, context.actor, input);
+        await setQueueOptions(deps, context.actor, target, { serial: input.serial });
+        return loadChatQueue(deps.prisma, context.actor, target);
+      }),
+    },
     plans: {
       settings: authed.plans.settings.handler(({ context, input }) =>
         plans.settings(context.actor, input),
@@ -304,7 +366,7 @@ export function threadsRoutes(ctx: RouterContext) {
       }),
       stop: authed.threads.stop.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
-        await stopThreadRuns(deps, context.actor, target);
+        await stopThreadRuns(deps, context.actor, target, undefined, input.runId);
         return { ok: true as const };
       }),
       retry: authed.threads.retry.handler(async ({ context, input }) => {

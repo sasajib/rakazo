@@ -5,7 +5,7 @@ import type {
   ProductAnalytics,
   SandboxProvider,
 } from "@rakazo/adapter-kit";
-import { notifyMemberMessage, routingConfig, wakeRun } from "@rakazo/adapters";
+import { notifyMemberMessage, queueConfig, routingConfig, wakeRun } from "@rakazo/adapters";
 import type { Actor, GroupMember, MessageBlock, ReplyPreview } from "@rakazo/contracts";
 import {
   GROUP_MEMBER_MIN,
@@ -58,6 +58,7 @@ import {
   resolveGroupSendAttachments,
   resolveSendAttachments,
 } from "../content/artifacts.js";
+import { queueMessageInTransaction } from "./chat-queue.js";
 import { holdMessageForRouting, isRoutableTask, scheduleMessageRoute } from "./message-routing.js";
 import type { ImageAdmissionRun } from "./thread-image-admission.js";
 import { assertThreadImageInput } from "./thread-image-admission.js";
@@ -606,6 +607,8 @@ export async function sendThreadMessage(
     answerNow?: boolean;
     /** Leave open cards alone: this message answers none of them and retires none. */
     leaveCards?: boolean;
+    /** Fork (FORK.md 1.48): `queue` = add to the chat's queue behind the work in flight. */
+    mode?: "now" | "queue";
   },
   releaseTakeover?: (runId: string) => Promise<void>,
   /** Runs saved with the message, after the thread lock and before the message is routed. */
@@ -790,6 +793,46 @@ export async function sendThreadMessage(
         // is held as steering of the most recent task while the judge decides, after the commit.
         // A waiting question is never retired by a message that does not answer it.
         const routing = routingConfig();
+        // Fork (FORK.md 1.48): "add to queue". The person chose, so nothing is judged: the message
+        // becomes a waiting task behind their work in flight; no run is steered, no question
+        // retired, nothing stopped. With no work of theirs in flight it is an ordinary first send.
+        if (
+          input.mode === "queue" &&
+          queueConfig().enabled &&
+          !stopping &&
+          !callId &&
+          !routineRuns.length
+        ) {
+          const queued = await queueMessageInTransaction(tx, {
+            actor,
+            botId: target.botId,
+            threadId: target.threadId,
+            message,
+            prompt: buildSendPrompt(input.text, artifacts, connectorNames),
+            inFlight: activeRuns.filter((run) => isRoutableTask(run, actor)).length,
+          });
+          if (queued) {
+            const event = await appendEventInTransaction(tx, {
+              spaceId: actor.spaceId,
+              threadId: target.threadId,
+              botId: target.botId,
+              type: "thread.message.created",
+              runId: queued.id,
+              payload: {
+                messageId: message.id,
+                seq: message.seq,
+                role: "user",
+                blocks,
+                author,
+                runIds: [queued.id],
+                replyToMessageId,
+                replyQuote,
+                replyPreview,
+              },
+            });
+            return { message, runs: [queued], routineRuns, eventSeq: event.seq };
+          }
+        }
         // A takeover wait keeps its own path: a typed message there releases the screen and
         // resumes the run at once (the person is answering the takeover card).
         const routableRuns =

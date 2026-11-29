@@ -59,6 +59,12 @@ export const threadSendInput = threadSendFields
      * answer nor cancel what someone at the screen can still fill in.
      */
     leaveCards: z.boolean().optional(),
+    /**
+     * Fork (FORK.md 1.48): `queue` = "add to queue". The message becomes a waiting task behind the
+     * sender's work in flight in this agent chat; no judge reads it, nothing is steered or stopped.
+     * Absent or `now` = the ordinary send (routed by the judge when work is in flight).
+     */
+    mode: z.enum(["now", "queue"]).optional(),
   })
   .superRefine((input, ctx) => {
     const text = input.text?.trim() ?? "";

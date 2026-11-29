@@ -14,12 +14,17 @@ import type { MessageBlock } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
+  chatQueuePromptLines,
   chatTasksInstruction,
+  compareChatQueueOrder,
+  QUEUE_NOTE_MARK,
+  queueBriefText,
   TALK_RUN_TRIGGER,
   taskTitle,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { readMessageBlocks } from "@rakazo/db";
+import { queueConfig } from "./queue-config.js";
 import { routingConfig } from "./routing-config.js";
 
 const STATE: Record<string, string> = {
@@ -204,7 +209,11 @@ export async function chatProgressPromptLine(
     take: 6,
     select: { id: true, status: true, task: { select: { prompt: true } } },
   });
-  const ownTitle = taskTitle(task.prompt);
+  // Fork (FORK.md 1.48): what waits in the chat's queue and what the person took out of it.
+  const queue = config.progressSnapshot
+    ? await chatQueueFacts(prisma, run).catch(() => ({ waitingIds: [], lines: [] }))
+    : { waitingIds: [], lines: [] };
+  const ownTitle = taskTitle(queueBriefText(task.prompt));
   if (!config.progressSnapshot) {
     // The 1.42 line, for a run that is one of several tasks (a talk run had none).
     if (talkRun || !config.concurrentTasks) return undefined;
@@ -217,15 +226,17 @@ export async function chatProgressPromptLine(
     });
   }
   const snapshots: Snapshot[] = [];
-  for (const other of others.slice(0, OTHER_TASKS)) {
+  for (const other of others
+    .filter((row) => !queue.waitingIds.includes(row.id))
+    .slice(0, OTHER_TASKS)) {
     snapshots.push({
-      title: oneLine(taskTitle(other.task.prompt), 100) ?? "",
+      title: oneLine(taskTitle(queueBriefText(other.task.prompt)), 100) ?? "",
       state: STATE[other.status] ?? other.status,
       ...(await runFacts(prisma, { id: other.id, threadId: run.threadId })),
     });
   }
   const answers = await answersGiven(prisma, run, task.createdAt ?? null);
-  if (!snapshots.length && !answers.length) return undefined;
+  if (!snapshots.length && !answers.length && !queue.lines.length) return undefined;
   const lines: string[] = [];
   for (const snap of snapshots) {
     const parts = [
@@ -253,7 +264,85 @@ export async function chatProgressPromptLine(
         ...answers,
       ]
     : [];
-  return withinBytes(head, [...lines, ...answerHead], config.progressSnapshotMaxBytes);
+  return withinBytes(
+    head,
+    [...lines, ...answerHead, ...queue.lines],
+    config.progressSnapshotMaxBytes,
+  );
+}
+
+/**
+ * Fork (FORK.md 1.48): the queue as a run is told it. Waiting tasks are listed apart from the work
+ * in flight ("the platform starts them: do not start or promise them") with the wording the person
+ * left them in; messages the person removed from the queue in the last two days are named as
+ * withdrawn, because they are still in the history a run reads. `CHAT_QUEUE_AGENT_VIEW=0` = none.
+ */
+async function chatQueueFacts(
+  prisma: Pick<PrismaClient, "run" | "message">,
+  run: { id: string; threadId: string; botId: string; taskId: string },
+): Promise<{ waitingIds: string[]; lines: string[] }> {
+  const config = queueConfig();
+  if (!config.enabled || !config.agentView) return { waitingIds: [], lines: [] };
+  const [waiting, removed] = await Promise.all([
+    prisma.run.findMany({
+      where: {
+        id: { not: run.id },
+        threadId: run.threadId,
+        botId: run.botId,
+        taskId: { not: run.taskId },
+        status: "queued",
+        chatTask: true,
+        startedAt: null,
+      },
+      take: 20,
+      select: {
+        id: true,
+        queueOrder: true,
+        createdAt: true,
+        queueSourceMessageIds: true,
+        task: { select: { prompt: true } },
+      },
+    }),
+    prisma.message.findMany({
+      where: {
+        threadId: run.threadId,
+        role: "user",
+        queueState: "removed",
+        createdAt: { gte: new Date(Date.now() - 48 * 60 * 60_000) },
+      },
+      orderBy: { seq: "desc" },
+      take: 4,
+      select: { id: true, blocks: true },
+    }),
+  ]);
+  const ordered = [...waiting].sort(compareChatQueueOrder);
+  return {
+    waitingIds: ordered.map((row) => row.id),
+    lines: chatQueuePromptLines({
+      waiting: ordered.map((row) => ({
+        title: oneLine(taskTitle(queueBriefText(row.task.prompt)), 100) ?? "",
+        changed:
+          row.queueSourceMessageIds.length > 1
+            ? "merged"
+            : row.task.prompt.includes(QUEUE_NOTE_MARK)
+              ? "edited"
+              : undefined,
+      })),
+      removed: removed
+        .map((row) => oneLine(taskTitle(textOf(readMessageBlocks(row).blocks)), 100) ?? "")
+        .filter(Boolean)
+        .reverse(),
+    }),
+  };
+}
+
+/** Fork (FORK.md 1.48): a working task's latest progress line and step counts, for the queue view. */
+export async function chatRunProgress(
+  prisma: Pick<PrismaClient, "event" | "message">,
+  run: { id: string; threadId: string },
+): Promise<{ latest?: string | undefined; steps: number; finished: number }> {
+  const facts = await runFacts(prisma, run);
+  return { latest: facts.latest, steps: facts.steps, finished: facts.finished };
 }
 
 /** Answers other runs of the agent gave in this chat since `since`, with what they answered. */

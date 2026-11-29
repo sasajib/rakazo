@@ -783,13 +783,29 @@ async function applyRoute(
           trigger: { notIn: [TALK_RUN_TRIGGER, BACKGROUND_HELPER_TRIGGER] },
           ...(stoppedRunId ? { id: { not: stoppedRunId } } : {}),
         },
-        select: { id: true, status: true, startedAt: true, chatTask: true, createdAt: true },
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          chatTask: true,
+          queueHeld: true,
+          createdAt: true,
+        },
       });
       const concurrent = config.concurrentTasks && others.length > 0;
       const working = others.filter((run) => run.status === "leased" || run.status === "running");
-      const queuedBefore = others.filter((run) => run.status === "queued" && run.chatTask).length;
-      const lineFull =
-        concurrent && (working.length >= config.concurrentTasksMax || queuedBefore > 0);
+      // Fork (FORK.md 1.48): tasks the person only queued (`queueHeld`) wait for the chat to be
+      // idle, not for a slot, so they do not put a new task in line behind them; and a chat set
+      // to "one at a time" has room for one.
+      const serial = await tx.thread.findUnique({
+        where: { id: input.threadId },
+        select: { chatTasksSerial: true },
+      });
+      const chatMax = serial?.chatTasksSerial ? 1 : config.concurrentTasksMax;
+      const queuedBefore = others.filter(
+        (run) => run.status === "queued" && run.chatTask && (chatMax === 1 || !run.queueHeld),
+      ).length;
+      const lineFull = concurrent && (working.length >= chatMax || queuedBefore > 0);
       // The supersede above already cleared the stopped run's steering, this row with it.
       await tx.steeringMessage.deleteMany({ where: { id: steering.id } });
       const task = await tx.task.create({

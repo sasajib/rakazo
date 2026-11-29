@@ -48,13 +48,15 @@ export async function stopThreadRuns(
   target: ThreadTarget,
   /** Stop only the background helper behind this card in the chat. */
   helperMessageId?: string,
+  /** Fork (FORK.md 1.48): stop only this task of the chat (the queue strip's per-task Stop). */
+  onlyRunId?: string,
 ) {
   const stop = await deps.prisma.$transaction(
-    cancelThreadRuns(actor, target, undefined, helperMessageId),
+    cancelThreadRuns(actor, target, undefined, helperMessageId, onlyRunId),
     THREAD_LOCK_TRANSACTION_OPTIONS,
   );
   await finishThreadStop(deps, actor, target, stop);
-  if (!helperMessageId) await stopThreadJobs(deps, target.threadId);
+  if (!helperMessageId && !onlyRunId) await stopThreadJobs(deps, target.threadId);
 }
 
 /** Fork: the owner's Stop also stops the thread's background shell jobs ("stop everything"). */
@@ -80,6 +82,11 @@ export function cancelThreadRuns(
     | { kind: "group"; memberBotIds: string[]; threadId: string },
   note?: { botId: string },
   helperMessageId?: string,
+  /**
+   * Fork (FORK.md 1.48): only this run of the chat, with the helpers it started. The chat's other
+   * tasks, its pending steering for them, its queued helpers of other tasks and its open work stay.
+   */
+  onlyRunId?: string,
 ) {
   // Background helpers this chat started work in threads of their own.
   const helpers = {
@@ -92,7 +99,14 @@ export function cancelThreadRuns(
       where: {
         ...(helperMessageId
           ? { ...helpers, sourceMessageId: helperMessageId }
-          : conversationRunsWhere(target.threadId)),
+          : onlyRunId
+            ? {
+                OR: [
+                  { id: onlyRunId, threadId: target.threadId },
+                  { ...helpers, delegatedFromRunId: onlyRunId },
+                ],
+              }
+            : conversationRunsWhere(target.threadId)),
         status: { in: [...ACTIVE_RUN_STATUSES] },
       },
       data: { status: "cancelled", completedAt: new Date() },
@@ -110,7 +124,16 @@ export function cancelThreadRuns(
     });
     const ids = cancelled.map((run) => run.id);
     await clearEndedRunState(tx, ids);
-    if (!helperMessageId) {
+    if (onlyRunId) {
+      await tx.steeringMessage.deleteMany({ where: { runId: onlyRunId } });
+      await tx.task.updateMany({
+        where: {
+          runs: { some: { id: onlyRunId } },
+          NOT: { runs: { some: { status: { in: [...ACTIVE_RUN_STATUSES] } } } },
+        },
+        data: { status: "cancelled" },
+      });
+    } else if (!helperMessageId) {
       await tx.steeringMessage.deleteMany({
         where: {
           botId: { in: target.kind === "bot" ? [target.botId] : target.memberBotIds },
@@ -197,13 +220,15 @@ export function cancelThreadRuns(
     }
     // Fork (FORK.md 1.33): helpers still waiting for a slot never started. Stop cancels them with
     // the chat (or the one behind the card) and settles their cards, so none starts afterwards.
-    const queuedHelpers = await cancelQueuedHelpersInTransaction(tx, {
-      threadId: target.threadId,
-      cardMessageId: helperMessageId,
-    });
+    const queuedHelpers = onlyRunId
+      ? { eventSeq: null }
+      : await cancelQueuedHelpersInTransaction(tx, {
+          threadId: target.threadId,
+          cardMessageId: helperMessageId,
+        });
     if (queuedHelpers.eventSeq !== null) eventSeq = queuedHelpers.eventSeq;
     // Stop means stop: open items of this chat start nothing by themselves afterwards.
-    if (!helperMessageId) {
+    if (!helperMessageId && !onlyRunId) {
       await disarmOpenWorkInTransaction(tx, {
         spaceId: actor.spaceId,
         threadId: target.threadId,

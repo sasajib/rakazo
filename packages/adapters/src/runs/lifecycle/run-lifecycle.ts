@@ -732,6 +732,9 @@ async function admissionHold(
       lane: true,
       chatTask: true,
       createdAt: true,
+      queueOrder: true,
+      queueHeld: true,
+      thread: { select: { chatTasksSerial: true } },
       bot: { select: { concurrency: true } },
     },
   });
@@ -740,7 +743,10 @@ async function admissionHold(
   if (candidate.chatTask) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`run-gate:${candidate.botId}`}))`;
     const config = routingConfig();
-    if (!config.concurrentTasks) return undefined;
+    // Fork (FORK.md 1.48): a task the person queued keeps its place even with concurrent tasks off.
+    if (!config.concurrentTasks && !candidate.queueHeld) return undefined;
+    // "One at a time, in order" for this chat: its capacity is one task.
+    const chatMax = candidate.thread?.chatTasksSerial ? 1 : config.concurrentTasksMax;
     const taskSelect = {
       id: true,
       botId: true,
@@ -749,6 +755,8 @@ async function admissionHold(
       trigger: true,
       chatTask: true,
       createdAt: true,
+      queueOrder: true,
+      queueHeld: true,
     } as const;
     const [working, queuedTasks] = await Promise.all([
       tx.run.findMany({
@@ -770,7 +778,7 @@ async function admissionHold(
         select: taskSelect,
       }),
     ]);
-    const blocked = chatTaskBlock(candidate, config.concurrentTasksMax, working, queuedTasks);
+    const blocked = chatTaskBlock(candidate, chatMax, working, queuedTasks);
     if (blocked)
       getLogger().info("run.chat_task_held", {
         "run.id": candidate.id,
