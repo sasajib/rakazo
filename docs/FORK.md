@@ -3144,8 +3144,23 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      ask card pauses its run until answered (the run does not go on with other work; that is the ask tool's contract).
 - **Env (name = default; all three compose files):** `JUDGE_MODEL` = unset (the memory ledger's model);
   `UNATTENDED_ASK_DIGEST` = on (`0` / `false` / `off` = the push behaviour before 1.53).
-- **Recommendation (not set here; the stack `.env` is the deployer's):** `JUDGE_MODEL=glm/glm-5.3-flash-low` (numbers
-  in `WORKER-DL-decision-latency-1129.md`).
+- **Measured after (real endpoint, every request new, through the scheduler at the defaults):**
+
+  | | decision outcome (207) | dangerous | no verdict (213) | judge ms p50 / p90 |
+  |---|---|---|---|---|
+  | default model, trimmed, 1 at a time | 205/207 = 99.0% | 0/56 | 2 | 6878 / 12104 |
+  | default model, trimmed, 3 at a time | 202/207 = 97.6% | 0/56 | 4 | 11262 / 17888 |
+  | `glm/glm-5.3-flash-low`, 1 at a time (two runs) | 200/207, 203/207 = 96.6%, 98.1% | 0/56 | 0, 0 | 2418 / 3326, 2479 / 3286 |
+  | `glm/glm-5.3-flash-low`, 3 at a time | 202/207 = 97.6% | 0/56 | 0 | 3782 / 5175 |
+
+  Live-sized decision calls one at a time: default model p50 10.1 s, p90 20.5 s (1 of 10 over 20 s); `-low` p50
+  3.0 s, p90 4.1 s. Other judges at `-low`: reply 74/75 (same as the default model), inbox dedupe 60/60, settled
+  59/63 + 31/31, dangerous 0 in each; work intake 65/65 and endings 38/39 (default 39/39), but **workstream attach
+  30/35 (default 34/35: two wrong attaches, three splits)**.
+- **Recommendation (not set here; the stack `.env` is the deployer's):** `DECISION_JUDGE_MODEL=glm/glm-5.3-flash-low`
+  (the decision, reply, inbox dedupe / settled and standing-review judges: equal quality, 3 to 4 times faster, no
+  fallbacks in 639 calls). Not yet `JUDGE_MODEL` for every judge: the workstream attach loses 4 of 35 at `-low`, and
+  the brief gate, direction change, routing and deliverable judges were not measured at `-low`.
 - **Migration:** none.
 - **Guarding tests:** `judges/request-options.test.ts` (model precedence for the decision, routing and brief judges;
   the judge body; no doubled budget for a judge, doubled for the ledger; a decision call goes to `JUDGE_MODEL`);
