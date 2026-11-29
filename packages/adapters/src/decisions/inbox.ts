@@ -1,0 +1,874 @@
+/**
+ * Fork (FORK.md 1.46): the owner's inbox ("Waiting on you").
+ *
+ * One item is one thing that waits on the owner. It comes from a card in a chat (any block
+ * `isNeedsPersonBlock` knows: a question, an approval, a secret, a plan, a learned skill, a
+ * takeover, a server to connect) or from a question an agent wrote as prose at the end of a
+ * reply. The same question from several runs or agents is one item with several askers; one answer
+ * goes to each of them through the path its card already has. An item whose card was answered in
+ * the chat closes with that answer; one whose run ended, or whose question was settled elsewhere,
+ * is retired and its card says so.
+ *
+ * What a card is, and whether it still waits, is read from the stored block and the run's status:
+ * facts. Whether two questions are one, and whether an answer settles another question, is a
+ * model's reading (judge.ts) with "no" as the answer whenever it is unsure or unreachable.
+ */
+import type { JobPublisher } from "@rakazo/adapter-kit";
+import type { MessageBlock } from "@rakazo/contracts";
+import type { InboxAsker, InboxCard, InboxKind, InboxOption, ResolvedDecision } from "@rakazo/core";
+import { inboxCardOf, inboxCompareText, inboxItemPushesNow, matchingOption } from "@rakazo/core";
+import type { PrismaClient, ThreadEvents } from "@rakazo/db";
+import {
+  appendEventInTransaction,
+  changeMessageBlocks,
+  storedMessageBlocks,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@rakazo/db";
+import { getLogger } from "@rakazo/logging";
+import { ledgerConfig } from "../memory-ledger/config.js";
+import type { Embedder } from "../memory-ledger/embeddings.js";
+import { createEmbedder } from "../memory-ledger/embeddings.js";
+import { wakeRun } from "../runs/wakeups/wake-run.js";
+import type { DecisionsConfig } from "./config.js";
+import { decisionsConfig } from "./config.js";
+import type { DecisionJudgeOptions } from "./judge.js";
+import { judgeSameQuestion, judgeSettledByAnswer } from "./judge.js";
+import { applyMemoryCheckAnswer, memoryCheckAnswers } from "./memory-check.js";
+import type { DecisionRow, DecisionStore, InboxItemRow } from "./store.js";
+import { createDecisionStore } from "./store.js";
+
+export interface InboxDeps {
+  prisma: PrismaClient;
+  events: Pick<ThreadEvents, "answerRunInput" | "notify">;
+  jobs: Pick<JobPublisher, "enqueue">;
+  /** Test seams. */
+  embedder?: Embedder | undefined;
+  judge?: DecisionJudgeOptions | undefined;
+  config?: DecisionsConfig | undefined;
+  now?: (() => Date) | undefined;
+}
+
+const EMBED_BUDGET_MS = 2_500;
+let sharedEmbedder: Embedder | undefined | null = null;
+
+/** The text's vector, or undefined: no service, a slow one, or an odd answer. Never throws. */
+export async function embedForInbox(
+  deps: Pick<InboxDeps, "embedder">,
+  text: string,
+): Promise<number[] | undefined> {
+  if (sharedEmbedder === null) sharedEmbedder = createEmbedder(ledgerConfig().embeddings);
+  const embedder = deps.embedder ?? sharedEmbedder;
+  if (!embedder) return undefined;
+  try {
+    return await embedder.embed(text, AbortSignal.timeout(EMBED_BUDGET_MS));
+  } catch {
+    return undefined;
+  }
+}
+
+/** For tests: forget the process-wide embedder (its config is read once). */
+export function resetInboxEmbedder(): void {
+  sharedEmbedder = null;
+}
+
+const title = (question: string): string => {
+  const line = question.replace(/\s+/g, " ").trim();
+  return line.length > 110 ? `${line.slice(0, 109)}…` : line;
+};
+
+const stricter = (a: string, b: string) => (a === "must_ask" || b === "must_ask" ? "must_ask" : a);
+const COST = { low: 0, medium: 1, high: 2 } as const;
+
+export interface TrackInput {
+  spaceId: string;
+  userId: string;
+  botId: string;
+  threadId: string;
+  runId?: string | null | undefined;
+  messageId?: string | null | undefined;
+  card: InboxCard;
+  /** The decision judge's reading, when the question went through it. */
+  verdict?: ResolvedDecision | undefined;
+  askedAt?: Date | undefined;
+}
+
+export interface TrackResult {
+  item: InboxItemRow;
+  /** created = a new item; merged = added as an asker to an open one; known = already tracked. */
+  outcome: "created" | "merged" | "known";
+}
+
+/** The option id a recommendation names on this card, or the text itself for a free answer. */
+function recommendedFor(card: InboxCard, verdict: ResolvedDecision | undefined): string | null {
+  if (verdict?.choice) {
+    const label = matchingOption(
+      verdict.choice,
+      card.options.map((option) => option.label),
+    );
+    const option = label ? card.options.find((candidate) => candidate.label === label) : undefined;
+    if (option) return option.id;
+    // A proposal's default must be something that can be applied: an option, or for a question
+    // with no options the text itself.
+    if (!card.options.length) return verdict.choice;
+  }
+  return card.recommended ?? null;
+}
+
+/**
+ * Put a waiting card (or a prose ask) into the inbox: known already, merged into the open item
+ * that asks the same thing, or a new item.
+ */
+export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promise<TrackResult> {
+  const config = deps.config ?? decisionsConfig();
+  const store = createDecisionStore(deps.prisma);
+  const now = deps.now?.() ?? new Date();
+  const { card } = input;
+  const known = await store.findByAsker(input.spaceId, {
+    messageId: input.messageId ?? undefined,
+    refId: card.refId,
+  });
+  if (known) return { item: known, outcome: "known" };
+  const asker: InboxAsker = {
+    botId: input.botId,
+    threadId: input.threadId,
+    ...(input.runId ? { runId: input.runId } : {}),
+    ...(input.messageId ? { messageId: input.messageId } : {}),
+    ...(card.refId ? { refId: card.refId } : {}),
+    state: "waiting",
+    askedAt: (input.askedAt ?? now).toISOString(),
+  };
+  const compare = inboxCompareText(card);
+  const embedding = await embedForInbox(deps, compare);
+  const verdict = input.verdict;
+  const rule = card.ownerOnly ? "must_ask" : (verdict?.rule ?? "must_ask");
+  const recommended = recommendedFor(card, verdict);
+
+  // The same question, already open: one item, one more asker. Only questions merge (an approval,
+  // a plan or a learned skill is its own thing), and a secret card only with a secret card.
+  const mergeable = card.kind === "ask" || card.kind === "prose" || card.blockKind === "secret";
+  if (config.inboxDedupe && mergeable) {
+    const candidates = (
+      await store.nearestOpenItems(input.spaceId, embedding, {
+        limit: 4,
+        minSimilarity: config.inboxDedupeMinSimilarity,
+      })
+    ).filter((candidate) =>
+      card.blockKind === "secret"
+        ? candidate.blockKind === "secret"
+        : candidate.kind === "ask" || candidate.kind === "prose",
+    );
+    if (candidates.length) {
+      const judged = await judgeSameQuestion(
+        { question: card.question, options: card.options.map((option) => option.label) },
+        candidates.map((candidate) => ({
+          id: candidate.id,
+          question: candidate.question,
+          options: candidate.options.map((option) => option.label),
+        })),
+        { ...deps.judge, config },
+      );
+      const same =
+        typeof judged.answer === "string"
+          ? undefined
+          : judged.answer
+              .filter((entry) => entry.same && entry.confidence >= config.inboxDedupeMinConfidence)
+              .sort((a, b) => b.confidence - a.confidence)[0];
+      const target = same ? candidates.find((candidate) => candidate.id === same.id) : undefined;
+      if (target) {
+        const merged = await store.updateItem(
+          input.spaceId,
+          target.id,
+          {
+            askers: [...target.askers, asker],
+            rule: stricter(target.rule, rule) as InboxItemRow["rule"],
+            costOfDelay:
+              verdict && COST[verdict.costOfDelay] > COST[target.costOfDelay]
+                ? verdict.costOfDelay
+                : target.costOfDelay,
+          },
+          "open",
+        );
+        if (merged) {
+          getLogger().info("inbox.merged", {
+            "inbox.item_id": merged.id,
+            "inbox.askers": merged.askers.length,
+            "bot.id": input.botId,
+            "thread.id": input.threadId,
+            "run.id": input.runId ?? undefined,
+          });
+          return { item: merged, outcome: "merged" };
+        }
+      }
+    }
+  }
+  const deadlineHours =
+    !card.ownerOnly && rule === "propose_default" && recommended ? verdict?.deadlineHours : null;
+  const item = await store.insertItem({
+    spaceId: input.spaceId,
+    userId: input.userId,
+    kind: card.kind,
+    blockKind: card.blockKind,
+    title: title(card.question),
+    question: card.question,
+    detail: card.detail ?? null,
+    options: card.options,
+    recommended,
+    rule: rule as InboxItemRow["rule"],
+    class: verdict?.class ?? null,
+    deadlineAt: deadlineHours ? new Date(now.getTime() + deadlineHours * 3_600_000) : null,
+    blocked: verdict?.blocked || null,
+    costOfDelay: verdict?.costOfDelay ?? "medium",
+    askers: [asker],
+    embedding,
+    createdAt: input.askedAt,
+  });
+  getLogger().info("inbox.created", {
+    "inbox.item_id": item.id,
+    "inbox.kind": item.kind,
+    "inbox.block_kind": item.blockKind,
+    "inbox.rule": item.rule,
+    "inbox.cost_of_delay": item.costOfDelay,
+    "bot.id": input.botId,
+    "thread.id": input.threadId,
+    "run.id": input.runId ?? undefined,
+  });
+  return { item, outcome: "created" };
+}
+
+/** The cards of one stored message that still wait on the person. */
+export function waitingCardsOf(message: { id: string; blocks: unknown }): InboxCard[] {
+  return storedMessageBlocks(message as Parameters<typeof storedMessageBlocks>[0]).flatMap(
+    (block: MessageBlock) => {
+      const card = inboxCardOf(block);
+      return card ? [card] : [];
+    },
+  );
+}
+
+type CardState =
+  | { state: "waiting"; runWaiting: boolean }
+  | { state: "answered"; answer: string }
+  | { state: "gone" };
+
+/** Where an asker's card stands now: still waiting, answered (in the chat), or gone. */
+async function cardState(
+  prisma: PrismaClient,
+  spaceId: string,
+  item: Pick<InboxItemRow, "kind" | "blockKind">,
+  asker: InboxAsker,
+): Promise<CardState> {
+  if (!asker.messageId) return { state: "gone" };
+  const message = await prisma.message.findFirst({
+    where: { id: asker.messageId, thread: { spaceId } },
+    select: { id: true, blocks: true },
+  });
+  if (!message) return { state: "gone" };
+  if (item.kind === "prose") return { state: "waiting", runWaiting: false };
+  const blocks = storedMessageBlocks(message);
+  const waiting = blocks.some((block) => {
+    const card = inboxCardOf(block);
+    return (
+      card !== undefined &&
+      card.blockKind === item.blockKind &&
+      (!asker.refId || card.refId === asker.refId)
+    );
+  });
+  if (waiting) {
+    const run = asker.runId
+      ? await prisma.run.findFirst({
+          where: { id: asker.runId, spaceId },
+          select: { status: true },
+        })
+      : null;
+    return {
+      state: "waiting",
+      runWaiting: run?.status === "waiting_input" || run?.status === "waiting_takeover",
+    };
+  }
+  for (const block of blocks) {
+    if (block.kind === "ask" && block.status === "answered") {
+      const label = block.actions?.find((action) => action.id === block.answer)?.label;
+      return { state: "answered", answer: label ?? block.answer ?? "" };
+    }
+    if (block.kind === "plan" && (!asker.refId || block.planId === asker.refId))
+      return { state: "answered", answer: block.status };
+    if (block.kind === "learned_skill" && (!asker.refId || block.proposalId === asker.refId))
+      return { state: "answered", answer: block.status };
+  }
+  return { state: "answered", answer: "" };
+}
+
+/**
+ * Mark an ask card retired, where the chat shows it. A card still pending is closed with the
+ * reason as its answer; one the answer path just closed only gains the mark.
+ */
+export async function markAskCardRetired(
+  deps: Pick<InboxDeps, "prisma" | "events">,
+  input: { spaceId: string; threadId: string; messageId: string; reason: string },
+): Promise<boolean> {
+  const seq = await deps.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
+    const message = await tx.message.findFirst({
+      where: { id: input.messageId, threadId: input.threadId, thread: { spaceId: input.spaceId } },
+      select: { id: true, blocks: true, botId: true },
+    });
+    if (!message?.botId) return undefined;
+    const botId = message.botId;
+    let touched = false;
+    const changed = changeMessageBlocks(message, (block) => {
+      if (block.kind !== "ask" || block.retired) return block;
+      touched = true;
+      return {
+        ...block,
+        status: "answered" as const,
+        answer: input.reason,
+        retired: true as const,
+      };
+    });
+    if (!changed || !touched) return undefined;
+    await tx.message.update({ where: { id: message.id }, data: { blocks: changed.stored } });
+    const event = await appendEventInTransaction(tx, {
+      spaceId: input.spaceId,
+      threadId: input.threadId,
+      botId,
+      type: "thread.message.updated",
+      allowCancelledRun: true,
+      payload: { messageId: message.id, role: "bot", blocks: changed.blocks },
+    });
+    return event.seq;
+  }, THREAD_LOCK_TRANSACTION_OPTIONS);
+  if (seq === undefined) return false;
+  await deps.events.notify(input.threadId, seq).catch(() => undefined);
+  return true;
+}
+
+/** What only the API can do for an asker: it needs the owner's session (a message as him). */
+export interface InboxAnswerHooks {
+  /** Send the owner's answer into the chat of a prose ask, marked as coming from the inbox. */
+  prose?(asker: InboxAsker, text: string, item: InboxItemRow): Promise<void>;
+  plan?(asker: InboxAsker, optionId: string, text: string | undefined): Promise<void>;
+  skill?(asker: InboxAsker, optionId: string): Promise<void>;
+}
+
+/** The text put to an agent whose prose question the owner answered from the inbox. */
+export function inboxProseAnswerText(question: string, answer: string): string {
+  return `[Answer from "Waiting on you"] You asked: "${question.slice(0, 300)}"\nMy answer: ${answer}`;
+}
+
+/**
+ * Give one answer to one asker through the path its card has. Returns whether it took: a card
+ * answered meanwhile, or a kind this caller cannot answer, is false.
+ */
+async function answerAsker(
+  deps: InboxDeps,
+  item: InboxItemRow,
+  asker: InboxAsker,
+  answer: { optionId?: string | undefined; label?: string | undefined; text?: string | undefined },
+  answeredByUserId: string,
+  hooks: InboxAnswerHooks,
+): Promise<boolean> {
+  const spoken = answer.label ?? answer.text ?? "";
+  try {
+    if (item.kind === "prose" || item.kind === "memory") {
+      if (!hooks.prose) return false;
+      await hooks.prose(asker, spoken, item);
+      return true;
+    }
+    if (item.kind === "plan") {
+      if (!hooks.plan || !asker.refId) return false;
+      await hooks.plan(asker, answer.optionId ?? "change", answer.text);
+      return true;
+    }
+    if (item.kind === "skill") {
+      if (!hooks.skill || !asker.refId || !answer.optionId) return false;
+      await hooks.skill(asker, answer.optionId);
+      return true;
+    }
+    if ((item.kind !== "ask" && item.kind !== "approval") || !asker.runId || !asker.messageId)
+      return false;
+    let value = answer.optionId ?? spoken;
+    if (item.kind === "ask") {
+      // Each asker's card has its own option ids; the label is what the answers share.
+      const message = await deps.prisma.message.findFirst({
+        where: { id: asker.messageId, thread: { spaceId: item.spaceId } },
+        select: { id: true, blocks: true },
+      });
+      const actions = message
+        ? storedMessageBlocks(message).flatMap((block) =>
+            block.kind === "ask" && block.status !== "answered" ? (block.actions ?? []) : [],
+          )
+        : [];
+      const wanted = spoken.trim().toLowerCase();
+      value = actions.find((action) => action.label.trim().toLowerCase() === wanted)?.id ?? spoken;
+    }
+    if (!value) return false;
+    const answered = await deps.events.answerRunInput({
+      spaceId: item.spaceId,
+      threadId: asker.threadId,
+      runId: asker.runId,
+      messageId: asker.messageId,
+      answeredByUserId,
+      answer: value,
+    });
+    if (!answered) return false;
+    await wakeRun(deps.jobs, asker.runId);
+    return true;
+  } catch (error) {
+    getLogger().error("inbox.answer_failed", error);
+    return false;
+  }
+}
+
+export interface AnswerInput {
+  spaceId: string;
+  /** Who answers: the owner, or for a default the item's own user. */
+  userId: string;
+  id: string;
+  optionId?: string | undefined;
+  text?: string | undefined;
+  via: "web" | "app" | "voice" | "chat" | "default";
+  hooks?: InboxAnswerHooks | undefined;
+  /** An asker whose card already holds this answer (it was given in the chat). */
+  answeredMessageId?: string | undefined;
+}
+
+export class InboxError extends Error {
+  constructor(
+    readonly code: "not_found" | "closed" | "chat_only" | "bad_option",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * One answer for every asker of an item. Closes the item (answered, or defaulted when a
+ * deadline's default applied), writes the decision, and retires other open items the answer
+ * settles too.
+ */
+export async function answerInboxItem(
+  deps: InboxDeps,
+  input: AnswerInput,
+): Promise<{ item: InboxItemRow; decision: DecisionRow | undefined; reached: number }> {
+  const store = createDecisionStore(deps.prisma);
+  const now = deps.now?.() ?? new Date();
+  const item = await store.getItem(input.spaceId, input.id);
+  if (!item) throw new InboxError("not_found", "No such item.");
+  if (item.state !== "open") throw new InboxError("closed", "This item is already closed.");
+  if (item.kind === "chat")
+    throw new InboxError("chat_only", "This one can only be answered in its chat.");
+  const option = input.optionId
+    ? item.options.find((candidate) => candidate.id === input.optionId)
+    : undefined;
+  if (input.optionId && !option && item.kind !== "prose")
+    throw new InboxError("bad_option", "That is not one of the options.");
+  const label = option?.label ?? input.text ?? input.optionId ?? "";
+  // A memory check is answered into the ledger, not into a chat (memory-check.ts).
+  const memoryAnswers =
+    item.kind === "memory"
+      ? memoryCheckAnswers(item.askers.length, { optionId: option?.id, text: input.text })
+      : undefined;
+  if (memoryAnswers && !memoryAnswers.size)
+    throw new InboxError("bad_option", 'Pick an option, or answer like "1 yes, 2 no".');
+  // Claim the item first: a second answer racing this one finds it closed.
+  const claimed = await store.updateItem(
+    input.spaceId,
+    item.id,
+    {
+      state: input.via === "default" ? "defaulted" : "answered",
+      answer: label,
+      answeredAt: now,
+      answeredVia: input.via,
+    },
+    "open",
+  );
+  if (!claimed) throw new InboxError("closed", "This item is already closed.");
+  let reached = 0;
+  const askers: InboxAsker[] = [];
+  for (const asker of item.askers) {
+    if (asker.state !== "waiting") {
+      askers.push(asker);
+      continue;
+    }
+    const already = Boolean(input.answeredMessageId && asker.messageId === input.answeredMessageId);
+    const took =
+      already ||
+      Boolean(memoryAnswers) ||
+      (await answerAsker(
+        deps,
+        item,
+        asker,
+        { optionId: option?.id, label: option?.label, text: input.text },
+        input.userId,
+        input.hooks ?? {},
+      ));
+    if (took) reached += 1;
+    askers.push({ ...asker, state: "answered" });
+  }
+  if (memoryAnswers) await applyMemoryCheckAnswer(deps, item, memoryAnswers);
+  const decision = await store.insertDecision({
+    spaceId: item.spaceId,
+    userId: item.userId,
+    botId: item.askers[0]?.botId || undefined,
+    threadId: item.askers[0]?.threadId || undefined,
+    runId: item.askers[0]?.runId,
+    messageId: item.askers[0]?.messageId,
+    decidedBy: input.via === "default" ? "default_on_timeout" : "owner",
+    class: item.class,
+    rule: item.rule,
+    source: "inbox",
+    question: item.question,
+    choice: label,
+    reason:
+      input.via === "default"
+        ? "No answer by the deadline; the recommended default applied."
+        : null,
+    alternatives: item.options.map((candidate) => candidate.label).filter((name) => name !== label),
+    reversible: input.via === "default",
+    inboxItemId: item.id,
+    workItemId: item.workItemId,
+    embedding: await embedForInbox(deps, inboxCompareText(item)),
+  });
+  const closed =
+    (await store.updateItem(input.spaceId, item.id, { askers, decisionId: decision.id })) ??
+    claimed;
+  getLogger().info("inbox.answered", {
+    "inbox.item_id": item.id,
+    "inbox.kind": item.kind,
+    "inbox.via": input.via,
+    "inbox.askers": item.askers.length,
+    "inbox.reached": reached,
+  });
+  await retireSettledByAnswer(deps, closed, label).catch((error) =>
+    getLogger().error("inbox.settle_related", error),
+  );
+  return { item: closed, decision, reached };
+}
+
+/** After an answer: other open questions it settles too are retired (the judge decides). */
+async function retireSettledByAnswer(deps: InboxDeps, answered: InboxItemRow, answer: string) {
+  const config = deps.config ?? decisionsConfig();
+  if (!config.inboxRetire || !config.inboxDedupe) return;
+  if (answered.kind !== "ask" && answered.kind !== "prose") return;
+  const store = createDecisionStore(deps.prisma);
+  const vector = await embedForInbox(deps, inboxCompareText(answered));
+  const candidates = (
+    await store.nearestOpenItems(answered.spaceId, vector, {
+      limit: 4,
+      minSimilarity: config.inboxDedupeMinSimilarity,
+      excludeId: answered.id,
+    })
+  ).filter((candidate) => candidate.kind === "ask" || candidate.kind === "prose");
+  if (!candidates.length) return;
+  const judged = await judgeSettledByAnswer(
+    { question: answered.question, answer },
+    candidates.map((candidate) => ({
+      id: candidate.id,
+      question: candidate.question,
+      options: candidate.options.map((option) => option.label),
+    })),
+    { ...deps.judge, config },
+  );
+  if (typeof judged.answer === "string") return;
+  for (const entry of judged.answer) {
+    if (!entry.same || entry.confidence < config.inboxDedupeMinConfidence) continue;
+    const item = candidates.find((candidate) => candidate.id === entry.id);
+    if (item)
+      await retireInboxItem(deps, {
+        item,
+        reason: `Settled by your answer "${answer.slice(0, 120)}" to a later question.`,
+        basis: "settled_by_answer",
+      });
+  }
+}
+
+/**
+ * Retire an item: it no longer needs the owner. Each waiting asker's card says so; a run still
+ * waiting on a question is resumed with the reason, so it goes on instead of waiting for good.
+ * An approval is never resumed by a retire (nothing may approve an action but the person): its
+ * card is closed as not approved.
+ */
+export async function retireInboxItem(
+  deps: InboxDeps,
+  input: {
+    item: InboxItemRow;
+    reason: string;
+    /** For the log: why it was retired (never the text). */
+    basis: "owner" | "run_ended" | "settled_by_answer" | "settled_in_reply" | "answered_elsewhere";
+    userId?: string | undefined;
+  },
+): Promise<InboxItemRow> {
+  const { item, reason } = input;
+  const store = createDecisionStore(deps.prisma);
+  const claimed = await store.updateItem(
+    item.spaceId,
+    item.id,
+    { state: "retired", retiredReason: reason.slice(0, 300) },
+    "open",
+  );
+  if (!claimed) return (await store.getItem(item.spaceId, item.id)) ?? item;
+  const askers: InboxAsker[] = [];
+  for (const asker of item.askers) {
+    if (
+      asker.state === "waiting" &&
+      asker.messageId &&
+      (item.kind === "ask" || item.kind === "approval" || item.blockKind === "secret")
+    ) {
+      const state = await cardState(deps.prisma, item.spaceId, item, asker).catch(() => undefined);
+      if (state?.state === "waiting") {
+        if (state.runWaiting && asker.runId) {
+          // A waiting run is told through its own answer path, then goes on.
+          const resumed = await deps.events
+            .answerRunInput({
+              spaceId: item.spaceId,
+              threadId: asker.threadId,
+              runId: asker.runId,
+              messageId: asker.messageId,
+              answeredByUserId: input.userId ?? item.userId,
+              ...(item.blockKind === "secret"
+                ? { answer: "", dismiss: true }
+                : item.kind === "approval"
+                  ? { answer: "deny" }
+                  : { answer: `No longer needed: ${reason}` }),
+            })
+            .catch(() => false);
+          if (resumed) await wakeRun(deps.jobs, asker.runId);
+        }
+        await markAskCardRetired(deps, {
+          spaceId: item.spaceId,
+          threadId: asker.threadId,
+          messageId: asker.messageId,
+          reason,
+        }).catch((error) => getLogger().error("inbox.card_retire_failed", error));
+      }
+    }
+    askers.push(asker.state === "waiting" ? { ...asker, state: "retired" } : asker);
+  }
+  const retired = (await store.updateItem(item.spaceId, item.id, { askers })) ?? claimed;
+  getLogger().info("inbox.retired", {
+    "inbox.item_id": item.id,
+    "inbox.kind": item.kind,
+    "inbox.basis": input.basis,
+    "inbox.askers": item.askers.length,
+  });
+  return retired;
+}
+
+/**
+ * Bring one open item in line with its cards: answered in the chat -> the item is answered and
+ * the answer goes to the other askers; a card whose run ended -> that asker is retired (the card
+ * says so); no asker left waiting -> the item closes.
+ */
+export async function refreshInboxItem(
+  deps: InboxDeps,
+  item: InboxItemRow,
+  hooks: InboxAnswerHooks = {},
+): Promise<InboxItemRow> {
+  const config = deps.config ?? decisionsConfig();
+  if (item.state !== "open" || item.kind === "memory") return item;
+  const store = createDecisionStore(deps.prisma);
+  let askers = item.askers;
+  let changed = false;
+  for (const asker of item.askers) {
+    if (asker.state !== "waiting") continue;
+    const state = await cardState(deps.prisma, item.spaceId, item, asker).catch(() => undefined);
+    if (!state) continue;
+    if (state.state === "answered") {
+      // Answered on its card in the chat: that is the item's answer, for every other asker too.
+      const option = item.options.find(
+        (candidate) => candidate.label === state.answer || candidate.id === state.answer,
+      );
+      if (item.kind === "ask" && state.answer) {
+        const done = await answerInboxItem(deps, {
+          spaceId: item.spaceId,
+          userId: item.userId,
+          id: item.id,
+          ...(option ? { optionId: option.id } : { text: state.answer }),
+          via: "chat",
+          hooks,
+          answeredMessageId: asker.messageId,
+        }).catch(() => undefined);
+        if (done) return done.item;
+      }
+      askers = askers.map((entry) => (entry === asker ? { ...entry, state: "answered" } : entry));
+      changed = true;
+      continue;
+    }
+    const cardBound =
+      item.kind === "ask" || item.kind === "approval" || item.blockKind === "secret";
+    if (state.state === "gone" || (cardBound && !state.runWaiting)) {
+      // The run that asked is over (stopped, replaced, finished, failed): nothing waits on this card.
+      if (!config.inboxRetire) continue;
+      if (state.state === "waiting" && asker.messageId)
+        await markAskCardRetired(deps, {
+          spaceId: item.spaceId,
+          threadId: asker.threadId,
+          messageId: asker.messageId,
+          reason: "No longer needed: the task that asked this has ended.",
+        }).catch((error) => getLogger().error("inbox.card_retire_failed", error));
+      askers = askers.map((entry) => (entry === asker ? { ...entry, state: "retired" } : entry));
+      changed = true;
+    }
+  }
+  if (!changed) return item;
+  const waiting = askers.some((asker) => asker.state === "waiting");
+  if (waiting) return (await store.updateItem(item.spaceId, item.id, { askers }, "open")) ?? item;
+  const answered = askers.some((asker) => asker.state === "answered");
+  const closed = await store.updateItem(
+    item.spaceId,
+    item.id,
+    answered
+      ? { askers, state: "answered", answeredAt: deps.now?.() ?? new Date(), answeredVia: "chat" }
+      : {
+          askers,
+          state: "retired",
+          retiredReason: "The task that asked this has ended.",
+        },
+    "open",
+  );
+  if (closed)
+    getLogger().info(answered ? "inbox.answered" : "inbox.retired", {
+      "inbox.item_id": item.id,
+      "inbox.kind": item.kind,
+      ...(answered ? { "inbox.via": "chat" } : { "inbox.basis": "run_ended" }),
+      "inbox.askers": item.askers.length,
+    });
+  return closed ?? item;
+}
+
+const SCAN_PAGE = 200;
+const SCAN_MAX_PAGES = 10;
+
+/**
+ * Find cards the inbox does not know yet: bot messages written since the Space was last scanned
+ * (the first scan looks back `OWNER_INBOX_BACKFILL_DAYS`). Each message is read once; a card's
+ * later state is followed through its item.
+ */
+export async function scanSpaceForCards(
+  deps: InboxDeps,
+  space: { spaceId: string; userId: string },
+): Promise<number> {
+  const config = deps.config ?? decisionsConfig();
+  if (!config.inbox) return 0;
+  const store = createDecisionStore(deps.prisma);
+  const now = deps.now?.() ?? new Date();
+  const state = await store.state(space.spaceId);
+  let since =
+    state.scannedThrough ?? new Date(now.getTime() - config.inboxBackfillDays * 86_400_000);
+  let found = 0;
+  for (let page = 0; page < SCAN_MAX_PAGES; page += 1) {
+    const rows = await deps.prisma.message.findMany({
+      where: { role: "bot", createdAt: { gt: since }, thread: { spaceId: space.spaceId } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: SCAN_PAGE,
+      select: { id: true, blocks: true, botId: true, threadId: true, runId: true, createdAt: true },
+    });
+    for (const row of rows) {
+      since = row.createdAt;
+      if (!row.botId) continue;
+      for (const card of waitingCardsOf(row)) {
+        const tracked = await trackInboxCard(deps, {
+          spaceId: space.spaceId,
+          userId: space.userId,
+          botId: row.botId,
+          threadId: row.threadId,
+          runId: row.runId,
+          messageId: row.id,
+          card,
+          askedAt: row.createdAt,
+        }).catch((error) => {
+          getLogger().error("inbox.track_failed", error);
+          return undefined;
+        });
+        if (tracked?.outcome === "created" || tracked?.outcome === "merged") found += 1;
+      }
+    }
+    if (rows.length < SCAN_PAGE) break;
+  }
+  await store.setState(space.spaceId, { scannedThrough: since });
+  return found;
+}
+
+/** Scan for new cards, then bring every open item in line with its cards. */
+export async function reconcileSpaceInbox(
+  deps: InboxDeps,
+  space: { spaceId: string; userId: string },
+  hooks: InboxAnswerHooks = {},
+): Promise<InboxItemRow[]> {
+  const config = deps.config ?? decisionsConfig();
+  if (!config.inbox) return [];
+  const store = createDecisionStore(deps.prisma);
+  await scanSpaceForCards(deps, space).catch((error) =>
+    getLogger().error("inbox.scan_failed", error),
+  );
+  const open = await store.listItems(space.spaceId, { state: "open", limit: 200 });
+  const items: InboxItemRow[] = [];
+  for (const item of open) {
+    items.push(
+      await refreshInboxItem(deps, item, hooks).catch((error) => {
+        getLogger().error("inbox.refresh_failed", error);
+        return item;
+      }),
+    );
+  }
+  return items.filter((item) => item.state === "open");
+}
+
+/**
+ * Proposals past their deadline: the recommended default applies, as the answer to every asker.
+ * Only an item that is a proposal (never must_ask), of a kind the platform can answer by itself
+ * (a question card or a prose ask), with a default to apply. `prose` is how a default reaches
+ * the agent that asked in prose (a continuation the platform starts).
+ */
+export async function applyDueDefaults(
+  deps: InboxDeps,
+  hooks: InboxAnswerHooks = {},
+): Promise<number> {
+  const config = deps.config ?? decisionsConfig();
+  if (!config.inbox || !config.policy) return 0;
+  const store: DecisionStore = createDecisionStore(deps.prisma);
+  const now = deps.now?.() ?? new Date();
+  let applied = 0;
+  for (const item of await store.dueProposals(now)) {
+    const kind: InboxKind = item.kind;
+    if (
+      item.rule !== "propose_default" ||
+      !item.recommended ||
+      (kind !== "ask" && kind !== "prose")
+    ) {
+      // Not something a timeout may decide: it simply keeps waiting, without a deadline.
+      await store.updateItem(item.spaceId, item.id, { deadlineAt: null }, "open");
+      continue;
+    }
+    const fresh = await refreshInboxItem(deps, item, hooks);
+    if (fresh.state !== "open") continue;
+    const option: InboxOption | undefined = fresh.options.find(
+      (candidate) => candidate.id === fresh.recommended,
+    );
+    const done = await answerInboxItem(deps, {
+      spaceId: fresh.spaceId,
+      userId: fresh.userId,
+      id: fresh.id,
+      ...(option ? { optionId: option.id } : { text: fresh.recommended ?? "" }),
+      via: "default",
+      hooks,
+    }).catch((error) => {
+      getLogger().error("inbox.default_failed", error);
+      return undefined;
+    });
+    if (done) {
+      applied += 1;
+      await store.addDigestEntry({
+        spaceId: fresh.spaceId,
+        userId: fresh.userId,
+        kind: "defaulted",
+        botId: fresh.askers[0]?.botId,
+        threadId: fresh.askers[0]?.threadId,
+        title: "defaulted",
+      });
+    }
+  }
+  return applied;
+}
+
+export { inboxItemPushesNow };

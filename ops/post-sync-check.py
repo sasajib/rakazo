@@ -179,6 +179,12 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("startKnowledgeIndexer(", 2), ("KNOWLEDGE_TOOL_NAMES", 2), ("knowledgeVaultOffer(", 1),
             ("knowledge_search", 12), ("appendToNote(", 2), ("knowledge_notes", 3), ("KNOWLEDGE_VAULT_CLAUSE", 3),
             ("knowledgeVaultProcedures", 2), ("KnowledgeVaultSection", 2), ("KNOWLEDGE_VAULT_PATH", 4),
+            # decision rights, decision log, owner's inbox, push policy (1.46): the three run-loop seams,
+            # the judge and the table, the reconciler, the daily memory-check batch, the RPC and the page
+            ("decideAskForOwner(", 2), ("afterAskPosted(", 2), ("settleFinalReply(", 2), ("resolveDecision(", 2),
+            ("judgePendingDecision(", 2), ("createOwnerInboxReconciler(", 2), ("openMemoryCheckBatch(", 2),
+            ("judgeStandingReview(", 3), ("decisionPolicyProcedures", 2), ("WaitingOnYouPage", 2),
+            ("DECISION_POLICY", 2), ("PUSH_POLICY", 1), ("MEMORY_CHECK_MODE", 2),
             # the note as a whole is embedded too and blended into the section's score
             ("noteEmbeddingText(", 2), ("noteSimilarities(", 2), ("KNOWLEDGE_NOTE_WEIGHT", 1),
             # work ledger (1.45): intake after every send, the ending judge at a run's end and for an
@@ -300,6 +306,8 @@ def migrations():
     check("one work item per message (1.45)", psql("select count(*) from pg_indexes where indexname = 'work_items_sourceMessageId_key'") == "1")
     check("chat queue migration on disk (1.48)", os.path.isdir(mdir + "/20270206090000_chat_queue"))
     check("chat queue columns exist (1.48)", psql("select count(*) from information_schema.columns where (table_name = 'runs' and column_name in ('queueOrder','queueHeld','queueSourceMessageIds')) or (table_name = 'messages' and column_name = 'queueState') or (table_name = 'threads' and column_name = 'chatTasksSerial')") == "5")
+    check("decisions and inbox migration on disk (1.46)", os.path.isdir(mdir + "/20270204090000_decisions_inbox"))
+    check("decision and inbox tables exist with row security (1.46)", psql("select count(*) from pg_class where relname in ('decision_policies','decisions','owner_inbox_items','owner_inbox_state','owner_digest_entries') and relrowsecurity") == "5")
     check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
     check("knowledge notes carry the note-level vector (1.44)", psql("select count(*) from information_schema.columns where table_name = 'knowledge_notes' and column_name in ('embedding','embeddingHash')") == "2")
     check("open_work_states table exists with row security", psql("select count(*) from pg_class where relname='open_work_states' and relrowsecurity") == "1")

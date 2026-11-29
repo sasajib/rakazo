@@ -1,0 +1,381 @@
+/**
+ * Fork (FORK.md 1.46): the run loop's seams of decision rights, the owner's inbox and the push
+ * policy. Each is one call from the run code, never throws into the run, and with the feature
+ * switched off (or no judge endpoint) leaves the run exactly as it was.
+ *
+ *   - decideAskForOwner (the ask tool, through the runtime's `decideAsk`): a question that is the
+ *     agent's own call is answered by the platform as the tool's result; the turn goes on.
+ *   - afterAskPosted (run-turn-pause.ts): the posted card becomes an inbox item (or joins the
+ *     open item that asks the same), and says whether the phone is told now.
+ *   - settleFinalReply (run-complete.ts): the finished reply is read once. A question written as
+ *     prose is decided by the platform (and the agent is started again with the decision) or
+ *     tracked in the inbox; an open item the reply shows to be settled is retired; and the
+ *     "finished" notification goes out only for a reply that carries a result or needs him.
+ */
+import type { ResolvedDecision } from "@rakazo/core";
+import {
+  BACKGROUND_HELPER_TRIGGER,
+  decidedForOwnerText,
+  escapePromptData,
+  inboxItemPushesNow,
+  isBackgroundRunTrigger,
+  PERSON_RUN_TRIGGERS,
+  pushVerdict,
+  redactSecrets,
+  runIsFollowedForOpenWork,
+  TALK_RUN_TRIGGER,
+} from "@rakazo/core";
+import { getLogger } from "@rakazo/logging";
+import { STANDING_ORDERS_PATH } from "../memory/standing-orders.js";
+import { isStrategicInitiativeRun } from "../routines/strategic-initiative.js";
+import type { RunContext } from "../runs/assembly/run-context.js";
+import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
+import { notifyRun } from "../runs/lifecycle/run-notifications.js";
+import { decisionsConfig } from "./config.js";
+import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.js";
+import { decidePending } from "./decide.js";
+import { retireInboxItem, trackInboxCard, waitingCardsOf } from "./inbox.js";
+import { judgeFinalReply } from "./judge.js";
+import { createDecisionStore } from "./store.js";
+
+/** The verdict on the question a run is about to post, kept until its card exists. */
+const pendingVerdicts = new Map<string, ResolvedDecision>();
+const PENDING_VERDICTS_MAX = 2_000;
+
+/** Runs a person started and is waiting on: their questions reach the phone as before. */
+const personStarted = (ctx: RunContext): boolean =>
+  ctx.source.ownerStartedRun ||
+  (PERSON_RUN_TRIGGERS as readonly string[]).includes(ctx.run.trigger) ||
+  ctx.run.trigger === TALK_RUN_TRIGGER ||
+  ctx.run.trigger === "call_end";
+
+const readStandingOf = (ctx: RunContext) => async () =>
+  (await ctx.deps.memory.read({ scope: "user", path: STANDING_ORDERS_PATH }, ctx.context))
+    .documents[0]?.content ?? "";
+
+const inboxDeps = (ctx: RunContext) => ({
+  prisma: ctx.deps.prisma,
+  events: ctx.deps.events,
+  jobs: ctx.deps.jobs,
+});
+
+function logSuppressed(ctx: RunContext, reason: string, kind: string) {
+  getLogger().info("push.suppressed", {
+    "push.reason": reason,
+    "push.kind": kind,
+    "run.id": ctx.runId,
+    "run.trigger": ctx.run.trigger,
+    "bot.id": ctx.bot.id,
+    "thread.id": ctx.thread.id,
+  });
+}
+
+/**
+ * The ask tool's seam. Returns the text that answers the agent in the owner's place, or undefined
+ * to ask him. Never decides the opening question of a new agent or a daily check-in's own
+ * question, and never anything on a live call (he is there to answer).
+ */
+export async function decideAskForOwner(
+  ctx: RunContext,
+  ask: { question: string; options: string[]; detail?: string | undefined },
+): Promise<{ text: string } | undefined> {
+  const config = decisionsConfig();
+  if (!config.policy) return undefined;
+  const { run } = ctx;
+  if (run.trigger === "created" || isStrategicInitiativeRun(run) || ctx.source.voiceCall)
+    return undefined;
+  try {
+    const outcome = await decidePending(
+      { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx) },
+      {
+        spaceId: run.spaceId,
+        userId: run.userId,
+        botId: ctx.bot.id,
+        threadId: ctx.thread.id,
+        runId: ctx.runId,
+        pending: {
+          source: "ask_tool",
+          question: redactSecrets(ask.question, ctx.secrets),
+          options: ask.options.map((option) => redactSecrets(option, ctx.secrets)),
+          detail: ask.detail ? redactSecrets(ask.detail, ctx.secrets) : undefined,
+          task: redactSecrets(ctx.task.prompt ?? "", ctx.secrets),
+          agent: ctx.bot.name,
+        },
+      },
+    );
+    if (outcome.action === "decided") return { text: outcome.text };
+    if (outcome.action === "ask") {
+      if (pendingVerdicts.size >= PENDING_VERDICTS_MAX) pendingVerdicts.clear();
+      pendingVerdicts.set(ctx.runId, outcome.verdict);
+    }
+  } catch (error) {
+    getLogger().error("decision.ask_seam", error);
+  }
+  return undefined;
+}
+
+/**
+ * After a question card was posted and the run paused on it: track the card, and say whether the
+ * phone is told now. A run a person started pushes as before. A run nobody is watching pushes
+ * only a must-ask question whose delay is costly; the rest waits in the inbox and the digest. A
+ * card that joined an open item (the same question, asked again) pushes nothing.
+ */
+export async function afterAskPosted(ctx: RunContext): Promise<{ push: boolean }> {
+  const config = decisionsConfig();
+  const verdict = pendingVerdicts.get(ctx.runId);
+  pendingVerdicts.delete(ctx.runId);
+  if (!config.inbox) return { push: true };
+  try {
+    const messages = await ctx.deps.prisma.message.findMany({
+      where: { runId: ctx.runId, threadId: ctx.run.threadId, role: "bot" },
+      orderBy: { seq: "desc" },
+      take: 3,
+      select: { id: true, blocks: true, createdAt: true },
+    });
+    for (const message of messages) {
+      const card = waitingCardsOf(message).find((candidate) => candidate.kind === "ask");
+      if (!card) continue;
+      const tracked = await trackInboxCard(inboxDeps(ctx), {
+        spaceId: ctx.run.spaceId,
+        userId: ctx.run.userId,
+        botId: ctx.bot.id,
+        threadId: ctx.run.threadId,
+        runId: ctx.runId,
+        messageId: message.id,
+        card,
+        verdict,
+        askedAt: message.createdAt,
+      });
+      if (!config.pushPolicy) return { push: true };
+      if (tracked.outcome === "merged") {
+        logSuppressed(ctx, "duplicate_ask", "help");
+        return { push: false };
+      }
+      // No reading of the question: tell him as before.
+      if (!verdict || verdict.basis.startsWith("judge_") || personStarted(ctx))
+        return { push: true };
+      if (inboxItemPushesNow(tracked.item)) return { push: true };
+      await createDecisionStore(ctx.deps.prisma).addDigestEntry({
+        spaceId: ctx.run.spaceId,
+        userId: ctx.run.userId,
+        kind: "waiting",
+        reason: "ask_digest",
+        botId: ctx.bot.id,
+        threadId: ctx.run.threadId,
+        runId: ctx.runId,
+        title: ctx.bot.name,
+      });
+      logSuppressed(ctx, "ask_digest", "help");
+      return { push: false };
+    }
+  } catch (error) {
+    getLogger().error("inbox.ask_seam", error);
+  }
+  return { push: true };
+}
+
+export interface FinalReplyOutcome {
+  /** Whether the run's "finished" notification goes to the phone now. */
+  push: boolean;
+  reason: string;
+  /** The run the platform started with its decision, if it did. */
+  continuationRunId?: string | undefined;
+}
+
+const SETTLED_MIN_CONFIDENCE = 0.8;
+
+/** The completion seam. Called once per completed run, after its reply was saved. */
+export async function settleFinalReply(ctx: RunContext, text: string): Promise<FinalReplyOutcome> {
+  const config = decisionsConfig();
+  const { run } = ctx;
+  const untouched: FinalReplyOutcome = { push: true, reason: "policy_off" };
+  if (
+    !config.replyJudge ||
+    !text.trim() ||
+    run.trigger === "created" ||
+    run.trigger === BACKGROUND_HELPER_TRIGGER ||
+    isBackgroundRunTrigger(run.trigger) ||
+    isStrategicInitiativeRun(run)
+  )
+    return untouched;
+  try {
+    const store = createDecisionStore(ctx.deps.prisma);
+    const reader = ctx.source.peerMessage?.repliesToRequest === true ? "agent" : "owner";
+    const open = config.inbox
+      ? (await store.openItemsOf(run.spaceId, run.threadId, ctx.bot.id)).filter(
+          (item) => item.kind === "ask" || item.kind === "prose" || item.blockKind === "secret",
+        )
+      : [];
+    const reply = redactSecrets(text, ctx.secrets);
+    const request = redactSecrets(ctx.task.prompt ?? "", ctx.secrets);
+    const judged = await judgeFinalReply(
+      {
+        reply,
+        request,
+        reader,
+        openItems: open.map((item) => ({ id: item.id, question: item.question })),
+      },
+      { config },
+    );
+    const answer = typeof judged.answer === "string" ? undefined : judged.answer;
+
+    // 1. Open questions this reply shows to be settled no longer wait on him.
+    if (answer && config.inboxRetire && answer.confidence >= SETTLED_MIN_CONFIDENCE) {
+      for (const id of answer.settled) {
+        const item = open.find((candidate) => candidate.id === id);
+        if (!item) continue;
+        await retireInboxItem(inboxDeps(ctx), {
+          item,
+          reason: "The agent's later reply shows this is settled.",
+          basis: "settled_in_reply",
+        }).catch((error) => getLogger().error("inbox.settled_retire", error));
+      }
+    }
+
+    // 2. A question written as prose: decided here, or tracked for him.
+    let tracked: Awaited<ReturnType<typeof trackInboxCard>> | undefined;
+    if (
+      answer?.kind === "asks" &&
+      answer.question &&
+      answer.confidence >= config.replyJudgeMinConfidence &&
+      reader === "owner" &&
+      !ctx.source.voiceCall &&
+      run.trigger !== TALK_RUN_TRIGGER
+    ) {
+      const messages = await ctx.deps.prisma.message.findMany({
+        where: { runId: ctx.runId, threadId: run.threadId, role: "bot" },
+        orderBy: { seq: "desc" },
+        take: 8,
+        select: { id: true, blocks: true, createdAt: true },
+      });
+      // A card this run left is the tracked question; its prose twin is not a second one.
+      const hasCard = messages.some((message) => waitingCardsOf(message).length > 0);
+      const last = messages[0];
+      if (!hasCard && last) {
+        const outcome =
+          config.policy && config.finalReply && runIsFollowedForOpenWork(run.trigger)
+            ? await decidePending(
+                { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx) },
+                {
+                  spaceId: run.spaceId,
+                  userId: run.userId,
+                  botId: ctx.bot.id,
+                  threadId: run.threadId,
+                  runId: ctx.runId,
+                  messageId: last.id,
+                  pending: {
+                    source: "final_reply",
+                    question: answer.question,
+                    options: answer.options,
+                    detail: reply.slice(-900),
+                    task: request,
+                    agent: ctx.bot.name,
+                  },
+                },
+              )
+            : ({ action: "off" } as const);
+        if (outcome.action === "decided") {
+          const continuationRunId = await startPlatformContinuation(
+            ctx.deps,
+            { ...run, id: ctx.runId },
+            {
+              nonce: `${DECIDED_NONCE_PREFIX}${ctx.runId}`,
+              lines: [
+                `Your last reply in this chat ended by asking the owner: "${escapePromptData(answer.question.slice(0, 400))}"`,
+                decidedForOwnerText(outcome.verdict),
+                "Do the work now, in this run, with your tools. Do not ask this again.",
+              ],
+            },
+          );
+          if (continuationRunId) {
+            getLogger().info("decision.continued", {
+              "run.id": ctx.runId,
+              "run.continuation": continuationRunId,
+              "decision.id": outcome.decision.id,
+              "decision.rule": outcome.verdict.rule,
+              "bot.id": ctx.bot.id,
+              "thread.id": run.threadId,
+            });
+            if (config.pushPolicy) logSuppressed(ctx, "decided_continue", "completion");
+            return {
+              push: !config.pushPolicy,
+              reason: "decided_continue",
+              continuationRunId,
+            };
+          }
+          // The chat moved on before the decision could reach the agent: it did not happen.
+          await store.markReversed(run.spaceId, outcome.decision.id, {
+            note: "Not applied: the chat moved on before it could be delivered.",
+          });
+        }
+        if (config.inbox && outcome.action !== "decided") {
+          tracked = await trackInboxCard(inboxDeps(ctx), {
+            spaceId: run.spaceId,
+            userId: run.userId,
+            botId: ctx.bot.id,
+            threadId: run.threadId,
+            runId: ctx.runId,
+            messageId: last.id,
+            card: {
+              kind: "prose",
+              blockKind: "prose",
+              question: answer.question,
+              detail: answer.blocked ? `Blocked: ${answer.blocked}` : undefined,
+              options: answer.options.map((label, index) => ({ id: `option-${index + 1}`, label })),
+              recommended: answer.recommended
+                ? (() => {
+                    const index = answer.options.findIndex(
+                      (label) => label.toLowerCase() === answer.recommended.toLowerCase(),
+                    );
+                    return index >= 0 ? `option-${index + 1}` : undefined;
+                  })()
+                : undefined,
+              ownerOnly: false,
+            },
+            verdict: outcome.action === "ask" ? outcome.verdict : undefined,
+            askedAt: last.createdAt,
+          });
+        }
+      }
+    }
+
+    // 3. The phone.
+    if (!config.pushPolicy) return untouched;
+    const verdict = pushVerdict({
+      trigger: run.trigger,
+      judged: judged.answer,
+      minConfidence: config.replyJudgeMinConfidence,
+    });
+    if (verdict.push) return { push: true, reason: verdict.reason };
+    // A question from a run nobody watches: the inbox rule decides (must-ask and costly = now).
+    if (verdict.reason === "ask_tracked" && tracked && tracked.outcome !== "merged") {
+      if (inboxItemPushesNow(tracked.item)) {
+        await notifyRun(ctx.deps as ExecutorDeps, run, {
+          kind: "help",
+          title: `${ctx.bot.name} needs an answer`,
+          body: tracked.item.question,
+          botId: ctx.bot.id,
+          threadId: run.threadId,
+        }).catch((error) => getLogger().error("inbox.push", error));
+        return { push: false, reason: "ask_pushed" };
+      }
+    }
+    await store
+      .addDigestEntry({
+        spaceId: run.spaceId,
+        userId: run.userId,
+        kind: tracked ? "waiting" : "finished",
+        reason: verdict.reason,
+        botId: ctx.bot.id,
+        threadId: run.threadId,
+        runId: ctx.runId,
+        title: ctx.bot.name,
+      })
+      .catch((error) => getLogger().error("push.digest_entry", error));
+    logSuppressed(ctx, verdict.reason, "completion");
+    return { push: false, reason: verdict.reason };
+  } catch (error) {
+    getLogger().error("reply.settle_seam", error);
+    return untouched;
+  }
+}

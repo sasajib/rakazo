@@ -63,6 +63,10 @@ export * from "./computers/artifact-sandbox.js";
 export * from "./computers/computer-updates.js";
 export * from "./computers/home-versions.js";
 export * from "./computers/screen-reconnect.js";
+// Fork (1.46): decision rights, the reply judge, the owner's inbox.
+export * from "./decisions/decision-policy.js";
+export * from "./decisions/owner-inbox.js";
+export * from "./decisions/reply-judge.js";
 export * from "./deployment/compose-update.js";
 export * from "./deployment/env-flag.js";
 export * from "./deployment/self-update.js";

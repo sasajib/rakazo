@@ -4,6 +4,7 @@ import { storedMessageBlocks } from "@rakazo/db";
 import { MAX_APPROVAL_DETAIL_LENGTH, truncate } from "../../approvals/approval-ask.js";
 import { scheduleComputerSleep } from "../../computers/computer-idle.js";
 import { holdComputerExecutionLeaseForTakeover } from "../../computers/computer-lifecycle.js";
+import { afterAskPosted } from "../../decisions/run-hooks.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
 import { scheduleRunSecretsExpiry } from "../../secrets/run-secrets-expiry.js";
 import type { RunContext } from "../assembly/run-context.js";
@@ -65,6 +66,9 @@ export async function pauseForAnswer(ctx: RunContext, event: RuntimeEvent<"ask">
   if (!paused) return;
   await enqueueSteeringContinuation(deps, paused.continuationRunId);
   await reportBotMessageWait(deps, run, bot, safeText, ctx.attempt.id);
+  // Fork (FORK.md 1.46): the card joins "Waiting on you"; a question from a run nobody watches
+  // reaches the phone now only when it must be his and waiting is costly (else the digest).
+  if (!(await afterAskPosted(ctx)).push) return;
   await notifyRun(deps, run, {
     kind: "help",
     title: `${displayName(bot.name, "Bot")} needs an answer`,

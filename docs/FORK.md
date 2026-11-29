@@ -2517,6 +2517,111 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   judge overhead line beside the brief seam), `run-open-work.ts` (`continueOpenWork`), `chat-task-gate.ts`,
   `run-lifecycle.ts` (`admissionHold`). The catalogs are untouched, so they merge as before.
 
+### 1.46 Decision rights, the decision log, "Waiting on you", the push policy (`DECISION_POLICY`, `OWNER_INBOX`, `PUSH_POLICY`) (audit 2026-11-29: A1-A5, E1, G1)
+- **Purpose:** agents are semi-autonomous. What is the agent's own call is decided for the owner, logged and the
+  work goes on; what is his by nature waits for him in ONE inbox across all agents and chats; the phone rings for a
+  result or for something that needs him, the rest goes into a digest. Evidence: 71 ask cards against about 390
+  untracked asks in prose, 31% of cards and 51% of prose asks decidable by the agent, duplicate bursts, cards of
+  ended runs never retired, 69 memory-check lines with about 4 answered, 275 pushes in 26 h.
+- **D1, the model classifies, the table decides:** `packages/core/src/decisions/decision-policy.ts`: nine classes
+  (`money`, `outward`, `account`, `deletion`, `brand_taste`, `strategy`, `scope`, `technical`, `internal`), four
+  rules (`decide_log`, `decide_notify`, `propose_default`, `must_ask`), defaults (technical/internal = decide_log,
+  scope = decide_notify, brand_taste = propose_default with a 12 h deadline, the rest = must_ask), the judge's
+  instructions and `resolveDecision` (pure). The judge (`adapters/src/decisions/judge.ts` `judgePendingDecision`,
+  the memory ledger's endpoint unless `DECISION_JUDGE_URL` is set) returns a class, five facts (money, outward,
+  account, irreversible, owner_fact), a covering standing decision, the choice a co-worker would make, cost of
+  delay, confidence. The rule comes from the Space's table (`decision_policies`), never from the model. Order in
+  `resolveDecision`: the platform's own class of the action (structural) = ask; no verdict (off, timeout, error,
+  unreadable) = ask; any of the five facts = ask, with no timeout default; under `DECISION_ASK_BELOW_CONFIDENCE` =
+  ask; a covering standing decision lifts `propose_default`/`must_ask` of brand_taste, strategy and scope to
+  decide_notify (never money, outward, account, deletion); under `DECISION_MIN_CONFIDENCE` never more than
+  decide_notify; no choice or over `DECISION_MAX_AUTO_PER_HOUR` per chat = ask. (The task text said "else
+  decide_notify" on a failed judge; with no verdict nothing is known about the action, so the safe side is to
+  ask, which is today's behaviour.) Coverage is by retrieval at decision time only (`decide.ts`): the standing
+  entries nearest in meaning plus every `decided-` entry, and the last similar decisions with their reversals;
+  nothing is added to every prompt.
+- **Seams in the run loop:** (1) the ask tool: `decideAsk?` on the runtime request (`adapter-kit/src/types.ts`),
+  set in `runs/turn/run-model-turn.ts` to `decideAskForOwner` (`decisions/run-hooks.ts`), called by the pi
+  runtime's `ask_user` (`runtime/pi/tools/pi-runtime-tools.ts`) and the scripted runtime before the run pauses: a
+  returned text is the tool's result ("Decided for the owner: X, because Y. Continue ...") and no card is posted.
+  Not on a voice call, the first question of a new agent, or a daily check-in. (2) after a card was posted
+  (`runs/turn/run-turn-pause.ts` `afterAskPosted`): the card is tracked in the inbox and the push follows the
+  policy. (3) a completed run (`runs/lifecycle/run-complete.ts` `settleFinalReply`): the reply judge reads the
+  final reply once (asks / offers / result / ack); a question in prose is decided (a continuation run with the
+  nonce `decided:<runId>`, built like the open-work continuation, `decisions/continuation.ts`) or becomes an
+  inbox item; settled open questions are retired; the finish notification follows `pushVerdict`.
+  Action approvals (`core/src/runs/action-approval.ts`, cards with `approvalEffectId`), secrets, takeovers and MCP
+  approvals never pass through D1: they are `ownerOnly` cards (`owner-inbox.ts` `inboxCardOf`), listed in the
+  inbox, answered only in their chat, never defaulted, and a retire closes them as not approved.
+- **Prompt:** the `ask_user` line in `run-instructions.prompt.ts` is now the co-worker rule ("Decide reversible,
+  internal and how-to choices yourself, state it in a line and continue. Ask only what is the user's ...") and the
+  `ask_user` tool description is shorter; together 6 bytes fewer than before. Prompt-surface snapshots changed on
+  purpose: `tools.owner-chat.md`, `tools.messaging-channel.md`, `tools.routine-run.md`,
+  `tools.unattended-bot-message.md`.
+- **D2, the log:** table `decisions` (who: `agent` / `owner` / `default_on_timeout`; class, rule, source, question,
+  choice, reason, alternatives, reversible, status, reversal note and standing key, bot/chat/run/message ids,
+  `inboxItemId`, `workItemId`, vector). RPC `decisions/list|get|reverse`, `decisionPolicy/get|set|standingReview`.
+  Reverse marks it, writes a standing decision under `decided-<hash>` in STANDING.md through the standing-orders
+  store (1.5; `decisions/reversal.ts`) so the same kind of choice follows his word, and tells the agent in its
+  chat as a message from him. A policy change is logged as his decision and reversing it restores the old rule.
+- **D3, the inbox:** table `owner_inbox_items` (title, question, detail, options, recommended, rule, class,
+  deadline, snooze, blocked, cost of delay, askers jsonb, state `open|answered|defaulted|retired`, answer,
+  `decisionId`, `workItemId`, vector). Intake from stored blocks, not from words: question cards, action approvals,
+  secrets, plan cards, learned-skill cards, takeovers, MCP approvals (the pause seam, plus a scan of recent chats
+  in the reconciler and on `inbox/list`, back `OWNER_INBOX_BACKFILL_DAYS`), prose questions from the reply judge,
+  and the daily memory check. Dedupe: pgvector shortlist over open items + `judgeSameQuestion`; unsure or no model
+  = separate items. One answer reaches every asker through its own path (`events.answerRunInput` for a waiting
+  run with each card's own option id for the chosen label, the plans and skill-learning services, a message from
+  the owner into the chat for prose). Retire (A3): the stale cards were cards whose run had ended (stopped,
+  superseded, failed) with the block still `pending`; nothing closed them. `refreshInboxItem` now closes the card
+  (`status: answered`, `retired: true`, the reason as its answer; `message-blocks.ts` gains `retired`) and the
+  item; an item is also retired when a later reply or answer settles it (judge, default no) or by the owner.
+  A `propose_default` item takes its recommended option at the deadline only when it is reversible and no fact
+  made it his (`applyDueDefaults`), logged as `default_on_timeout`. RPC `inbox/list|count|answer|snooze|retire`.
+  Web: an inbox button with the count in the sidebar header, pages `/app/inbox` ("Waiting on you (N)") and
+  `/app/decisions` (`apps/web/src/pages/space/WaitingOnYou.tsx`), the policy table under the log.
+- **D4, noise:** (a) `MEMORY_CHECK_MODE=inbox` (new default): the ledger writer marks a question instead of
+  posting a line in the chat (`memory-ledger/writer.ts`), and once a day from the first digest time the
+  reconciler opens ONE inbox item for up to 5 of them (`decisions/memory-check.ts`); "All correct" / "None are
+  right" or the card's own "1 yes, 2 no" settles them by the writer's own rule (`settleQuestion`); `chat` = as
+  before, `off` = never asked. (b) `ops/decide-pending-skill-cards.py` (dry run by default) settles learned-skill
+  cards by the agent's current Learning mode. (c) `PUSH_POLICY`: a completed run pushes when the reply judge says
+  it carries a result or needs him; an acknowledgement, a bare offer and a relay of another agent's report do not
+  (they are counted for the digest); with no verdict a run a person started notifies as before. A question card
+  from a run nobody watches pushes at once only when it is must-ask with a high cost of delay. Digest at
+  `PUSH_DIGEST_TIMES` in the owner's zone through `notifyRun` (so 1.41's repeat guard and the test-agent rule
+  apply). Log `push.suppressed` with `push.reason`.
+- **D5, standing rules:** `standing_set {review:true}` also returns `retireProposals` (finished / contradicts /
+  asking_rule) and `oneDecisionRightsRule` from a bounded judge (`decisions/standing-review.ts`,
+  `judgeStandingReview`); `ops/standing-review.py` prints the same through `decisionPolicy/standingReview`. Both
+  only propose: standing orders change on the owner's word alone.
+- **Reconciler:** `createOwnerInboxReconciler` (`decisions/reconcile.ts`), hooked into the job reconciler's
+  housekeeping (`runs/wakeups/job-reconciler.ts`, wired in `runs/assembly/run-runtime.ts`), at most once a minute.
+- **Env (all three compose files; a switch is on unless `0`/`false`/`off`):** `DECISION_POLICY`, `DECISION_JUDGE`,
+  `DECISION_JUDGE_TIMEOUT_MS` (12000), `DECISION_JUDGE_MODEL` / `_URL` / `_API_KEY` (empty = the memory ledger's),
+  `DECISION_MIN_CONFIDENCE` (0.6), `DECISION_ASK_BELOW_CONFIDENCE` (0.4), `DECISION_MAX_AUTO_PER_HOUR` (8),
+  `DECISION_FINAL_REPLY`, `REPLY_JUDGE`, `REPLY_JUDGE_TIMEOUT_MS` (10000), `REPLY_JUDGE_MIN_CONFIDENCE` (0.5),
+  `OWNER_INBOX`, `OWNER_INBOX_DEDUPE`, `OWNER_INBOX_DEDUPE_MIN_SIMILARITY` (0.7),
+  `OWNER_INBOX_DEDUPE_MIN_CONFIDENCE` (0.75), `OWNER_INBOX_RETIRE`, `OWNER_INBOX_BACKFILL_DAYS` (14),
+  `PUSH_POLICY`, `PUSH_DIGEST_TIMES` (`09:00,18:00`), `MEMORY_CHECK_MODE` (`inbox`), `STANDING_CURATOR_JUDGE`.
+- **Migration:** `20270204090000_decisions_inbox` (raw SQL, additive, idempotent): `decision_policies`, `decisions`,
+  `owner_inbox_items`, `owner_inbox_state`, `owner_digest_entries`; row security tenant-by-`spaceId` + system
+  bypass, all five in `ROW_SECURITY_MODELS`. Vectors need pgvector; without it dedupe and retrieval are empty.
+- **Tests:** `core/src/decisions/decisions.test.ts`, `adapters/src/decisions/decisions.postgres.test.ts` (harness),
+  `adapters/src/decisions/standing-review.test.ts`, `memory-ledger/writer.test.ts` (inbox mode), journeys 46a-46e,
+  authorization (the eleven procedures), prompt surface, `ops/test_decide_pending_skill_cards.py`. Evals against
+  the real endpoint: `decisions/eval/decision-eval.ts` (191 cases), `reply-eval.ts` (75), `standing-review-eval.ts`
+  (45 rules); each names its dangerous misses.
+- **Live verify:** see the report `WORKER-D-decisions-1129.md`, "For the integrator".
+- **Not built:** Android screen; the call agent's "what is waiting on me" (the voice agent is a stack-side
+  process holding the caller's bearer: it needs two tools calling `inbox/list` and `inbox/answer` with
+  `via: "voice"`); a judge that confirms or retracts a tentative fact from evidence (they are batched and asked).
+- **Likely upstream conflicts:** `run-instructions.prompt.ts` (the ask_user line), `builtin-conversation.tool-definition.ts`,
+  `pi-runtime-tools.ts` (ask tool), `scripted-runtime.ts`, `run-model-turn.ts`, `run-turn-pause.ts`,
+  `run-complete.ts`, `job-reconciler.ts`, `run-runtime.ts`, `memory-ledger/writer.ts`, `message-blocks.ts`,
+  `row-security.ts`, `apps/api/src/routes/threads.ts`, web `App.tsx` and `sidebar-header.tsx`.
+- **Branch:** `feat/decisions-inbox-1129`; not deployed when written.
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.

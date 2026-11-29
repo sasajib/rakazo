@@ -81,6 +81,10 @@ const ArtifactsPage = lazyComponent(() =>
 const WorkPage = lazyComponent(() =>
   import("./pages/space/Work").then((module) => module.WorkPage),
 );
+// Fork (FORK.md 1.46): "Waiting on you" and "Decisions".
+const WaitingOnYouPage = lazyComponent(() =>
+  import("./pages/space/WaitingOnYou").then((module) => module.WaitingOnYouPage),
+);
 const BoardPage = lazyComponent(() =>
   import("./pages/space/Board").then((module) => module.BoardPage),
 );
@@ -406,6 +410,10 @@ function SessionApp() {
                   <Route path="/app" element={<ShellPage />} />
                   <Route path="/app/g/:groupId" element={<ShellPage />} />
                   <Route path="/app/:botId" element={<ShellPage />} />
+                  <Route element={<CallLayout />}>
+                    <Route path="/app/inbox" element={<WaitingOnYouPage />} />
+                    <Route path="/app/decisions" element={<WaitingOnYouPage />} />
+                  </Route>
                   {boardEnabled ? (
                     <Route element={<CallLayout />}>
                       <Route path="/app/board" element={<BoardPage />} />

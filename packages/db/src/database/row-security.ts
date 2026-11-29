@@ -232,6 +232,12 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "Workstream",
   "WorkItem",
   "WorkLedgerState",
+  // Decision rights, decision log, owner's inbox (fork 1.46): raw-SQL tables, listed by table name.
+  "decision_policies",
+  "decisions",
+  "owner_inbox_items",
+  "owner_inbox_state",
+  "owner_digest_entries",
 ]);
 
 /**

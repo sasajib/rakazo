@@ -3829,6 +3829,286 @@ describeJourneys("required product journeys", () => {
     });
   });
 
+  // Fork (FORK.md 1.46): decision rights and the owner's inbox through the real executor. The judge
+  // is a local fake model endpoint (the real client calls it): "zz-mine" in the task makes a pending
+  // decision the agent's own, anything else the owner's; "zz-prose" makes a reply end on a question.
+  describe("46: an agent decides what is its own, and what is the owner's waits in one inbox", () => {
+    let judgeServer: Server | undefined;
+    const saved: Record<string, string | undefined> = {};
+    type Item = {
+      id: string;
+      state: string;
+      kind: string;
+      question: string;
+      rule: string | null;
+      options: Array<{ id: string; label: string }>;
+      askers: Array<{ botId: string; runId: string | null }>;
+      answer: string | null;
+      retiredReason: string | null;
+    };
+    type Decided = {
+      id: string;
+      decidedBy: string;
+      class: string | null;
+      choice: string;
+      status: string;
+      runId: string | null;
+    };
+    beforeAll(async () => {
+      judgeServer = createServer((request, response) => {
+        let body = "";
+        request.on("data", (chunk) => {
+          body += chunk;
+        });
+        request.on("end", () => {
+          const sent = JSON.parse(body) as { messages: Array<{ content: string }> };
+          const input = JSON.parse(sent.messages.at(-1)!.content) as {
+            pending?: { question: string; task?: string; options?: string[] };
+            reply?: string;
+          };
+          const mine = input.pending?.task?.includes("zz-mine") ?? false;
+          const answer = input.pending
+            ? {
+                class: mine ? "technical" : "outward",
+                flags: {
+                  money: false,
+                  outward: !mine,
+                  account: false,
+                  irreversible: false,
+                  owner_fact: false,
+                },
+                covered_by: null,
+                choice: input.pending.options?.[0] ?? "Yes",
+                reason: "fixture",
+                cost_of_delay: "low",
+                blocked: "the next step",
+                confidence: 0.95,
+              }
+            : input.reply !== undefined
+              ? input.reply.includes("zz-prose")
+                ? {
+                    kind: "asks",
+                    carries_result: false,
+                    closes_work: false,
+                    question: "Use the blue header?",
+                    options: ["Yes", "No"],
+                    recommended: "Yes",
+                    blocked: "the header",
+                    settled: [],
+                    confidence: 0.95,
+                  }
+                : {
+                    kind: "result",
+                    carries_result: true,
+                    closes_work: false,
+                    question: "",
+                    options: [],
+                    recommended: "",
+                    blocked: "",
+                    settled: [],
+                    confidence: 0.95,
+                  }
+              : { same: [] };
+          response.setHeader("content-type", "application/json");
+          response.end(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: "stop" }],
+            }),
+          );
+        });
+      });
+      await new Promise<void>((resolve) => judgeServer!.listen(0, "127.0.0.1", resolve));
+      const { port } = judgeServer.address() as AddressInfo;
+      for (const [key, value] of Object.entries({
+        DECISION_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
+        DECISION_JUDGE_MODEL: "fixture",
+        DECISION_JUDGE_TIMEOUT_MS: "5000",
+        REPLY_JUDGE_TIMEOUT_MS: "5000",
+      })) {
+        saved[key] = process.env[key];
+        process.env[key] = value;
+      }
+    });
+    afterAll(async () => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      await new Promise((resolve) => judgeServer?.close(resolve));
+    });
+    const items = (cookie: string, state = "open") =>
+      rpc<Item[]>(app, cookie, "inbox/list", { state });
+    async function finished(runId: string) {
+      await waitForDatabase(async () => {
+        const run = await prisma.run.findUnique({ where: { id: runId }, select: { status: true } });
+        return Boolean(run && ["completed", "failed", "cancelled"].includes(run.status));
+      });
+      return prisma.run.findUniqueOrThrow({ where: { id: runId }, select: { status: true } });
+    }
+
+    it("46a: a question that is the agent's own is answered by the platform, logged, and can be reversed", async () => {
+      const { cookie, bot, chat } = await newChief("Decide Mine");
+      const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-mine ask me with tappable choices",
+      });
+      // No card, no wait: the run goes on and ends.
+      expect((await finished(runId)).status).toBe("completed");
+      const snap = await rpc<Snap>(app, cookie, "threads/get", { botId: bot.id });
+      expect(snap.messages.flatMap((message) => message.blocks).some((b) => b.kind === "ask")).toBe(
+        false,
+      );
+      expect(await rpc(app, cookie, "inbox/count")).toEqual({ open: 0 });
+      const log = await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" });
+      expect(log).toHaveLength(1);
+      expect(log[0]).toMatchObject({
+        decidedBy: "agent",
+        class: "technical",
+        choice: "Berlin",
+        status: "active",
+        runId,
+      });
+      expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "by_you" })).toEqual([]);
+
+      const reversed = await rpc<Decided>(app, cookie, "decisions/reverse", {
+        id: log[0]!.id,
+        note: "Use Seoul for this.",
+      });
+      expect(reversed.status).toBe("reversed");
+      // The agent is told in its chat, as a message from the owner.
+      await waitForDatabase(async () =>
+        (await prisma.message.findMany({ where: { threadId: chat.id, role: "user" } })).some(
+          (row) => JSON.stringify(row.blocks).includes("Use Seoul for this."),
+        ),
+      );
+      await expect(rpc(app, cookie, "decisions/reverse", { id: log[0]!.id })).rejects.toThrow();
+    });
+
+    it("46b: a question that is the owner's waits in the inbox, and one tap there resumes the run", async () => {
+      const { cookie, bot } = await newChief("Inbox Tap");
+      const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "ask me with tappable choices",
+      });
+      await waitFor(app, cookie, bot.id, (snap) => snap.run?.status === "waiting_input");
+      let open: Item[] = [];
+      await waitForDatabase(async () => {
+        open = await items(cookie);
+        return open.length === 1;
+      });
+      expect(open[0]).toMatchObject({ kind: "ask", rule: "must_ask", state: "open" });
+      expect(open[0]!.question).toMatch(/which city/i);
+      expect(open[0]!.options.map((option) => option.label)).toEqual([
+        "Berlin",
+        "Seoul",
+        "Toronto",
+        "Lisbon",
+      ]);
+      expect(open[0]!.askers).toEqual([expect.objectContaining({ botId: bot.id, runId })]);
+      expect(await rpc(app, cookie, "inbox/count")).toEqual({ open: 1 });
+      expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual(
+        [],
+      );
+
+      const answered = await rpc<Item>(app, cookie, "inbox/answer", {
+        id: open[0]!.id,
+        optionId: open[0]!.options[1]!.id,
+      });
+      expect(answered).toMatchObject({ state: "answered", answer: "Seoul" });
+      expect((await finished(runId)).status).toBe("completed");
+      const snap = await rpc<Snap>(app, cookie, "threads/get", { botId: bot.id });
+      const card = snap.messages.flatMap((message) => message.blocks).find((b) => b.kind === "ask");
+      expect(card).toMatchObject({ status: "answered" });
+      expect(await rpc(app, cookie, "inbox/count")).toEqual({ open: 0 });
+      expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "by_you" })).toEqual([
+        expect.objectContaining({ decidedBy: "owner", choice: "Seoul" }),
+      ]);
+      await expect(
+        rpc(app, cookie, "inbox/answer", { id: open[0]!.id, text: "again" }),
+      ).rejects.toThrow();
+    });
+
+    it("46c: a question whose run was stopped is retired, and its card says so", async () => {
+      const { cookie, bot } = await newChief("Inbox Retire");
+      await rpc(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "ask me with tappable choices",
+      });
+      await waitFor(app, cookie, bot.id, (snap) => snap.run?.status === "waiting_input");
+      await waitForDatabase(async () => (await items(cookie)).length === 1);
+      await rpc(app, cookie, "threads/stop", { botId: bot.id });
+      let all: Item[] = [];
+      await waitForDatabase(async () => {
+        all = await items(cookie, "all");
+        return all[0]?.state === "retired";
+      });
+      expect(all).toHaveLength(1);
+      expect(all[0]!.retiredReason).toBeTruthy();
+      expect(await rpc(app, cookie, "inbox/count")).toEqual({ open: 0 });
+      const snap = await rpc<Snap>(app, cookie, "threads/get", { botId: bot.id });
+      const card = snap.messages.flatMap((message) => message.blocks).find((b) => b.kind === "ask");
+      expect(card?.status).not.toBe("pending");
+    });
+
+    it("46d: a reply that ends on a question for the owner becomes an inbox item; his answer goes into that chat", async () => {
+      const { cookie, bot, chat } = await newChief("Inbox Prose");
+      const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-prose polish the header",
+      });
+      expect((await finished(runId)).status).toBe("completed");
+      let open: Item[] = [];
+      await waitForDatabase(async () => {
+        open = await items(cookie);
+        return open.length === 1;
+      });
+      expect(open[0]).toMatchObject({ kind: "prose", question: "Use the blue header?" });
+      // Nothing was decided for him, and no run was started on a guess.
+      expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual(
+        [],
+      );
+      expect(await prisma.run.count({ where: { threadId: chat.id } })).toBe(1);
+
+      await rpc(app, cookie, "inbox/answer", { id: open[0]!.id, text: "Yes, the blue one." });
+      await waitForDatabase(async () =>
+        (await prisma.message.findMany({ where: { threadId: chat.id, role: "user" } })).some(
+          (row) => JSON.stringify(row.blocks).includes("Yes, the blue one."),
+        ),
+      );
+      expect(await rpc(app, cookie, "inbox/count")).toEqual({ open: 0 });
+    });
+
+    it("46e: a reply that ends on a question that is the agent's own is decided, and the agent goes on", async () => {
+      const { cookie, bot, chat } = await newChief("Decide Prose");
+      const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-mine zz-prose polish the header",
+      });
+      expect((await finished(runId)).status).toBe("completed");
+      await waitForDatabase(async () =>
+        Boolean(await prisma.run.findFirst({ where: { clientNonce: `decided:${runId}` } })),
+      );
+      const next = await prisma.run.findFirstOrThrow({
+        where: { clientNonce: `decided:${runId}` },
+        include: { task: { select: { prompt: true } } },
+      });
+      expect(next.threadId).toBe(chat.id);
+      expect(next.task.prompt).toContain("Decided for the owner: Yes");
+      expect(next.task.prompt).toContain("Use the blue header?");
+      expect((await finished(next.id)).status).toBe("completed");
+      // One decision, one continuation: the continuation's own reply starts no further one.
+      expect(
+        await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" }),
+      ).toHaveLength(1);
+      expect(await rpc(app, cookie, "inbox/count")).toEqual({ open: 0 });
+      expect(
+        await prisma.run.count({
+          where: { threadId: chat.id, clientNonce: { startsWith: "decided:" } },
+        }),
+      ).toBe(1);
+    });
+  });
+
   // Fork (FORK.md 1.33, A3/A4): the whole path through the executor. The scripted runtime keeps no
   // item itself, so the item is the fixture; everything after it is the platform.
   it("13g-2: a run that ends with an open item is continued by the platform; a continuation that does nothing tells the owner once", async () => {
@@ -3891,9 +4171,15 @@ describeJourneys("required product journeys", () => {
       { timeout: 5_000 },
     );
     expect(here().filter((message) => message.runId === continuation!.id)).toEqual([]);
-    expect(
-      here().filter((message) => message.title.endsWith(" finished")).length,
-    ).toBeGreaterThanOrEqual(2);
+    // Fork (1.46): a finish notice follows the (bounded) reading of the reply, so it can land a
+    // moment after the run's status does.
+    await vi.waitFor(
+      () =>
+        expect(
+          here().filter((message) => message.title.endsWith(" finished")).length,
+        ).toBeGreaterThanOrEqual(2),
+      { timeout: 5_000 },
+    );
     // The untouched item starts nothing again, whatever is said next.
     await sendAndWait(app, cookie, bot.id, "hello once more");
     await new Promise((resolve) => setTimeout(resolve, 500));

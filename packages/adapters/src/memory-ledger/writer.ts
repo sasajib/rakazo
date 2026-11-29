@@ -2,6 +2,8 @@
  * The writer: turns the owner's own messages into ledger facts. Runs after an owner-started run
  * (and for a bot's remember call), never inside the model's turn, and never throws into a run.
  */
+
+import { decisionsConfig } from "../decisions/config.js";
 import type { Answer, Question } from "./card.js";
 import { MAX_CARD_QUESTIONS, orderQuestions, parseAnswers, renderCard } from "./card.js";
 import type { LedgerConfig } from "./config.js";
@@ -212,7 +214,13 @@ export async function learnFromMessages(
     return result;
   }
 
-  if (input.ask !== false && questions.length && services.postCard)
+  // Fork (FORK.md 1.46, D4): a question is a line in the chat only in `chat` mode. In `inbox` mode
+  // (the default) it is marked as wanting an answer and asked once a day, batched, in the owner's
+  // inbox (decisions/memory-check.ts); `off` asks nothing.
+  const mode = decisionsConfig().memoryCheckMode;
+  if (input.ask !== false && questions.length && mode === "inbox")
+    result.asked = await markForInbox(services, input, questions, now());
+  else if (input.ask !== false && questions.length && services.postCard && mode === "chat")
     result.asked = await ask(services, input, questions, now());
   await backfillEmbeddings(services, input.spaceId);
   return result;
@@ -384,6 +392,22 @@ async function linkRelated(
   return links;
 }
 
+/** Fork (1.46): asked, with no card yet: the daily inbox batch picks these up. */
+async function markForInbox(
+  services: LedgerServices,
+  input: LearnInput,
+  questions: Question[],
+  now: Date,
+): Promise<number> {
+  const asked = { askedAt: now, askedThreadId: input.threadId, askedMessageId: null };
+  for (const question of questions) {
+    if (question.kind === "conflict")
+      await services.store.updateLink(input.spaceId, question.link.id, asked);
+    else await services.store.updateFact(input.spaceId, question.fact.id, asked);
+  }
+  return questions.length;
+}
+
 async function ask(
   services: LedgerServices,
   input: LearnInput,
@@ -407,6 +431,54 @@ async function ask(
   return ordered.length;
 }
 
+/** Fork (1.46): marks a question asked through the owner's inbox (`inbox:<item id>`). */
+export const INBOX_CARD_PREFIX = "inbox:";
+
+/** Apply the owner's answer to one question. Shared by the chat card and the inbox batch. */
+export async function settleQuestion(
+  store: LedgerStore,
+  spaceId: string,
+  question: Question,
+  answer: Answer,
+  now: Date,
+): Promise<void> {
+  if (question.kind === "unsure") {
+    await store.updateFact(spaceId, question.fact.id, {
+      status: answer === "yes" ? "confirmed" : "retracted",
+      ...(answer === "no" ? { validTo: now } : {}),
+    });
+  } else if (answer === "yes") {
+    await store.updateFact(spaceId, question.newer.id, {
+      status: "confirmed",
+      supersedesId: question.older.id,
+    });
+    await store.updateFact(spaceId, question.older.id, {
+      status: "superseded",
+      validTo: now,
+    });
+    await store.addLink({
+      spaceId: spaceId,
+      fromId: question.newer.id,
+      toId: question.older.id,
+      kind: "supersedes",
+    });
+    await store.updateLink(spaceId, question.link.id, {
+      resolvedAt: now,
+      resolution: "use_new",
+    });
+  } else {
+    await store.updateFact(spaceId, question.older.id, { status: "confirmed" });
+    await store.updateFact(spaceId, question.newer.id, {
+      status: "retracted",
+      validTo: now,
+    });
+    await store.updateLink(spaceId, question.link.id, {
+      resolvedAt: now,
+      resolution: "keep_old",
+    });
+  }
+}
+
 /**
  * Reads the owner's reply to the latest card in this thread. Only messages sent after the card
  * count, and only an answer that parses settles anything.
@@ -422,7 +494,10 @@ async function resolveAnswers(
   const cardIds = [
     ...open.conflicts.map((link) => ({ id: link.askedMessageId, at: link.askedAt })),
     ...open.unsure.map((fact) => ({ id: fact.askedMessageId, at: fact.askedAt })),
-  ].sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+  ]
+    // Fork (1.46): questions waiting for, or asked in, the inbox have no card in this chat.
+    .filter((card) => card.id && !card.id.startsWith(INBOX_CARD_PREFIX))
+    .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
   const latest = cardIds[0];
   if (!latest?.id || !latest.at) return 0;
   const conflictLinks = open.conflicts.filter((link) => link.askedMessageId === latest.id);
@@ -451,41 +526,7 @@ async function resolveAnswers(
   for (const [number, answer] of answers) {
     const question = questions[number - 1];
     if (!question) continue;
-    if (question.kind === "unsure") {
-      await store.updateFact(input.spaceId, question.fact.id, {
-        status: answer === "yes" ? "confirmed" : "retracted",
-        ...(answer === "no" ? { validTo: now } : {}),
-      });
-    } else if (answer === "yes") {
-      await store.updateFact(input.spaceId, question.newer.id, {
-        status: "confirmed",
-        supersedesId: question.older.id,
-      });
-      await store.updateFact(input.spaceId, question.older.id, {
-        status: "superseded",
-        validTo: now,
-      });
-      await store.addLink({
-        spaceId: input.spaceId,
-        fromId: question.newer.id,
-        toId: question.older.id,
-        kind: "supersedes",
-      });
-      await store.updateLink(input.spaceId, question.link.id, {
-        resolvedAt: now,
-        resolution: "use_new",
-      });
-    } else {
-      await store.updateFact(input.spaceId, question.older.id, { status: "confirmed" });
-      await store.updateFact(input.spaceId, question.newer.id, {
-        status: "retracted",
-        validTo: now,
-      });
-      await store.updateLink(input.spaceId, question.link.id, {
-        resolvedAt: now,
-        resolution: "keep_old",
-      });
-    }
+    await settleQuestion(store, input.spaceId, question, answer, now);
     resolved += 1;
   }
   return resolved;

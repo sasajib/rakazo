@@ -3,7 +3,7 @@
  * that had already committed, run late beside other late jobs, or run at the same moment as
  * another job that read the same words. Each case below wrote a second live fact before.
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Embedder } from "./embeddings.js";
 import type { ExtractionInput, MemoryModel } from "./model.js";
 import { loadOwnerMessages } from "./seams.js";
@@ -95,6 +95,17 @@ function unit(second: number): number[] {
   vector[1] = second;
   return vector;
 }
+
+// Fork (FORK.md 1.46): these tests cover the card in the chat (`MEMORY_CHECK_MODE=chat`); the
+// default asks through the owner's inbox instead (decisions/memory-check.ts).
+const savedMode = process.env.MEMORY_CHECK_MODE;
+beforeAll(() => {
+  process.env.MEMORY_CHECK_MODE = "chat";
+});
+afterAll(() => {
+  if (savedMode === undefined) delete process.env.MEMORY_CHECK_MODE;
+  else process.env.MEMORY_CHECK_MODE = savedMode;
+});
 
 describe("a ledger job writes once", () => {
   it("the same job processed twice writes once, however the model words it the second time", async () => {

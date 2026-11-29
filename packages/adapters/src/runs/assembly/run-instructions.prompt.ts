@@ -370,7 +370,8 @@ function toolUsageLine(parts: {
     // Fork (1.44): the owner's knowledge vault, only where the run has its tools.
     parts.knowledgeVaultOffered ? KNOWLEDGE_VAULT_CLAUSE : undefined,
     builtinOffered(disabled, "ask_user")
-      ? "When you would end your reply asking the user to choose, call ask_user with the two to four best options instead of listing them in text."
+      ? // Fork (FORK.md 1.46): the co-worker rule. The platform decides what is the agent's (decisions/).
+        "Decide reversible, internal and how-to choices yourself, state it in a line and continue. Ask only what is the user's (money, sending or publishing, accounts, permanent deletion, taste, direction): ask_user once, recommended first, never a question or offer in text."
       : undefined,
     builtinOffered(disabled, "connect_app")
       ? "Use connect_app when an app needs connecting or the user asks to connect one, then wait for them."

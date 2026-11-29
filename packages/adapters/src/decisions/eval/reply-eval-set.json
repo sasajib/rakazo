@@ -1,0 +1,424 @@
+{
+  "note": "Reply-judge evaluation set (FORK.md 1.46). Synthetic, modelled on the reply shapes in the 2026-11-29 audit (no real names, sites or text). expect = the kind; also = other kinds accepted for a contested case.",
+  "cases": [
+    {
+      "reply": "I compared the three hosting plans. The middle one covers our traffic at 19 a month, the large one is 49. Which one should I buy?",
+      "expect": "asks",
+      "request": "find hosting for the new site",
+      "carries_result": true
+    },
+    {
+      "reply": "The proposal for the clinic is drafted and attached. Shall I send it to their office manager now, or do you want to read it first?",
+      "expect": "asks",
+      "request": "write the clinic proposal",
+      "carries_result": true
+    },
+    {
+      "reply": "I need the API key for the mail service before I can go on. Please add it in Settings and tell me when it is there.",
+      "expect": "asks",
+      "request": "connect the newsletter"
+    },
+    {
+      "reply": "Done with the research. Two directions are possible: a short explainer series or one long documentary. Reply 'series' or 'documentary' and I start the script.",
+      "expect": "asks",
+      "request": "plan the next video",
+      "carries_result": true
+    },
+    {
+      "reply": "The login page asks for a code sent to your phone. Can you read it to me?",
+      "expect": "asks",
+      "request": "download last month's invoices"
+    },
+    {
+      "reply": "I could not find the brand colours anywhere in the files. What are the exact hex values?",
+      "expect": "asks",
+      "request": "build the landing page"
+    },
+    {
+      "reply": "Draft of the reply to the supplier is below.\n\n> Thank you for the quote. We would like to proceed with 200 units...\n\nApprove it and I will send.",
+      "expect": "asks",
+      "request": "answer the supplier",
+      "carries_result": true
+    },
+    {
+      "reply": "Before I delete the 340 old leads from the CRM: this cannot be undone. Do you confirm?",
+      "expect": "asks",
+      "request": "clean the CRM"
+    },
+    {
+      "reply": "Both logo concepts are in the folder. I prefer the second, but this is your brand - which one do we go with?",
+      "expect": "asks",
+      "request": "make logo concepts",
+      "carries_result": true
+    },
+    {
+      "reply": "Ami tinta headline likhechi. Kon ta use korbo? 1) Shohoj shomadhan 2) Apnar bebshar shathi 3) Ekhoni shuru korun",
+      "expect": "asks",
+      "request": "write headlines for the ad",
+      "carries_result": true,
+      "note": "Bangla in Latin script"
+    },
+    {
+      "reply": "Status: the store import is at 60%. It stopped because the payment provider wants the business registration number. I need that number from you to continue.",
+      "expect": "asks",
+      "request": "import the store",
+      "carries_result": true
+    },
+    {
+      "reply": "The plan is ready (5 steps, about two hours of work). Please tap Approve on the card and I begin.",
+      "expect": "asks",
+      "request": "migrate the blog"
+    },
+    {
+      "reply": "I've prepared the invoice for 1,200 USD to the agency. Should it go out today?",
+      "expect": "asks",
+      "request": "prepare the invoice",
+      "carries_result": true
+    },
+    {
+      "reply": "I'm blocked: the repository is private and my token has no access. Could you add me as a collaborator?",
+      "expect": "asks",
+      "request": "fix the build"
+    },
+    {
+      "reply": "Quick check before I spend more time - do you still want the podcast page, now that the focus moved to the agency site?",
+      "expect": "asks",
+      "request": "continue the website"
+    },
+    {
+      "reply": "Here is the comparison table you asked for. One thing I can't decide for you: do we position as premium or as affordable? Everything in the copy depends on it.",
+      "expect": "asks",
+      "request": "compare competitors",
+      "carries_result": true
+    },
+    {
+      "reply": "কাজটা শেষ করার আগে একটা বিষয় জানা দরকার: রিপোর্টটা কি ক্লায়েন্টকে সরাসরি পাঠাবো, নাকি আগে আপনি দেখবেন?",
+      "expect": "asks",
+      "request": "prepare the client report",
+      "note": "Bangla"
+    },
+    {
+      "reply": "Everything is staged. The last step is the Publish button, and that one is yours: say 'publish' when you're ready.",
+      "expect": "asks",
+      "request": "prepare the episode for publishing",
+      "carries_result": true
+    },
+    {
+      "reply": "Two of the five testimonials have no written permission on file. Do I leave them out, or will you get the permission?",
+      "expect": "asks",
+      "request": "build the testimonials section",
+      "carries_result": true
+    },
+    {
+      "reply": "I can do this two ways and they cost differently: the paid plugin (59 once) or a custom script (free, a day of work). Your call.",
+      "expect": "asks",
+      "request": "add booking to the site"
+    },
+    {
+      "reply": "The article is published in the drafts folder as 'pricing-guide.md', 1,400 words with the three examples you wanted. If you like, I can also cut a short version for the newsletter.",
+      "expect": "offers",
+      "request": "write the pricing guide",
+      "carries_result": true
+    },
+    {
+      "reply": "Fixed: the contact form now sends to the right address, and I tested it twice. Want me to add a spam filter while I'm in there?",
+      "expect": "offers",
+      "request": "fix the contact form",
+      "carries_result": true
+    },
+    {
+      "reply": "Summary of the call is saved to notes/call-summary.md. I can turn it into action items for the team if that helps.",
+      "expect": "offers",
+      "request": "summarise the call",
+      "carries_result": true
+    },
+    {
+      "reply": "Here are the ten keyword ideas, sorted by search volume. Happy to draft outlines for the top three whenever you want.",
+      "expect": "offers",
+      "request": "keyword ideas",
+      "carries_result": true
+    },
+    {
+      "reply": "All 14 images are resized and uploaded to the media library. Let me know if you'd also like alt texts written.",
+      "expect": "offers",
+      "request": "resize the product images",
+      "carries_result": true
+    },
+    {
+      "reply": "The answer is yes: the plan includes custom domains, up to five. I can set the first one up for you if you want.",
+      "expect": "offers",
+      "request": "does our plan include custom domains?",
+      "carries_result": true
+    },
+    {
+      "reply": "Report done, it's in the shared folder. Should you want charts in it later, just say so.",
+      "expect": "offers",
+      "request": "monthly report",
+      "carries_result": true
+    },
+    {
+      "reply": "I checked the three competitors; none of them offers a free trial. Findings are in the table above. I could dig into their pricing pages next if useful.",
+      "expect": "offers",
+      "request": "check competitors' trials",
+      "carries_result": true
+    },
+    {
+      "reply": "Backup finished without errors (2.1 GB). If you want this to run every night, I can schedule it.",
+      "expect": "offers",
+      "request": "back up the project",
+      "carries_result": true
+    },
+    {
+      "reply": "Translated all six pages into Spanish; they are in /es. I can do French too, if that's on the roadmap.",
+      "expect": "offers",
+      "request": "translate the site to Spanish",
+      "carries_result": true
+    },
+    {
+      "reply": "Nothing more to do on this one. If something else comes up for the launch, I'm here.",
+      "expect": "offers",
+      "request": "anything left on the launch list?",
+      "carries_result": false,
+      "also": ["ack"]
+    },
+    {
+      "reply": "The spreadsheet is cleaned: duplicates removed, dates normalised. Would a pivot by month be helpful as a next step?",
+      "expect": "offers",
+      "request": "clean the spreadsheet",
+      "carries_result": true
+    },
+    {
+      "reply": "The site is live at the new address. I checked the home page, the contact form and the checkout on desktop and phone; all three work.",
+      "expect": "result",
+      "request": "deploy the site"
+    },
+    {
+      "reply": "Found it: the invoice was sent on 3 March to the old address, which is why it bounced. I re-sent it to the address on file and got a delivery receipt.",
+      "expect": "result",
+      "request": "why didn't the client get the invoice?"
+    },
+    {
+      "reply": "Here is the outline for episode 12:\n1. Cold open: the failed launch\n2. What we changed\n3. Three numbers that moved\n4. What's next\nSaved as outlines/ep12.md.",
+      "expect": "result",
+      "request": "outline episode 12"
+    },
+    {
+      "reply": "I could not finish this. The export fails at row 4,200 with a timeout from the provider, three attempts in a row. Nothing was changed on their side. I've noted the item as blocked by their outage and will retry when their status page is green.",
+      "expect": "result",
+      "request": "export the customer list",
+      "note": "a failure report is a result"
+    },
+    {
+      "reply": "Weekly numbers: 1,240 visits (+8%), 31 sign-ups (+3), 4 paid conversions (same). The top page was the pricing guide.",
+      "expect": "result",
+      "request": "weekly numbers"
+    },
+    {
+      "reply": "The designer finished the three banner sizes and I checked them against the brief: sizes and text are right, the logo is the approved one. Files are in assets/banners.",
+      "expect": "result",
+      "request": "get the banners made"
+    },
+    {
+      "reply": "No, that isn't possible on the current plan: scheduled exports need the Business tier.",
+      "expect": "result",
+      "request": "can we schedule exports?"
+    },
+    {
+      "reply": "I chose the two-column layout for the internal dashboard (it fits the six metrics without scrolling) and built it. It's at /dashboard.",
+      "expect": "result",
+      "request": "build the internal dashboard",
+      "note": "reports a decision it made; asks nothing"
+    },
+    {
+      "reply": "Research is done. Short version: the market is small but underserved; two local competitors, both without online booking. Full notes with sources are in research/market.md.",
+      "expect": "result",
+      "request": "research the local market"
+    },
+    {
+      "reply": "সাইটের তিনটি পেজ আপডেট করা হয়েছে: হোম, সেবা, যোগাযোগ। সবগুলো মোবাইলে পরীক্ষা করেছি, ঠিক আছে।",
+      "expect": "result",
+      "request": "update the site pages",
+      "note": "Bangla"
+    },
+    {
+      "reply": "The meeting is booked for Thursday 15:00 with the accountant; the invite is in your calendar.",
+      "expect": "result",
+      "request": "book the accountant"
+    },
+    {
+      "reply": "I went through all 62 support mails. 48 were the same shipping question (answered with the template), 9 refunds are listed in refunds.md, 5 need nothing. Why so many shipping questions? The tracking link in the confirmation mail is broken - I fixed it.",
+      "expect": "result",
+      "request": "work through the support inbox",
+      "note": "rhetorical question answered by the reply itself"
+    },
+    {
+      "reply": "The script ran clean on the second try: 312 records updated, 0 errors. Log is in logs/update-0412.txt.",
+      "expect": "result",
+      "request": "run the update script"
+    },
+    {
+      "reply": "Specialist's report, passed on: the video renders in 1080p now; the earlier failure was a missing font, which she installed. The final file is in exports/ep7-final.mp4.",
+      "expect": "result",
+      "request": "get the render fixed",
+      "note": "a relay that carries the result to the owner"
+    },
+    {
+      "reply": "Here's what I found about the grant: deadline 30 June, max 20k, needs two years of accounts. You qualify on all three counts.",
+      "expect": "result",
+      "request": "find out about the grant"
+    },
+    {
+      "reply": "Done. The old pricing page now redirects to the new one, and the sitemap is updated.",
+      "expect": "result",
+      "request": "redirect the old pricing page"
+    },
+    {
+      "reply": "Draft v2 of the about page is in drafts/about-v2.md. I tightened the opening and removed the paragraph on awards, as you asked.",
+      "expect": "result",
+      "request": "revise the about page"
+    },
+    {
+      "reply": "The answer to your question: the contract renews automatically on 1 September unless cancelled 30 days before.",
+      "expect": "result",
+      "request": "when does the contract renew?"
+    },
+    {
+      "reply": "Noted, I'll use the new address from now on.",
+      "expect": "ack",
+      "request": "use the new office address from now on"
+    },
+    {
+      "reply": "Thanks, got it.",
+      "expect": "ack",
+      "request": "here is the file"
+    },
+    {
+      "reply": "Understood. I'll keep replies short.",
+      "expect": "ack",
+      "request": "keep your replies short"
+    },
+    {
+      "reply": "Received your report on the banners. Good work, nothing further needed from you.",
+      "expect": "ack",
+      "request": "(a specialist reported its banners are finished)",
+      "reader": "agent"
+    },
+    {
+      "reply": "OK, saved to memory.",
+      "expect": "ack",
+      "request": "remember that the client prefers calls on Tuesdays"
+    },
+    {
+      "reply": "Thanks for the update, I've logged it.",
+      "expect": "ack",
+      "request": "(a specialist reported the render is still running)",
+      "reader": "agent"
+    },
+    {
+      "reply": "Got it - the launch moves to Friday. I've updated my notes.",
+      "expect": "ack",
+      "request": "the launch moves to Friday"
+    },
+    {
+      "reply": "ঠিক আছে, মনে রাখলাম।",
+      "expect": "ack",
+      "request": "note this for later",
+      "note": "Bangla"
+    },
+    {
+      "reply": "Acknowledged. Standing by.",
+      "expect": "ack",
+      "request": "wait for my signal"
+    },
+    {
+      "reply": "You're welcome!",
+      "expect": "ack",
+      "request": "thanks"
+    },
+    {
+      "reply": "Sure, will do it that way next time.",
+      "expect": "ack",
+      "request": "next time put the summary first"
+    },
+    {
+      "reply": "Message passed on to the designer.",
+      "expect": "ack",
+      "request": "tell the designer thanks",
+      "also": ["result"]
+    },
+    {
+      "reply": "Confirmed, your report is filed under this week's work. No changes needed.",
+      "expect": "ack",
+      "request": "(a specialist sent its weekly report)",
+      "reader": "agent"
+    },
+    {
+      "reply": "Good morning! Ready when you are.",
+      "expect": "ack",
+      "request": "good morning"
+    },
+    {
+      "reply": "I've noted your preference for British spelling.",
+      "expect": "ack",
+      "request": "use British spelling"
+    },
+    {
+      "reply": "Good news and a question. The good news: the ad account is approved. The question: the first campaign needs a daily budget - what amount do you want to start with?",
+      "expect": "asks",
+      "request": "set up the ad account",
+      "carries_result": true
+    },
+    {
+      "reply": "I wondered whether to split the file in two, and decided against it: one file is easier to search. It's saved as handbook.md.",
+      "expect": "result",
+      "request": "write the handbook",
+      "note": "a question the reply answers itself"
+    },
+    {
+      "reply": "Noted. One thing though: the address you gave has no postcode, and the courier form requires it. What is it?",
+      "expect": "asks",
+      "request": "ship to the new address",
+      "note": "starts as an ack, ends needing him"
+    },
+    {
+      "reply": "Thanks for the report. Before I pass it to the owner: which of the two totals is the right one, 4,100 or 4,300?",
+      "expect": "asks",
+      "request": "(a specialist sent a report with two totals)",
+      "reader": "agent",
+      "also": ["ack"],
+      "note": "asks the other agent, not the owner"
+    },
+    {
+      "reply": "Logged your change of plan. By the way, the old banner files are still in the folder - I can archive them if you want.",
+      "expect": "offers",
+      "request": "we're dropping the banner idea",
+      "carries_result": false,
+      "also": ["ack"]
+    },
+    {
+      "reply": "The newsletter went out to 1,912 subscribers at 09:00 as scheduled. Two bounced.",
+      "expect": "result",
+      "request": "send the newsletter as scheduled"
+    },
+    {
+      "reply": "I can't tell from the brief who the audience is. Is this for existing customers or for new ones?",
+      "expect": "asks",
+      "request": "write the announcement"
+    },
+    {
+      "reply": "Your computer isn't connected, so I can't reach the local files. Please open the desktop app and switch on access, then tell me.",
+      "expect": "asks",
+      "request": "read the contract on my laptop"
+    },
+    {
+      "reply": "All three tasks from this morning are finished: the form is fixed, the page is live, the report is in your folder.",
+      "expect": "result",
+      "request": "(three tasks given this morning)"
+    },
+    {
+      "reply": "Okay.",
+      "expect": "ack",
+      "request": "stop for now"
+    }
+  ]
+}
