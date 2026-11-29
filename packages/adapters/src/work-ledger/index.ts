@@ -14,7 +14,6 @@ export {
   attachWorkstream,
   forgetWorkEndingVerdicts,
   judgeItemEnding,
-  messageText,
   noteDelegation,
   noteRunEnded,
   postWorkLine,
