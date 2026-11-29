@@ -5,6 +5,7 @@ import {
   ROUTING_JUDGE_INSTRUCTIONS,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import { judgeModelOf } from "../../judges/request-options.js";
 import type { JudgeSlot } from "../../judges/scheduler.js";
 import { scheduleJudge } from "../../judges/scheduler.js";
 import { ledgerConfig } from "../../memory-ledger/config.js";
@@ -26,7 +27,8 @@ export function routingJudgeEndpoint(
   const baseUrl = config.judgeUrl ?? ledger?.baseUrl;
   if (!baseUrl) return undefined;
   const apiKey = config.judgeApiKey ?? (config.judgeUrl ? undefined : ledger?.apiKey);
-  const model = config.judgeModel ?? ledger?.model;
+  // Fork (FORK.md 1.53): JUDGE_MODEL, when set, is every judge's model unless it names its own.
+  const model = judgeModelOf(config.judgeModel, ledger?.model, env);
   if (!model) return undefined;
   return { baseUrl, model, ...(apiKey ? { apiKey } : {}) };
 }
@@ -104,6 +106,7 @@ export async function judgeMessageRoute(
         fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
         url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
         endpoint,
+        judge: true,
         messages: [
           {
             role: "system",

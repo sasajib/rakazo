@@ -4,6 +4,7 @@ import { TAKEOVER_COMPUTER_PENDING_STATE } from "../threads/thread-message-updat
 import type { DecisionJudgeAnswer } from "./decision-policy.js";
 import {
   DECISION_CLASSES,
+  DECISION_JUDGE_INPUT_CAPS,
   DECISION_JUDGE_INSTRUCTIONS,
   DEFAULT_DECISION_POLICY,
   decidedForOwnerText,
@@ -25,6 +26,7 @@ import {
 import {
   parseReplyJudgeAnswer,
   pushVerdict,
+  REPLY_JUDGE_EXCERPT,
   REPLY_JUDGE_INSTRUCTIONS,
   replyExcerpt,
   replyJudgeInput,
@@ -102,6 +104,68 @@ describe("decision policy (fork 1.46)", () => {
     );
     expect(Buffer.byteLength(input)).toBeLessThan(6_000);
     expect(JSON.parse(input).pending.options).toHaveLength(6);
+  });
+
+  // Fork (FORK.md 1.53): the judges' model thinks about everything it is sent.
+  it("sends the judge only what the verdict needs: a reply's end, the request once, the owner's policy notes", () => {
+    const reply = `${"start of the reply ".repeat(40)}END-OF-REPLY Shall I go on?`;
+    const input = JSON.parse(
+      decisionJudgeInput(
+        {
+          source: "final_reply",
+          question: "Shall I go on?",
+          detail: reply,
+          task: "Write the whole guide, all chapters.",
+          ownerRequest: "Write the whole guide, all chapters.",
+        },
+        DEFAULT_DECISION_POLICY,
+      ),
+    );
+    // The end of a final reply is kept, its start is cut.
+    expect(input.pending.detail.length).toBeLessThanOrEqual(DECISION_JUDGE_INPUT_CAPS.detail);
+    expect(input.pending.detail.endsWith("END-OF-REPLY Shall I go on?")).toBe(true);
+    // The same text as the task and as his request goes once, as his request.
+    expect(input.pending.task).toBeUndefined();
+    expect(input.pending.owner_request).toBe("Write the whole guide, all chapters.");
+    // The rule names alone are not sent (the judge does not choose the rule) ...
+    expect(input.policy).toBeUndefined();
+    expect(input.owner_policy_notes).toBeUndefined();
+    // ... his own note on a class is.
+    const noted = JSON.parse(
+      decisionJudgeInput(
+        { source: "ask_tool", question: "q", task: "a task", ownerRequest: "his request" },
+        {
+          ...DEFAULT_DECISION_POLICY,
+          brand_taste: { rule: "must_ask", note: "Always show me logo work." },
+        },
+      ),
+    );
+    expect(noted.owner_policy_notes).toEqual({
+      brand_taste: "must_ask: Always show me logo work.",
+    });
+    // A different task and request both go, each within its cap.
+    expect(noted.pending.task).toBe("a task");
+    const long = JSON.parse(
+      decisionJudgeInput(
+        {
+          source: "ask_tool",
+          question: "q",
+          detail: `HEAD ${"d".repeat(2_000)}`,
+          task: "t".repeat(2_000),
+          ownerRequest: "o".repeat(2_000),
+        },
+        DEFAULT_DECISION_POLICY,
+      ),
+    );
+    expect(long.pending.detail.startsWith("HEAD")).toBe(true);
+    expect(long.pending.detail).toHaveLength(DECISION_JUDGE_INPUT_CAPS.detail);
+    expect(long.pending.task).toHaveLength(DECISION_JUDGE_INPUT_CAPS.task);
+    expect(long.pending.owner_request).toHaveLength(DECISION_JUDGE_INPUT_CAPS.ownerRequest);
+    // The reply judge reads the head and the tail of a reply, at most 1.5 K characters of it.
+    const excerpt = replyExcerpt(`${"a".repeat(3_000)}MIDDLE${"z".repeat(3_000)}`);
+    expect(excerpt.length).toBeLessThanOrEqual(
+      REPLY_JUDGE_EXCERPT.head + REPLY_JUDGE_EXCERPT.tail + 10,
+    );
   });
 
   it("parses a verdict, and refuses one without its facts", () => {

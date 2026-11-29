@@ -3994,6 +3994,7 @@ describeJourneys("required product journeys", () => {
     let judgeServer: Server | undefined;
     const saved: Record<string, string | undefined> = {};
     const SLOW_REPLY_JUDGE_MS = 3_500;
+    const SLOW_DECISION_JUDGE_MS = 2_500;
     const slowReplies = { answered: 0 };
     /** What the decision judge was told about the work, per call (46g). */
     const workBriefs: unknown[] = [];
@@ -4138,7 +4139,10 @@ describeJourneys("required product journeys", () => {
               }),
             );
           };
+          // 46i (FORK.md 1.53): a decision judge that answers after the limit (a timeout).
+          const slowDecision = JSON.stringify(input.pending ?? {}).includes("zz-nodecision");
           if (slowReply) setTimeout(respond, SLOW_REPLY_JUDGE_MS);
+          else if (slowDecision) setTimeout(respond, SLOW_DECISION_JUDGE_MS);
           else respond();
         });
       });
@@ -4549,6 +4553,87 @@ describeJourneys("required product journeys", () => {
       } finally {
         if (before === undefined) delete process.env.REPLY_JUDGE_PUSH_WAIT_MS;
         else process.env.REPLY_JUDGE_PUSH_WAIT_MS = before;
+      }
+    });
+
+    // Fork (FORK.md 1.53): a run nobody watches (a routine) whose decision judge gives no verdict
+    // in time asks the owner, as the safe default, through the inbox and the digest: no push per
+    // question, from an ask card or from a reply that ends on a question.
+    it("46i: an unattended run whose decision judge times out files its question for the digest, not a push", async () => {
+      const saved = process.env.DECISION_JUDGE_TIMEOUT_MS;
+      process.env.DECISION_JUDGE_TIMEOUT_MS = "1000";
+      try {
+        const { cookie, bot, chat } = await newChief("Unattended Ask");
+        await prisma.bot.update({ where: { id: bot.id }, data: { notifyOnFinish: true } });
+        const startRoutine = async (name: string, prompt: string) => {
+          const routine = await rpc<{ id: string }>(app, cookie, "routines/create", {
+            botId: bot.id,
+            name,
+            prompt,
+            crons: ["0 9 * * 1"],
+            timezone: "UTC",
+            notify: true,
+            active: true,
+          });
+          const dueAt = new Date(Date.now() - 1_000);
+          await prisma.routine.update({ where: { id: routine.id }, data: { nextRunAt: dueAt } });
+          await jobs.enqueue({
+            name: "routine.wakeup",
+            payload: { routineId: routine.id, scheduledFor: dueAt.toISOString() },
+          });
+          let runId = "";
+          await waitForDatabase(async () => {
+            const run = await prisma.run.findFirst({
+              where: { routineId: routine.id, trigger: "routine" },
+              select: { id: true },
+            });
+            runId = run?.id ?? "";
+            return Boolean(run);
+          });
+          return runId;
+        };
+        const digest = (runId: string, reason: string) =>
+          prisma.$queryRawUnsafe<unknown[]>(
+            `SELECT 1 FROM "owner_digest_entries" WHERE "runId" = $1 AND "reason" = $2`,
+            runId,
+            reason,
+          );
+        // A question's push carries no run id: every push to this chat counts.
+        const pushesToChat = () => pushed.filter((message) => message.threadId === chat.id);
+
+        // An ask card: the run waits on it, the question is in the inbox, nothing is pushed.
+        const asking = await startRoutine(
+          "Weekly check",
+          "zz-nodecision ask me with tappable choices",
+        );
+        await waitForDatabase(async () => {
+          const run = await prisma.run.findUnique({
+            where: { id: asking },
+            select: { status: true },
+          });
+          return run?.status === "waiting_input";
+        });
+        await waitForDatabase(async () => (await digest(asking, "ask_digest")).length === 1);
+        const open = await items(cookie);
+        expect(open).toHaveLength(1);
+        expect(open[0]).toMatchObject({ kind: "ask", rule: "must_ask" });
+        // No class: the judge gave no verdict (it answered after the limit), not a flag.
+        expect((open[0] as Item & { class: string | null }).class).toBeNull();
+        expect(pushesToChat()).toEqual([]);
+        // The safe default stays: nothing was decided for him.
+        expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual(
+          [],
+        );
+
+        // A reply that ends on a question: tracked, filed for the digest, no push.
+        const prose = await startRoutine("Header pass", "zz-nodecision zz-prose polish the header");
+        expect((await finished(prose)).status).toBe("completed");
+        await waitForDatabase(async () => (await digest(prose, "needs_owner")).length === 1);
+        expect((await items(cookie)).some((item) => item.kind === "prose")).toBe(true);
+        expect(pushesToChat()).toEqual([]);
+      } finally {
+        if (saved === undefined) delete process.env.DECISION_JUDGE_TIMEOUT_MS;
+        else process.env.DECISION_JUDGE_TIMEOUT_MS = saved;
       }
     });
   });

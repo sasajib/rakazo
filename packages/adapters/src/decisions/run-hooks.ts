@@ -27,6 +27,7 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { briefContextForDecision } from "../briefs/briefs.js";
+import { isUnattendedRun } from "../memory/notice-ledger.js";
 import { STANDING_ORDERS_PATH } from "../memory/standing-orders.js";
 import { isStrategicInitiativeRun } from "../routines/strategic-initiative.js";
 import type { RunContext } from "../runs/assembly/run-context.js";
@@ -45,12 +46,33 @@ import { createDecisionStore } from "./store.js";
 const pendingVerdicts = new Map<string, ResolvedDecision>();
 const PENDING_VERDICTS_MAX = 2_000;
 
-/** Runs a person started and is waiting on: their questions reach the phone as before. */
-const personStarted = (ctx: RunContext): boolean =>
-  ctx.source.ownerStartedRun ||
-  (PERSON_RUN_TRIGGERS as readonly string[]).includes(ctx.run.trigger) ||
-  ctx.run.trigger === TALK_RUN_TRIGGER ||
-  ctx.run.trigger === "call_end";
+/**
+ * Fork (FORK.md 1.53): `UNATTENDED_ASK_DIGEST` (default on). Off = as before 1.53: a routine's
+ * question counts as one a person waits on, a question whose decision judge gave no verdict is
+ * pushed, and a reply of a run nobody watches that asks him pushes.
+ */
+const unattendedAskDigest = (): boolean => {
+  const value = process.env.UNATTENDED_ASK_DIGEST?.trim().toLowerCase();
+  return !(value === "0" || value === "false" || value === "off");
+};
+
+/**
+ * Runs a person started and is waiting on: their questions reach the phone as before.
+ *
+ * Fork (FORK.md 1.53): a run nobody watches (a routine, a watch event, another bot, the ticket
+ * board: `isUnattendedRun`) is not one, although a routine counts as started by the owner for
+ * action approvals (`isOwnerStartedRun`). Before, every routine question pushed. Off with
+ * `UNATTENDED_ASK_DIGEST=0`.
+ */
+const personStarted = (ctx: RunContext): boolean => {
+  if (unattendedAskDigest() && isUnattendedRun(ctx.run.trigger)) return false;
+  return (
+    ctx.source.ownerStartedRun ||
+    (PERSON_RUN_TRIGGERS as readonly string[]).includes(ctx.run.trigger) ||
+    ctx.run.trigger === TALK_RUN_TRIGGER ||
+    ctx.run.trigger === "call_end"
+  );
+};
 
 const readStandingOf = (ctx: RunContext) => async () =>
   (await ctx.deps.memory.read({ scope: "user", path: STANDING_ORDERS_PATH }, ctx.context))
@@ -187,9 +209,13 @@ export async function afterAskPosted(ctx: RunContext): Promise<{ push: boolean }
         logSuppressed(ctx, "duplicate_ask", "help");
         return { push: false };
       }
-      // No reading of the question: tell him as before.
-      if (!verdict || verdict.basis.startsWith("judge_") || personStarted(ctx))
-        return { push: true };
+      // A person waits on this run, or the question was not read at all: tell him as before.
+      if (!verdict || personStarted(ctx)) return { push: true };
+      // Fork (FORK.md 1.53): a run nobody watches whose question the judge could not read in
+      // time (basis judge_timeout / judge_error / judge_invalid) was pushed one by one before.
+      // It is asked as the safe default (must_ask, cost of delay medium), so the inbox rule below
+      // files it for the digest; only a must-ask question whose delay is costly pushes now.
+      if (verdict.basis.startsWith("judge_") && !unattendedAskDigest()) return { push: true };
       if (inboxItemPushesNow(tracked.item)) return { push: true };
       await createDecisionStore(ctx.deps.prisma).addDigestEntry({
         spaceId: ctx.run.spaceId,
@@ -409,10 +435,25 @@ export async function settleFinalReply(
       judged: judged.answer,
       minConfidence: config.replyJudgeMinConfidence,
     });
-    if (verdict.push) return { push: true, reason: verdict.reason };
+    // Fork (FORK.md 1.53): a run nobody watches that ends on a question for him (its decision
+    // judge gave no verdict, or the question is his) goes by the inbox rule like an ask card:
+    // the digest, unless it is must-ask and costly. Before, every such reply pushed.
+    const unattendedAsk =
+      verdict.reason === "needs_owner" &&
+      tracked !== undefined &&
+      answer !== undefined &&
+      !answer.carriesResult &&
+      !answer.closesWork &&
+      !personStarted(ctx) &&
+      unattendedAskDigest();
+    if (verdict.push && !unattendedAsk) return { push: true, reason: verdict.reason };
     if (options.finishNoticeSent?.()) return { push: true, reason: "sent_before_verdict" };
     // A question from a run nobody watches: the inbox rule decides (must-ask and costly = now).
-    if (verdict.reason === "ask_tracked" && tracked && tracked.outcome !== "merged") {
+    if (
+      (verdict.reason === "ask_tracked" || unattendedAsk) &&
+      tracked &&
+      tracked.outcome !== "merged"
+    ) {
       if (inboxItemPushesNow(tracked.item)) {
         await notifyRun(ctx.deps as ExecutorDeps, run, {
           kind: "help",

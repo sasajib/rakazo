@@ -311,6 +311,9 @@ x-app-environment: &app-environment # Runtime
   JUDGE_QUEUE_WAIT_P0_MS: ${JUDGE_QUEUE_WAIT_P0_MS:-}
   JUDGE_QUEUE_WAIT_P1_MS: ${JUDGE_QUEUE_WAIT_P1_MS:-}
   JUDGE_QUEUE_WAIT_P2_MS: ${JUDGE_QUEUE_WAIT_P2_MS:-}
+  # Fork (FORK.md 1.53): the judges' model (unset = the memory ledger's), unattended questions by the inbox rule.
+  JUDGE_MODEL: ${JUDGE_MODEL:-}
+  UNATTENDED_ASK_DIGEST: ${UNATTENDED_ASK_DIGEST:-}
   DECISION_JUDGE_MODEL: ${DECISION_JUDGE_MODEL:-}
   DECISION_JUDGE_URL: ${DECISION_JUDGE_URL:-}
   DECISION_JUDGE_API_KEY: ${DECISION_JUDGE_API_KEY:-}

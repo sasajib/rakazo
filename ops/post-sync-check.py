@@ -259,6 +259,12 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("JUDGE_QUEUE_WAIT_P0_MS", 2), ("requestedByOwner", 2), ("owner_request", 2),
             ("deferring is", 1), ("STILL waiting on him", 1), ("uncachedFetch", 4),
             ("WORK_FIRST_QUEUE_WAIT_MS", 2), ("DECISION_JUDGE_QUEUE_WAIT_MS", 1),
+            # decision latency (1.53): one judge request shape and model (JUDGE_MODEL), no doubled
+            # thinking budget for a judge, trimmed decision/reply inputs, unattended questions by
+            # the inbox rule (digest, not a push per question)
+            ("judgeModelOf(", 3), ("asJudgeEndpoint(", 3), ("judgeRequestOptions(", 2),
+            ("gave_up: \"judge\"", 1), ("DECISION_JUDGE_INPUT_CAPS", 2), ("REPLY_JUDGE_EXCERPT", 2),
+            ("UNATTENDED_ASK_DIGEST", 1), ("unattendedAskDigest(", 1),
             # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
             # the prompt sentence, the deny rule), signed preview/download routes, the Files RPC,
             # streaming a large file from a computer
