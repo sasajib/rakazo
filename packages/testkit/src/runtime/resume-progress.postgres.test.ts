@@ -50,7 +50,14 @@ describe.skipIf(!databaseAvailable)("a resumed run knows what the chat did while
       });
       request.on("end", () => {
         const sent = JSON.parse(body) as { messages: Array<{ content: string }> };
-        const input = JSON.parse(sent.messages.at(-1)!.content) as { new_message: string };
+        const input = JSON.parse(sent.messages.at(-1)!.content) as { new_message?: string };
+        // Other judges share this endpoint by default (the brief gate, the work ledger): they
+        // get no verdict here and take their safe defaults at once.
+        if (typeof input.new_message !== "string") {
+          response.statusCode = 503;
+          response.end("{}");
+          return;
+        }
         const answer = input.new_message.includes("leap year")
           ? { intent: "new_task", task: null, confidence: 0.95 }
           : { intent: "answer", task: "T1", confidence: 0.95 };
