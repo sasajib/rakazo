@@ -2119,6 +2119,123 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Host computer bundle:** changes only by the four names in `BUILTIN_TOOL_NAMES` (contracts); no rebuild needed.
 - **Branch:** `feat/knowledge-vault-1128` (report: stack `WORKER-KB-vault-1128.md`); not deployed when written.
 
+### 1.47 A reply that names a file carries the file; Files library, preview and download on web and phone (2026-11-29 audit, D1-D4)
+- **Why:** 24-29 Nov: 364 of 1,090 replies to the owner named a file or folder path, 342 of them with nothing to tap;
+  he is often on the phone only. `attach_file` worked (3% errors) but agents used it in 6% of those runs; office
+  files and `.svg` had no preview; a 61 MB video could not be attached; the file-browser API had no screen.
+- **F1 auto-attach (`runs/turn/run-auto-attach.ts`, called in `run-model-turn.ts` right after `completeRun`):** for a
+  run that replies to a person (not a background trigger, not `bot_message`) the platform gathers (i) paths the
+  run's own tool calls wrote (`files/run-produced-files.ts`: `write_file` paths and the file-shaped words of `shell`
+  commands, kept in memory per run) and (ii) paths the reply names (`extractFilePaths`, by shape only), resolves them
+  with the same `resolveBotWorkspacePath` the file tools use, keeps those that exist on the computer, looks once more
+  after `ARTIFACT_AUTO_ATTACH_RETRY_MS` for one that is not there yet (the same-step race of 1.36, and a command still
+  writing), lets the deliverable judge pick, and appends the picked files to the reply message as file/image blocks
+  (`thread.message.updated`). The agent does nothing. A run that never used its computer reads only from a computer
+  that is already running. Log: `artifact.auto_attached` (counts, reasons, judge verdict and ms; no path, no content).
+- **THE DENY RULE (deterministic, before the judge and before any byte is read; `packages/core/src/files/produced-files.ts`
+  `secretLookingPath`, `secretLookingContent`):** never attached when (1) under a folder named `.ssh .gnupg .aws .kube
+  .docker .azure .gcloud gcloud .password-store .vault secrets .secrets credentials .credentials keys .keys`; (2) the
+  name is `.env`, `.env.*`, `*.env`, `.envrc`; (3) the extension is `pem key p12 pfx jks keystore kdbx ppk gpg pgp asc
+  age der p8 ovpn keychain`; (4) the name is `id_*` (not `.pub`), `.npmrc .netrc .pgpass .htpasswd .git-credentials
+  .pypirc kubeconfig authorized_keys wallet.dat shadow cookies.txt|json|sqlite storageState.json`; (5) a word of the
+  name (split at `. _ -`, space, case change) is `secret(s) credential(s) cred(s) password(s) passwd pwd token(s)
+  apikey(s) privatekey cookie(s) keyfile htpasswd mnemonic`, or two words in a row are `private key`, `api key(s)`,
+  `access key(s)`, `session key`, `vault key`, `seed phrase`, `service account`, `client secret`, or the whole stem is
+  `auth`; (6) the first 64 KB of a text file hold a private-key header, an AWS/GitHub/Slack/OpenAI-style/Google key,
+  a JWT, a `"private_key":` field or a URL with a password. Also never a candidate: files under `node_modules .git
+  .venv venv __pycache__ .cache .pnpm-store .next .turbo site-packages`. The folder browser lists such files as locked
+  and refuses a link to them. Known cost: a harmless name with one of those words (`design-tokens.json`) is not
+  auto-attached; the agent can still `attach_file` it.
+- **Deliverable judge (`files/deliverable-judge.ts`, instructions in core):** the small ledger model
+  (`MEMORY_LEDGER_MODEL_*`, same plumbing as the open-work judge) sees the reply and a numbered list of paths with
+  size and the two flags, never content. Time limit `ARTIFACT_JUDGE_TIMEOUT_MS` (12 s; it runs after the reply is
+  out). SAFE DEFAULT on off / no endpoint / error / timeout / malformed / confidence under
+  `ARTIFACT_JUDGE_MIN_CONFIDENCE`: the files the reply itself names, nothing else. Log `artifact.deliverable_judged`
+  (verdict, ms, counts). Kill switch `ARTIFACT_JUDGE=0`. Evaluation: `files/eval/deliverable-eval.ts` + 56 cases.
+- **Prompt:** one sentence appended to the computer paragraph (`NAMED_FILES_INSTRUCTION` in
+  `run-instructions.prompt.ts`): a file named in the final reply is given to the person with it, so name the file by
+  its full path, never only its folder. His rule "tell him where the files are" stays true. Snapshots unchanged
+  (the computer paragraph is not in a snapshot); guarded by `run-instructions.named-files.fork.test.ts`.
+- **F2 limits and types:** `.svg` (`image/svg+xml`) is an allowed attachment type, stored as a FILE (never an inline
+  image block). A produced file up to `ARTIFACT_AUTO_ATTACH_MAX_MB` (25) is copied into artifact storage; where the
+  provider's one-reply cap is lower (host computer: 8 MiB) it is read in pieces. Over the cap it is never dropped:
+  the artifact row is `linkOnly` (its stored bytes are a one-line note) and a download streams from the agent's
+  computer in pieces (`files/computer-file-stream.ts`: `dd` + `base64` through `SandboxProvider.execute`, so no
+  provider or host-bundle change), with byte ranges, so a 61 MB video plays and downloads. MEMORY: a streamed
+  download holds one piece (`ARTIFACT_STREAM_CHUNK_KB`, 1 MiB) per request; a stored artifact is one buffer of at
+  most the copy cap per request (the artifact store has no stream API); rendering reads at most
+  `ARTIFACT_PREVIEW_MAX_MB` (20). `MAX_UPLOAD_SIZE_MB` (the person's uploads and the base64 RPC) is unchanged.
+  The old `artifacts/get*` read answers a link-only file with "open it from Files".
+- **F3 preview (`apps/api/src/files/`):** `files/get` and `files/pathLink` return three signed links (HMAC-SHA256
+  over kind, Space, user, artifact id or agent+root+clean path, expiry; key derived from `SCREEN_PROXY_SECRET` under
+  its own label, or `ARTIFACT_LINK_SECRET`; life `ARTIFACT_LINK_TTL_SECONDS`, 900). Routes, all sessionless and
+  listed in `http/sessionless-routes.ts`: `GET /api/v1/files/view/:token` (the preview page), `/raw/:token` (bytes,
+  ranges, `?download=1`), `/pdf/:token` (converted PDF), `/assets/pdf(.worker).min.mjs` (pdf.js from `pdfjs-dist`).
+  A link is resolved again when used, inside `runAsTenant` of the Space it was issued for. Shown: markdown, text and
+  code (escaped, rendered on the server), csv/tsv/xlsx as a table (500 rows, 60 columns), PDF with pdf.js, images,
+  audio, video (ranges), SVG as an image, HTML in a nested sandboxed frame, docx/pptx/odt/odp/ods/rtf as PDF through
+  the converter when `ARTIFACT_CONVERTER_URL` is set (converted once; kept as `artifacts.previewKey`, removed with
+  the artifact) and as extracted text when it is not. WHAT PROTECTS THE APP: no session is read on these routes;
+  every response has `Content-Security-Policy: sandbox ...` without `allow-same-origin` (opaque origin even when
+  opened in a tab on the app's host: no cookie, no storage, no reach into the app, requests cross-site), `nosniff`,
+  HTML served with scripts on and the network closed, SVG with scripts off, unknown types as downloads; the web app
+  frames the page with `sandbox="allow-scripts allow-downloads allow-popups"`; `ARTIFACT_PREVIEW_ORIGIN` moves it to
+  another origin as well. Checked in Chromium: an HTML artifact's script ran and got SecurityError on cookie,
+  localStorage, `parent.document`, `top.document`, and its fetch to the app was blocked, in the frame and opened
+  directly. Preview page text is English only (server-rendered).
+- **Converter:** service `artifact-converter` (Gotenberg, LibreOffice route only) in the three compose files under
+  profile `converter`, no published port, on the internal `data` network in prod/images. Not started by default.
+- **F4 library:** RPC `files/list` and `files/search` (per agent `botId`, per chat `botId`+`chatOnly` or `groupId`,
+  per work item `workItemId`, `typeClass`, `from`/`to`, name `query`, `madeByBots`, cursor), `files/get`,
+  `files/browse {botId, root: home|shared, path}` (read-only, breadcrumb, 500 entries, locked entries),
+  `files/pathLink`, `files/backfill`. Web: `Files` in the app rail (now shown with or without the Board) and in the
+  account menu of the phone drawer, `/app/files` and `/app/files/:fileId` (`pages/space/Files.tsx`: Library and
+  Folders, preview pane, download, open chat). Chat chips: a PDF and every file the old card could only download
+  (office, spreadsheets, SVG, archives, link-only) open the same preview in a dialog (`ArtifactFileCard.tsx`);
+  markdown/text/HTML/video keep the existing in-app viewer. Mobile: a Files button on the home header
+  (`inbox-header.tsx`), `app/files.tsx` (library: search, agent and type filters, paging), `app/file-preview.tsx`
+  (the server preview in a locked-down WebView; share sheet and download through the signed link); chat chips of
+  office files, spreadsheets and SVG open it.
+- **F5 backfill:** `files/backfill {days, limit, cursor, apply}` + `ops/artifacts-backfill.py` (dry run by default,
+  `--days N`, `--apply`): past replies that name existing files and carry no attachment get artifacts linked to the
+  message (`origin = backfill`, dated as the reply), chips appended to the old message. Idempotent.
+- **Env (all three compose files, app anchor; default):** `ARTIFACT_AUTO_ATTACH` (on), `ARTIFACT_AUTO_ATTACH_MAX_FILES`
+  (6), `ARTIFACT_AUTO_ATTACH_MAX_MB` (25), `ARTIFACT_AUTO_ATTACH_RETRY_MS` (1500), `ARTIFACT_JUDGE` (on),
+  `ARTIFACT_JUDGE_TIMEOUT_MS` (12000), `ARTIFACT_JUDGE_MIN_CONFIDENCE` (0.6), `ARTIFACT_STREAM_CHUNK_KB` (1024),
+  `ARTIFACT_LINK_MAX_MB` (2047), `ARTIFACT_LINK_TTL_SECONDS` (900), `ARTIFACT_LINK_SECRET` (unset),
+  `ARTIFACT_PREVIEW_ORIGIN` (unset), `ARTIFACT_PREVIEW_MAX_MB` (20), `ARTIFACT_CONVERTER_URL` (unset),
+  `ARTIFACT_CONVERTER_TIMEOUT_MS` (60000). Compose only: `ARTIFACT_CONVERTER_IMAGE`, `ARTIFACT_CONVERTER_MEMORY`.
+- **Migration:** `20270205090000_artifacts_library`: on `artifacts`, nullable `messageId`, `workItemId` (plain text,
+  no constraint: worker W's table), `sourcePath`, `origin`, `previewKey`, and `linkOnly BOOLEAN NOT NULL DEFAULT
+  false`; three indexes. `IF NOT EXISTS`. The table's row security is unchanged and covers them.
+- **Dependency:** `pdfjs-dist` added to `apps/api` (`pnpm-lock.yaml` changed); the API serves its two build files.
+- **Seams (upstream files edited):** `run-model-turn.ts` (one call), `run-tools-files.ts` and `run-tools-computer.ts`
+  (one recorder line each), `run-instructions.prompt.ts` (wrapper + sentence), `adapters/src/index.ts`,
+  `providers/computer/fake/fake-sandbox.ts` and `runtime/scripted-runtime.ts` (journeys: a redirect writes a file;
+  "make the file(s) …"), `contracts`: `index.ts`, `rpc/app-contract.ts`, `threads/attachments.ts` (svg), `core`:
+  `index.ts`, `messages/attachments.ts` (svg), `db/prisma/schema.prisma`, `api`: `router.ts`, `app.ts`,
+  `http/sessionless-routes.ts`, `content/artifacts.ts` (link-only guard, previewKey removal), web `App.tsx`,
+  `app-rail.tsx`, `sidebar-footer.tsx`, `shell-sidebar.tsx`, `ArtifactFileCard.tsx`, mobile `_layout.tsx`,
+  `inbox-header.tsx`, `attachment-file.tsx`, the three compose files, `infra/updater/src/compose-images.test.ts`.
+- **Tests:** core `files/produced-files.test.ts`; adapters `files/deliverable-judge.test.ts`,
+  `files/computer-file-stream.fork.test.ts` (real desktop provider and `sh`), `run-instructions.named-files.fork.test.ts`;
+  api `files/file-links.test.ts`, `files/file-render.test.ts`, `files/files.postgres.test.ts` (through the router and
+  the signed routes: another Space cannot read, expired/changed/foreign links refused, traversal refused incl. a
+  correctly signed link with a bad path, link out of the workspace, credential files, streaming by range,
+  conversion once, backfill); web `Files.test.tsx`, `ArtifactFileCard.test.tsx`, `app-rail.test.tsx`; mobile
+  `lib/files/files.test.ts`, `artifacts-navigation.test.tsx`; journeys 16a-16d; authorization inventory (9 lines);
+  `ops/test_artifacts_backfill.py`. Without the run-end call journeys 16a-16c fail (proved once).
+- **Live check:** ask an agent to write a short markdown file with the shell and say where it is: the reply shows a
+  file chip within a few seconds; `docker logs rakazo-worker-1 | grep artifact.auto_attached`. Open Files on web and
+  on the phone, preview it, download it. Ask for a file plus a `.env` in one reply: only the file is attached.
+  `python3 ops/artifacts-backfill.py --days 7` prints a dry run. Markers in `ops/post-sync-check.py`.
+- **Not covered:** a file a background job finishes after the retry window (the next reply that names it attaches
+  it; Files > Folders shows it meanwhile); a reply that names only a folder gets files only when the run wrote them
+  and the judge picks them; a file kept only as a link needs the agent's computer running to download; the list
+  shows every version as its own row; the phone has the library, not the folder browser.
+- **Conflicts:** upstream edits to `runModelTurn` around `completeRun`, the `fileTools` handlers, the app rail and
+  `ArtifactFileCard`, the attachment type list, `SESSIONLESS_ROUTES`.
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.
