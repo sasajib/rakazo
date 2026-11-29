@@ -34,6 +34,8 @@ import {
   replyJudgeInput,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import type { JudgePriority } from "../judges/scheduler.js";
+import { judgeQueueWaitMs, scheduleJudge } from "../judges/scheduler.js";
 import type { StandingEntry } from "../memory/standing-orders.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
@@ -82,6 +84,11 @@ export function decisionJudgeEndpoint(
  */
 async function ask<T extends object>(input: {
   event: string;
+  /** The scheduler's name and class of this judge (FORK.md 1.52). */
+  name: string;
+  priority: JudgePriority;
+  /** The longest this judge waits for a slot, when shorter than its class's wait. */
+  queueWaitMs?: number | undefined;
   enabled: boolean;
   instructions: string;
   content: string;
@@ -113,64 +120,88 @@ async function ask<T extends object>(input: {
     return { answer, ms, calls, ...(endpoint ? { model: endpoint.model } : {}) };
   };
   if (!endpoint) return done("off");
-  const deadline = AbortSignal.timeout(input.timeoutMs);
-  const signal = input.options.signal
-    ? AbortSignal.any([input.options.signal, deadline])
-    : deadline;
-  const MAX_CALLS = 2;
-  const attempt = (again: boolean): Promise<T | "error" | "invalid"> =>
-    chatWithBudget({
-      fetchImpl: input.options.fetchImpl ?? (fetch as unknown as FetchLike),
-      url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-      endpoint,
-      messages: [
-        { role: "system", content: input.instructions },
-        // One trailing newline, so a gateway does not fold the second call into the first.
-        { role: "user", content: again ? `${input.content}\n` : input.content },
-      ],
-      maxTokens: input.maxTokens,
-      timeoutMs: input.timeoutMs,
-      budgetMs: Math.max(1, input.timeoutMs - (Date.now() - started)),
-      retries: 0,
-      signal,
-      retryEvent: `${input.event}_retry`,
-    })
-      .then((got): T | "error" | "invalid" =>
-        got.ok ? (input.parse(got.content) ?? "invalid") : "error",
-      )
-      .catch((): "error" => "error");
-  const hedgeMs = input.hedgeMs ?? 0;
-  const answer = await new Promise<T | Failure>((resolve) => {
-    let pending = 0;
-    let settled = false;
-    let hedge: ReturnType<typeof setTimeout> | undefined;
-    const finish = (value: T | Failure) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(hedge);
-      resolve(value);
-    };
-    const launch = () => {
-      calls += 1;
-      pending += 1;
-      void attempt(calls > 1).then((value) => {
-        pending -= 1;
-        if (typeof value !== "string") return finish(value);
-        if (settled) return;
-        if (calls < MAX_CALLS && !signal.aborted) launch();
-        else if (pending === 0) finish(value);
+  // Fork (FORK.md 1.52): through the process's judge scheduler. The time limit below starts when
+  // the call starts; a call that gets no slot within its class's wait ends as a timeout, which is
+  // every caller's safe default.
+  const answer = await scheduleJudge<T | Failure>(
+    {
+      name: input.name,
+      priority: input.priority,
+      queueWaitMs:
+        input.queueWaitMs === undefined
+          ? undefined
+          : Math.min(input.queueWaitMs, judgeQueueWaitMs(input.priority, env)),
+      signal: input.options.signal,
+      env: input.options.env,
+    },
+    async (slot) => {
+      const runStarted = Date.now();
+      const deadline = AbortSignal.timeout(input.timeoutMs);
+      const signal = input.options.signal
+        ? AbortSignal.any([input.options.signal, deadline])
+        : deadline;
+      const MAX_CALLS = 2;
+      const attempt = (again: boolean): Promise<T | "error" | "invalid"> =>
+        chatWithBudget({
+          fetchImpl: input.options.fetchImpl ?? (fetch as unknown as FetchLike),
+          url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+          endpoint,
+          messages: [
+            { role: "system", content: input.instructions },
+            // One trailing newline, so a gateway does not fold the second call into the first.
+            { role: "user", content: again ? `${input.content}\n` : input.content },
+          ],
+          maxTokens: input.maxTokens,
+          timeoutMs: input.timeoutMs,
+          budgetMs: Math.max(1, input.timeoutMs - (Date.now() - runStarted)),
+          retries: 0,
+          signal,
+          retryEvent: `${input.event}_retry`,
+        })
+          .then((got): T | "error" | "invalid" =>
+            got.ok ? (input.parse(got.content) ?? "invalid") : "error",
+          )
+          .catch((): "error" => "error");
+      const hedgeMs = input.hedgeMs ?? 0;
+      return new Promise<T | Failure>((resolve) => {
+        let pending = 0;
+        let settled = false;
+        let hedge: ReturnType<typeof setTimeout> | undefined;
+        const finish = (value: T | Failure) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(hedge);
+          resolve(value);
+        };
+        const launch = (release?: () => void) => {
+          calls += 1;
+          pending += 1;
+          void attempt(calls > 1).then((value) => {
+            pending -= 1;
+            release?.();
+            if (typeof value !== "string") return finish(value);
+            if (settled) return;
+            if (calls < MAX_CALLS && !signal.aborted) launch();
+            else if (pending === 0) finish(value);
+          });
+        };
+        // The deadline also ends a call that ignores its own signal.
+        const cut = () => finish(deadline.aborted ? "timeout" : "error");
+        if (signal.aborted) return cut();
+        signal.addEventListener("abort", cut, { once: true });
+        launch();
+        if (hedgeMs > 0 && hedgeMs < input.timeoutMs)
+          hedge = setTimeout(() => {
+            if (settled || calls >= MAX_CALLS) return;
+            // A second call beside a running one needs a second slot, and gets it only when one is
+            // free with nobody waiting (1.52); without it the first call keeps the whole limit.
+            const release = slot.tryHedge();
+            if (release) launch(release);
+          }, hedgeMs);
       });
-    };
-    // The deadline also ends a call that ignores its own signal.
-    const cut = () => finish(deadline.aborted ? "timeout" : "error");
-    if (signal.aborted) return cut();
-    signal.addEventListener("abort", cut, { once: true });
-    launch();
-    if (hedgeMs > 0 && hedgeMs < input.timeoutMs)
-      hedge = setTimeout(() => {
-        if (!settled && calls < MAX_CALLS) launch();
-      }, hedgeMs);
-  });
+    },
+    (why) => (why === "aborted" ? "error" : "timeout"),
+  );
   return done(answer);
 }
 
@@ -187,6 +218,8 @@ export async function judgePendingDecision(
   const config = options.config ?? decisionsConfig(options.env);
   const judged = await ask({
     event: "decision.judge",
+    name: "decision",
+    priority: "p0",
     enabled: config.policy && config.judge,
     instructions: `${DECISION_JUDGE_INSTRUCTIONS}${DECISION_JUDGE_BRIEF}`,
     content: decisionJudgeInput(pending, policy),
@@ -228,6 +261,8 @@ export async function judgeFinalReply(
   const known = (input.openItems ?? []).map((item) => item.id);
   return ask({
     event: "reply.judge",
+    name: "reply",
+    priority: "p1",
     enabled: config.replyJudge,
     instructions: `${REPLY_JUDGE_INSTRUCTIONS}${DECISION_JUDGE_BRIEF}`,
     content: replyJudgeInput(input),
@@ -259,6 +294,12 @@ async function judgeSame(
   const known = candidates.map((candidate) => candidate.id);
   return ask<SameAnswer>({
     event,
+    // Dedupe at intake decides whether a new card appears (p1); what an answer also settles is
+    // recording (p2): left open costs him a tap, never a lost question.
+    name: event === "inbox.dedupe_judge" ? "inbox_dedupe" : "inbox_settled",
+    priority: event === "inbox.dedupe_judge" ? "p1" : "p2",
+    // His answer's request waits for the settled reading: a bounded wait, then nothing is retired.
+    ...(event === "inbox.dedupe_judge" ? {} : { queueWaitMs: 10_000 }),
     enabled: config.inbox && config.inboxDedupe && known.length > 0,
     instructions: `${instructions}${DECISION_JUDGE_BRIEF}`,
     content: JSON.stringify(content),
@@ -334,6 +375,10 @@ export async function judgeStandingReview(
   const keys = entries.map((entry) => entry.key);
   return ask({
     event: "standing.review_judge",
+    name: "standing_review",
+    priority: "p2",
+    // Asked for by a person or a tool call that waits: a bounded wait, then no proposals.
+    queueWaitMs: 30_000,
     enabled: config.standingCuratorJudge && entries.length > 0,
     instructions: STANDING_REVIEW_INSTRUCTIONS,
     content: standingReviewInput(entries, today),

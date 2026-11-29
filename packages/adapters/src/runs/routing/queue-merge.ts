@@ -5,6 +5,7 @@ import {
   queueMergeInput,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import { scheduleJudge } from "../../judges/scheduler.js";
 import type { FetchLike } from "../../memory-ledger/embeddings.js";
 import { chatWithBudget } from "../../memory-ledger/model.js";
 import type { QueueConfig } from "./queue-config.js";
@@ -47,36 +48,43 @@ export async function writeMergedBrief(
   const env = options.env ?? process.env;
   const endpoint = routingJudgeEndpoint(routingConfig(env), env);
   if (!endpoint) return done("no_model");
-  const deadline = AbortSignal.timeout(config.mergeTimeoutMs);
-  try {
-    const call = chatWithBudget({
-      fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
-      url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-      endpoint,
-      messages: [
-        { role: "system", content: QUEUE_MERGE_INSTRUCTIONS },
-        { role: "user", content: queueMergeInput(texts) },
-      ],
-      maxTokens: 3_000,
-      timeoutMs: config.mergeTimeoutMs,
-      budgetMs: config.mergeTimeoutMs,
-      retries: 0,
-      signal: deadline,
-      retryEvent: "chat_queue.merge_retry",
-    });
-    // The deadline also ends a call that ignores its own signal.
-    const timedOut = new Promise<"timeout">((resolve) => {
-      if (deadline.aborted) resolve("timeout");
-      deadline.addEventListener("abort", () => resolve("timeout"), { once: true });
-    });
-    const got = await Promise.race([call, timedOut]);
-    if (got === "timeout") return done("timeout", fallback, endpoint.model);
-    if (!got.ok) return done(deadline.aborted ? "timeout" : "error", fallback, endpoint.model);
-    const brief = parseMergedBrief(typeof got.content === "string" ? got.content : "", texts);
-    return brief
-      ? done("model", brief, endpoint.model)
-      : done("unusable", fallback, endpoint.model);
-  } catch {
-    return done(deadline.aborted ? "timeout" : "error", fallback, endpoint.model);
-  }
+  // Fork (FORK.md 1.52): he pressed a button and watches: p1 of the process's judge scheduler.
+  return scheduleJudge(
+    { name: "queue_merge", priority: "p1", env },
+    async () => {
+      const deadline = AbortSignal.timeout(config.mergeTimeoutMs);
+      try {
+        const call = chatWithBudget({
+          fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
+          url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+          endpoint,
+          messages: [
+            { role: "system", content: QUEUE_MERGE_INSTRUCTIONS },
+            { role: "user", content: queueMergeInput(texts) },
+          ],
+          maxTokens: 3_000,
+          timeoutMs: config.mergeTimeoutMs,
+          budgetMs: config.mergeTimeoutMs,
+          retries: 0,
+          signal: deadline,
+          retryEvent: "chat_queue.merge_retry",
+        });
+        // The deadline also ends a call that ignores its own signal.
+        const timedOut = new Promise<"timeout">((resolve) => {
+          if (deadline.aborted) resolve("timeout");
+          deadline.addEventListener("abort", () => resolve("timeout"), { once: true });
+        });
+        const got = await Promise.race([call, timedOut]);
+        if (got === "timeout") return done("timeout", fallback, endpoint.model);
+        if (!got.ok) return done(deadline.aborted ? "timeout" : "error", fallback, endpoint.model);
+        const brief = parseMergedBrief(typeof got.content === "string" ? got.content : "", texts);
+        return brief
+          ? done("model", brief, endpoint.model)
+          : done("unusable", fallback, endpoint.model);
+      } catch {
+        return done(deadline.aborted ? "timeout" : "error", fallback, endpoint.model);
+      }
+    },
+    () => done("timeout", fallback, endpoint.model),
+  );
 }

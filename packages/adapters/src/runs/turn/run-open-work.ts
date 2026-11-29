@@ -50,6 +50,7 @@ import {
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
 import { settleBriefGateAtTurnEnd } from "../../briefs/briefs.js";
+import { judgeQueueWaitMs, scheduleJudge } from "../../judges/scheduler.js";
 import { ledgerConfig } from "../../memory-ledger/config.js";
 import type { FetchLike } from "../../memory-ledger/embeddings.js";
 import { chatWithBudget, envModelEndpoint } from "../../memory-ledger/model.js";
@@ -209,33 +210,40 @@ export async function judgeOpenWorkPromise(
   const model = ledgerConfig(options.env ?? process.env).model;
   const endpoint = envModelEndpoint(model);
   if (!endpoint) return "none";
-  try {
-    const answer = await chatWithBudget({
-      fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
-      url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-      endpoint,
-      messages: [
-        { role: "system", content: OPEN_WORK_JUDGE_INSTRUCTIONS },
-        {
-          role: "user",
-          content: JSON.stringify({
-            closing_lines: replyClosing(reply),
-            whole_message_chars: reply.trim().length,
-          }),
-        },
-      ],
-      maxTokens: 4_000,
-      timeoutMs: config.judgeTimeoutMs,
-      budgetMs: config.judgeTimeoutMs,
-      retries: 0,
-      retryEvent: "run.open_work_judge_retry",
-    });
-    if (!answer.ok || typeof answer.content !== "string") return "none";
-    return parseModelJson(answer.content, JudgeAnswer)?.more_work === true ? "promise" : "none";
-  } catch (error) {
-    getLogger().info("run.open_work_judge_unavailable", { error: String(error) });
-    return "none";
-  }
+  // Fork (FORK.md 1.52): a finished run waits for this verdict: p1 of the judge scheduler.
+  return scheduleJudge<"promise" | "none">(
+    { name: "open_work", priority: "p1", env: options.env },
+    async () => {
+      try {
+        const answer = await chatWithBudget({
+          fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
+          url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+          endpoint,
+          messages: [
+            { role: "system", content: OPEN_WORK_JUDGE_INSTRUCTIONS },
+            {
+              role: "user",
+              content: JSON.stringify({
+                closing_lines: replyClosing(reply),
+                whole_message_chars: reply.trim().length,
+              }),
+            },
+          ],
+          maxTokens: 4_000,
+          timeoutMs: config.judgeTimeoutMs,
+          budgetMs: config.judgeTimeoutMs,
+          retries: 0,
+          retryEvent: "run.open_work_judge_retry",
+        });
+        if (!answer.ok || typeof answer.content !== "string") return "none";
+        return parseModelJson(answer.content, JudgeAnswer)?.more_work === true ? "promise" : "none";
+      } catch (error) {
+        getLogger().info("run.open_work_judge_unavailable", { error: String(error) });
+        return "none";
+      }
+    },
+    () => "none",
+  );
 }
 
 /** How long past its own timeout the judge may run before the run is finished without it. */
@@ -296,34 +304,47 @@ export async function judgeRoutedItemSettled(
   if (!config.judge) return "unknown";
   const endpoint = envModelEndpoint(ledgerConfig(options.env ?? process.env).model);
   if (!endpoint) return "unknown";
-  try {
-    const answer = await chatWithBudget({
-      fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
-      url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-      endpoint,
-      messages: [
-        { role: "system", content: ROUTED_ITEM_JUDGE_INSTRUCTIONS },
-        {
-          role: "user",
-          content: JSON.stringify({
-            addition: addition.slice(0, 600),
-            final_reply: reply.trim().slice(-2_000),
-          }),
-        },
-      ],
-      maxTokens: 2_000,
-      timeoutMs: config.judgeTimeoutMs,
-      budgetMs: config.judgeTimeoutMs,
-      retries: 0,
-      retryEvent: "run.routed_item_judge_retry",
-    });
-    if (!answer.ok || typeof answer.content !== "string") return "unknown";
-    const parsed = parseModelJson(answer.content, SettledAnswer);
-    return parsed ? (parsed.settled ? "settled" : "open") : "unknown";
-  } catch (error) {
-    getLogger().info("run.routed_item_judge_unavailable", { error: String(error) });
-    return "unknown";
-  }
+  // Fork (FORK.md 1.52): recording (the item stays open when unknown): p2.
+  return scheduleJudge<"settled" | "open" | "unknown">(
+    {
+      name: "routed_item_settled",
+      priority: "p2",
+      env: options.env,
+      // The end of a run waits for it: a bounded wait, then the item stays open.
+      queueWaitMs: Math.min(20_000, judgeQueueWaitMs("p2", options.env)),
+    },
+    async () => {
+      try {
+        const answer = await chatWithBudget({
+          fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
+          url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+          endpoint,
+          messages: [
+            { role: "system", content: ROUTED_ITEM_JUDGE_INSTRUCTIONS },
+            {
+              role: "user",
+              content: JSON.stringify({
+                addition: addition.slice(0, 600),
+                final_reply: reply.trim().slice(-2_000),
+              }),
+            },
+          ],
+          maxTokens: 2_000,
+          timeoutMs: config.judgeTimeoutMs,
+          budgetMs: config.judgeTimeoutMs,
+          retries: 0,
+          retryEvent: "run.routed_item_judge_retry",
+        });
+        if (!answer.ok || typeof answer.content !== "string") return "unknown";
+        const parsed = parseModelJson(answer.content, SettledAnswer);
+        return parsed ? (parsed.settled ? "settled" : "open") : "unknown";
+      } catch (error) {
+        getLogger().info("run.routed_item_judge_unavailable", { error: String(error) });
+        return "unknown";
+      }
+    },
+    () => "unknown",
+  );
 }
 
 /**
@@ -575,7 +596,9 @@ export async function followOpenWork(
       const judged = await judgeWithinBound(
         input.judge ?? ((reply) => judgeOpenWorkPromise(reply, config)),
         input.replyText,
-        config.judgeTimeoutMs,
+        // Fork (FORK.md 1.52): the judge's limit starts when its call starts; the wait for a
+        // slot of the judge scheduler is bounded apart and is part of this outer bound.
+        config.judgeTimeoutMs + (input.judge ? 0 : judgeQueueWaitMs("p1")),
       );
       promise = judged.verdict;
       // The verdict and what it cost, never the reply (a live test times the end of a run by it).

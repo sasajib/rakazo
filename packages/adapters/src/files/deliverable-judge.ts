@@ -12,6 +12,7 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
+import { judgeQueueWaitMs, scheduleJudge } from "../judges/scheduler.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
 import { chatWithBudget, envModelEndpoint } from "../memory-ledger/model.js";
@@ -52,37 +53,51 @@ export async function judgeDeliverables<T extends ProducedFileCandidate>(
   if (!config.judge) return fallback("default_off");
   const endpoint = envModelEndpoint(ledgerConfig(options.env ?? process.env).model);
   if (!endpoint) return fallback("default_no_endpoint");
-  try {
-    const answer = await chatWithBudget({
-      fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
-      url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-      endpoint,
-      messages: [
-        { role: "system", content: DELIVERABLE_JUDGE_INSTRUCTIONS },
-        { role: "user", content: deliverableJudgePayload(reply, files) },
-      ],
-      maxTokens: 4_000,
-      timeoutMs: config.judgeTimeoutMs,
-      budgetMs: config.judgeTimeoutMs,
-      retries: 0,
-      retryEvent: "artifact.deliverable_judge_retry",
-    });
-    if (!answer.ok || typeof answer.content !== "string") return fallback("default_error");
-    const picked = judgedDeliverables(
-      files,
-      parseModelJson(answer.content, Answer) ?? undefined,
-      config.judgeMinConfidence,
-    );
-    if (!picked) return fallback("default_unusable");
-    const ms = Date.now() - started;
-    getLogger().info("artifact.deliverable_judged", {
-      "judge.verdict": "judge",
-      "judge.ms": ms,
-      "judge.candidates": files.length,
-      "judge.picked": picked.length,
-    });
-    return { picked, verdict: "judge", ms };
-  } catch {
-    return fallback("default_error");
-  }
+  // Fork (FORK.md 1.52): recording, p2 of the process's judge scheduler.
+  return scheduleJudge(
+    {
+      name: "deliverable",
+      priority: "p2",
+      env: options.env,
+      // Nothing asks again for a run's files, and a chip that appears minutes after the reply
+      // helps nobody: past this the files the reply names are attached (the safe default).
+      queueWaitMs: Math.min(60_000, judgeQueueWaitMs("p2", options.env)),
+    },
+    async () => {
+      try {
+        const answer = await chatWithBudget({
+          fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
+          url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+          endpoint,
+          messages: [
+            { role: "system", content: DELIVERABLE_JUDGE_INSTRUCTIONS },
+            { role: "user", content: deliverableJudgePayload(reply, files) },
+          ],
+          maxTokens: 4_000,
+          timeoutMs: config.judgeTimeoutMs,
+          budgetMs: config.judgeTimeoutMs,
+          retries: 0,
+          retryEvent: "artifact.deliverable_judge_retry",
+        });
+        if (!answer.ok || typeof answer.content !== "string") return fallback("default_error");
+        const picked = judgedDeliverables(
+          files,
+          parseModelJson(answer.content, Answer) ?? undefined,
+          config.judgeMinConfidence,
+        );
+        if (!picked) return fallback("default_unusable");
+        const ms = Date.now() - started;
+        getLogger().info("artifact.deliverable_judged", {
+          "judge.verdict": "judge",
+          "judge.ms": ms,
+          "judge.candidates": files.length,
+          "judge.picked": picked.length,
+        });
+        return { picked, verdict: "judge", ms };
+      } catch {
+        return fallback("default_error");
+      }
+    },
+    () => fallback("default_error"),
+  );
 }

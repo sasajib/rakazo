@@ -22,6 +22,7 @@ import {
   cancelReplacedRequest,
   finishReplacedRequest,
   judgeMessageRoute,
+  judgeQueueWaitMs,
   routingConfig,
   wakeRun,
 } from "@rakazo/adapters";
@@ -236,7 +237,9 @@ export async function holdMessageForRouting(
     ? input.runs.find((candidate) => candidate.id === fallback.runId)
     : undefined;
   if (!fallback || !run) return null;
-  const heldUntil = new Date(Date.now() + config.judgeTimeoutMs + 2_000);
+  // Fork (FORK.md 1.52): the judge's limit starts when its call starts; its bounded wait for a
+  // slot of the judge scheduler belongs to the hold.
+  const heldUntil = new Date(Date.now() + config.judgeTimeoutMs + judgeQueueWaitMs("p0") + 2_000);
   let fallbackAnswerRunId: string | undefined;
   for (const task of tasks) {
     if (!task.question || fallbackAnswerRunId) continue;

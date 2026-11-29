@@ -45,12 +45,13 @@ import {
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { stampBriefCards } from "../briefs/briefs.js";
+import { judgeQueueWaitMs } from "../judges/scheduler.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { Embedder } from "../memory-ledger/embeddings.js";
 import { createEmbedder } from "../memory-ledger/embeddings.js";
 import type { WorkLedgerConfig } from "./config.js";
 import { workLedgerConfig } from "./config.js";
-import { judgeWorkEnding, judgeWorkIntake } from "./judges.js";
+import { judgeWorkEnding, judgeWorkIntake, WORK_INTAKE_FIRST_QUEUE_WAIT_MS } from "./judges.js";
 import { briefWaitReasonOf, linkWorkItemToBrief, mergedRequestIds } from "./links.js";
 
 export interface WorkLedgerDeps {
@@ -447,7 +448,15 @@ export async function recordWorkFromMessage(
   const candidates = config.workstreams
     ? await shortlistWorkstreams(deps, { ...message, text }).catch(() => [])
     : [];
-  const judged = await (deps.intakeJudge ?? ((input: string) => judgeWorkIntake(input, config)))(
+  const judged = await (
+    deps.intakeJudge ??
+    ((input: string) =>
+      // The item is not written yet: a short wait for a judge slot (FORK.md 1.52), then it is
+      // kept as `unjudged` and the worker's pass asks again.
+      judgeWorkIntake(input, config, {
+        queueWaitMs: Math.min(WORK_INTAKE_FIRST_QUEUE_WAIT_MS, judgeQueueWaitMs("p2")),
+      }))
+  )(
     workIntakeInput({
       message: text,
       routedAs: route
@@ -777,6 +786,13 @@ export async function judgeItemEnding(
       return (deps.endingJudge ?? ((text: string) => judgeWorkEnding(text, config)))(input);
     })().catch(() => ({ answer: "error" as const, ms: 0 }));
     endingVerdicts.set(cacheKey, pending);
+    // Fork (FORK.md 1.52): only a verdict is remembered. A judge that did not answer (no slot,
+    // timeout, error) is asked again by the worker's pass (stall-watch `syncWithRuns`).
+    const asked = pending;
+    void asked.then((judged) => {
+      if (typeof judged.answer === "string" && endingVerdicts.get(cacheKey) === asked)
+        endingVerdicts.delete(cacheKey);
+    });
     if (endingVerdicts.size > 400) {
       const oldest = endingVerdicts.keys().next().value;
       if (oldest) endingVerdicts.delete(oldest);

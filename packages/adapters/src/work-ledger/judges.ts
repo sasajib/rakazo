@@ -13,6 +13,7 @@ import {
   WORK_INTAKE_JUDGE_INSTRUCTIONS,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import { scheduleJudge } from "../judges/scheduler.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
 import { chatWithBudget } from "../memory-ledger/model.js";
 import { routingConfig } from "../runs/routing/routing-config.js";
@@ -23,11 +24,21 @@ export interface WorkJudgeOptions {
   fetchImpl?: FetchLike;
   env?: Record<string, string | undefined>;
   signal?: AbortSignal;
+  /**
+   * Fork (FORK.md 1.52): the longest this call waits for a slot of the judge scheduler (default:
+   * the p2 class's minutes). The intake at message time passes a short one: its item is not
+   * written yet, so past it the item is kept `unjudged` and the worker's pass asks again.
+   */
+  queueWaitMs?: number;
 }
+
+/** The intake's wait at message time, before the item is written as `unjudged`. */
+export const WORK_INTAKE_FIRST_QUEUE_WAIT_MS = 45_000;
 
 type JudgeConfig = Pick<WorkLedgerConfig, "judge" | "judgeTimeoutMs">;
 
 async function ask<T>(
+  name: string,
   instructions: string,
   input: string,
   parse: (raw: unknown) => T | undefined,
@@ -40,42 +51,50 @@ async function ask<T>(
   const env = options.env ?? process.env;
   const endpoint = routingJudgeEndpoint(routingConfig(env), env);
   if (!endpoint) return done("off");
-  const deadline = AbortSignal.timeout(config.judgeTimeoutMs);
-  // A hard wall-clock bound beside the call's own timeout (live test 1129a N3: the model call's
-  // timeout alone let a judge run past its limit): the caller never waits longer than this.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<"late">((resolve) => {
-    timer = setTimeout(() => resolve("late"), config.judgeTimeoutMs + 500);
-    timer.unref?.();
-  });
-  try {
-    const got = await Promise.race([
-      chatWithBudget({
-        fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
-        url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-        endpoint,
-        messages: [
-          { role: "system", content: instructions },
-          { role: "user", content: input },
-        ],
-        maxTokens: 1_500,
-        timeoutMs: config.judgeTimeoutMs,
-        budgetMs: config.judgeTimeoutMs,
-        retries: 0,
-        signal: options.signal ? AbortSignal.any([options.signal, deadline]) : deadline,
-        retryEvent: "work.judge_retry",
-      }),
-      late,
-    ]);
-    if (got === "late") return done("timeout");
-    if (!got.ok) return done(deadline.aborted ? "timeout" : "error");
-    const parsed = parse(got.content);
-    return done(parsed ?? "invalid");
-  } catch {
-    return done(deadline.aborted ? "timeout" : "error");
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  // Fork (FORK.md 1.52): recording judges are p2 of the process's judge scheduler: they may wait
+  // minutes for a slot and then still run with their whole limit.
+  return scheduleJudge(
+    { name, priority: "p2", signal: options.signal, env, queueWaitMs: options.queueWaitMs },
+    async () => {
+      const deadline = AbortSignal.timeout(config.judgeTimeoutMs);
+      // A hard wall-clock bound beside the call's own timeout (live test 1129a N3: the model call's
+      // timeout alone let a judge run past its limit): the caller never waits longer than this.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<"late">((resolve) => {
+        timer = setTimeout(() => resolve("late"), config.judgeTimeoutMs + 500);
+        timer.unref?.();
+      });
+      try {
+        const got = await Promise.race([
+          chatWithBudget({
+            fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
+            url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+            endpoint,
+            messages: [
+              { role: "system", content: instructions },
+              { role: "user", content: input },
+            ],
+            maxTokens: 1_500,
+            timeoutMs: config.judgeTimeoutMs,
+            budgetMs: config.judgeTimeoutMs,
+            retries: 0,
+            signal: options.signal ? AbortSignal.any([options.signal, deadline]) : deadline,
+            retryEvent: "work.judge_retry",
+          }),
+          late,
+        ]);
+        if (got === "late") return done("timeout");
+        if (!got.ok) return done(deadline.aborted ? "timeout" : "error");
+        const parsed = parse(got.content);
+        return done(parsed ?? "invalid");
+      } catch {
+        return done(deadline.aborted ? "timeout" : "error");
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    },
+    (why) => done(why === "aborted" ? "error" : "timeout"),
+  );
 }
 
 /** Is this message a piece of work, what is it called, and which workstream is it part of? */
@@ -85,6 +104,7 @@ export async function judgeWorkIntake(
   options: WorkJudgeOptions = {},
 ): Promise<{ answer: WorkIntakeAnswer | WorkJudgeFailure; ms: number }> {
   const judged = await ask(
+    "work_intake",
     WORK_INTAKE_JUDGE_INSTRUCTIONS,
     input,
     parseWorkIntakeAnswer,
@@ -106,6 +126,7 @@ export async function judgeWorkEnding(
   options: WorkJudgeOptions = {},
 ): Promise<{ answer: WorkEndingAnswer | WorkJudgeFailure; ms: number }> {
   const judged = await ask(
+    "work_ending",
     WORK_ENDING_JUDGE_INSTRUCTIONS,
     input,
     parseWorkEndingAnswer,

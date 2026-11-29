@@ -48,6 +48,8 @@ import {
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { startPlatformContinuation } from "../decisions/continuation.js";
+import type { JudgeTicket } from "../judges/scheduler.js";
+import { judgeQueueWaitMs, judgeTicket } from "../judges/scheduler.js";
 import { workLedgerConfig } from "../work-ledger/config.js";
 import {
   linkBriefToWork,
@@ -714,13 +716,29 @@ interface LateGate {
   /** The run was told (a refused call carried the instruction), or the verdict needs no telling. */
   delivered: boolean;
   note?: Promise<string | undefined>;
+  /** Raises the judge call's class while it still waits for a slot (FORK.md 1.52). */
+  ticket?: JudgeTicket;
 }
 const lateGates = new Map<string, LateGate>();
 
-function registerLateGate(runId: string, settled: Promise<GateState | undefined>) {
+function registerLateGate(
+  runId: string,
+  settled: Promise<GateState | undefined>,
+  ticket?: JudgeTicket,
+) {
   if (lateGates.size >= 2_000)
     for (const key of [...lateGates.keys()].slice(0, 500)) lateGates.delete(key);
-  lateGates.set(runId, { settled, delivered: false });
+  lateGates.set(runId, { settled, delivered: false, ...(ticket ? { ticket } : {}) });
+}
+
+/**
+ * Fork (FORK.md 1.52): how long a step of the run waits for a late verdict. The judge's limit
+ * starts when its call starts, so the wait for a slot of the judge scheduler (now as p0: something
+ * waits on the verdict) is added to it.
+ */
+function lateGateWaitMs(late: LateGate, config: BriefConfig): number {
+  late.ticket?.promote("p0");
+  return config.judgeTimeoutMs + 2_000 + judgeQueueWaitMs("p0");
 }
 
 /** Test seam: forget the verdicts still on their way. */
@@ -736,7 +754,7 @@ export function resetLateBriefGates(): void {
 async function lateGateOf(runId: string, config: BriefConfig): Promise<LateGate | undefined> {
   const late = lateGates.get(runId);
   if (!late) return undefined;
-  await Promise.race([late.settled, pause(config.judgeTimeoutMs + 2_000)]);
+  await Promise.race([late.settled, pause(lateGateWaitMs(late, config))]);
   return late;
 }
 
@@ -813,7 +831,7 @@ function lateGateNote(
     const started = Date.now();
     const gate = await Promise.race([
       late.settled,
-      pause(config.judgeTimeoutMs + 2_000).then(() => undefined),
+      pause(lateGateWaitMs(late, config)).then(() => undefined),
     ]);
     let note: string | undefined;
     if (gate && gate.verdict !== "none") {
@@ -887,6 +905,7 @@ export async function briefPromptState(
         known && !options.directionChange
           ? []
           : await recentTurns(deps.prisma, run.threadId, source.createdAt);
+      const gateTicket = judgeTicket();
       const gateWork: Promise<GateState> = known
         ? Promise.resolve({
             ...gateFromRow(known, covers),
@@ -910,7 +929,7 @@ export async function briefPromptState(
                 sourceMessageId: source.id,
               },
               config,
-              options,
+              { ...options, judgeOptions: { ...options.judgeOptions, ticket: gateTicket } },
             );
       const pivotWork =
         options.directionChange && config.pivot && !options.voiceCall
@@ -961,6 +980,7 @@ export async function briefPromptState(
               getLogger().warn("brief.late_gate_failed", { error: String(error) });
               return undefined;
             }),
+          gateTicket,
         );
       }
       if (!pivotDone.value) deferred.push("direction_change");

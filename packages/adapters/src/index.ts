@@ -102,6 +102,7 @@ export * from "./integrations/integration-provider-settings.js";
 export * from "./integrations/plugin-connectors.js";
 export * from "./integrations/plugin-marketplace.js";
 export * from "./integrations/third-party-connector-emulator.js";
+export * from "./judges/scheduler.js";
 export * from "./knowledge-vault/index.js";
 export * from "./locks/advisory-lock.js";
 export * from "./mcp/mcp-connector.js";
