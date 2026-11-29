@@ -2918,7 +2918,13 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      finishes beside the run. `run.judge_overhead_ms` gains `judge.deferred`. Judges that only record were already
      off the path: work intake and workstream attach (`scheduleWorkIntake`, after the send), deliverable picking
      (`autoAttachRunFiles`, not awaited), the work ending judge (after the reply).
-- **Env (name = default):** `BRIEF_GATE_FIRST_CALL_WAIT_MS` = 0 (a value of the judge's limit or more restores "always
+  2. *Decision fallback.* A reading of the decision, reply and inbox judges (`decisions/judge.ts` `ask`) is at most
+     two calls inside its one limit: a failed or unreadable call is asked once more at once, a call unanswered after
+     `DECISION_JUDGE_HEDGE_MS` gets the second beside it (decision judge only), the first readable answer wins. The
+     limits come from the shared budget: decision judge = blocking (10 s, was 12 s), reply judge = background (30 s,
+     was 10 s; nobody waits for it since item 1). No verdict still asks the owner (`resolveDecision`), now logged
+     once as `decision.judge_fallback` (warn; `decision.reason` = timeout / error / invalid, calls, ms, source).
+- **Env (name = default):** `DECISION_JUDGE_HEDGE_MS` = 3000; `BRIEF_GATE_FIRST_CALL_WAIT_MS` = 0 (a value of the judge's limit or more restores "always
   wait for the verdict"), `REPLY_JUDGE_PUSH_WAIT_MS` = 6000.
 - **Measured (20 real calls, glm endpoint of the deployment, load 3-5):** first model call waits for the two judges
   p50 2 ms, p90 9 ms, max 40 ms (before: p50 4493, p90 6298, max 8046 ms). Both verdicts are there after p50 4.1 s,

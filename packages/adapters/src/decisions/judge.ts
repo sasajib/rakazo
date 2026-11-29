@@ -72,23 +72,32 @@ export function decisionJudgeEndpoint(
   return { baseUrl, model, ...(apiKey ? { apiKey } : {}) };
 }
 
-/** One bounded judge call: the parsed answer, or why there is none. */
-async function ask<T>(input: {
+/**
+ * One bounded judge reading: the parsed answer, or why there is none.
+ *
+ * Integration 1129: a reading is at most TWO calls inside its one time limit (judge-budget.ts).
+ * A call that fails or answers something unreadable is asked once more at once; a call still
+ * unanswered after `hedgeMs` gets the second call beside it (0 = never) and the first readable
+ * answer wins. Only when both are spent, or the limit passes, does the caller's safe default rule.
+ */
+async function ask<T extends object>(input: {
   event: string;
   enabled: boolean;
   instructions: string;
   content: string;
   timeoutMs: number;
+  hedgeMs?: number | undefined;
   maxTokens: number;
   parse: (content: unknown) => T | undefined;
   /** What to log of a verdict (labels and numbers only). */
   describe: (answer: T) => Record<string, unknown>;
   options: DecisionJudgeOptions;
   config: DecisionsConfig;
-}): Promise<{ answer: T | Failure; ms: number; model?: string }> {
+}): Promise<{ answer: T | Failure; ms: number; model?: string; calls: number }> {
   const started = Date.now();
   const env = input.options.env ?? process.env;
   const endpoint = input.enabled ? decisionJudgeEndpoint(input.config, env) : undefined;
+  let calls = 0;
   const done = (answer: T | Failure) => {
     const ms = Date.now() - started;
     // "off" with no endpoint is every test and every install without a model: not worth a line.
@@ -96,59 +105,93 @@ async function ask<T>(input: {
       getLogger().info(input.event, {
         "judge.verdict": typeof answer === "string" ? answer : "ok",
         "judge.ms": ms,
+        "judge.calls": calls,
         "judge.model": endpoint?.model,
         "judge.input_bytes": Buffer.byteLength(input.content),
         ...(typeof answer === "string" ? {} : input.describe(answer)),
       });
-    return { answer, ms, ...(endpoint ? { model: endpoint.model } : {}) };
+    return { answer, ms, calls, ...(endpoint ? { model: endpoint.model } : {}) };
   };
   if (!endpoint) return done("off");
   const deadline = AbortSignal.timeout(input.timeoutMs);
   const signal = input.options.signal
     ? AbortSignal.any([input.options.signal, deadline])
     : deadline;
-  try {
-    const call = chatWithBudget({
+  const MAX_CALLS = 2;
+  const attempt = (again: boolean): Promise<T | "error" | "invalid"> =>
+    chatWithBudget({
       fetchImpl: input.options.fetchImpl ?? (fetch as unknown as FetchLike),
       url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
       endpoint,
       messages: [
         { role: "system", content: input.instructions },
-        { role: "user", content: input.content },
+        // One trailing newline, so a gateway does not fold the second call into the first.
+        { role: "user", content: again ? `${input.content}\n` : input.content },
       ],
       maxTokens: input.maxTokens,
       timeoutMs: input.timeoutMs,
-      budgetMs: input.timeoutMs,
+      budgetMs: Math.max(1, input.timeoutMs - (Date.now() - started)),
       retries: 0,
       signal,
       retryEvent: `${input.event}_retry`,
-    });
+    })
+      .then((got): T | "error" | "invalid" =>
+        got.ok ? (input.parse(got.content) ?? "invalid") : "error",
+      )
+      .catch((): "error" => "error");
+  const hedgeMs = input.hedgeMs ?? 0;
+  const answer = await new Promise<T | Failure>((resolve) => {
+    let pending = 0;
+    let settled = false;
+    let hedge: ReturnType<typeof setTimeout> | undefined;
+    const finish = (value: T | Failure) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hedge);
+      resolve(value);
+    };
+    const launch = () => {
+      calls += 1;
+      pending += 1;
+      void attempt(calls > 1).then((value) => {
+        pending -= 1;
+        if (typeof value !== "string") return finish(value);
+        if (settled) return;
+        if (calls < MAX_CALLS && !signal.aborted) launch();
+        else if (pending === 0) finish(value);
+      });
+    };
     // The deadline also ends a call that ignores its own signal.
-    const timedOut = new Promise<"timeout">((resolve) => {
-      if (signal.aborted) resolve("timeout");
-      signal.addEventListener("abort", () => resolve("timeout"), { once: true });
-    });
-    const got = await Promise.race([call, timedOut]);
-    if (got === "timeout") return done(deadline.aborted ? "timeout" : "error");
-    if (!got.ok) return done("error");
-    return done(input.parse(got.content) ?? "invalid");
-  } catch {
-    return done(deadline.aborted ? "timeout" : "error");
-  }
+    const cut = () => finish(deadline.aborted ? "timeout" : "error");
+    if (signal.aborted) return cut();
+    signal.addEventListener("abort", cut, { once: true });
+    launch();
+    if (hedgeMs > 0 && hedgeMs < input.timeoutMs)
+      hedge = setTimeout(() => {
+        if (!settled && calls < MAX_CALLS) launch();
+      }, hedgeMs);
+  });
+  return done(answer);
 }
 
 export async function judgePendingDecision(
   pending: PendingDecision,
   policy: DecisionPolicy,
   options: DecisionJudgeOptions = {},
-): Promise<{ answer: DecisionJudgeAnswer | DecisionJudgeFailure; ms: number; model?: string }> {
+): Promise<{
+  answer: DecisionJudgeAnswer | DecisionJudgeFailure;
+  ms: number;
+  model?: string;
+  calls: number;
+}> {
   const config = options.config ?? decisionsConfig(options.env);
-  return ask({
+  const judged = await ask({
     event: "decision.judge",
     enabled: config.policy && config.judge,
     instructions: `${DECISION_JUDGE_INSTRUCTIONS}${DECISION_JUDGE_BRIEF}`,
     content: decisionJudgeInput(pending, policy),
     timeoutMs: config.judgeTimeoutMs,
+    hedgeMs: config.judgeHedgeMs,
     maxTokens: 2_000,
     parse: parseDecisionJudgeAnswer,
     describe: (answer) => ({
@@ -163,6 +206,18 @@ export async function judgePendingDecision(
     options,
     config,
   });
+  // No verdict after the second call: the owner is asked (resolveDecision). Said once, with the
+  // class of the failure and no content, so a judge that stops answering shows in the log.
+  if (typeof judged.answer === "string" && judged.answer !== "off")
+    getLogger().warn("decision.judge_fallback", {
+      "decision.reason": judged.answer,
+      "decision.source": pending.source,
+      "decision.calls": judged.calls,
+      "decision.judge_ms": judged.ms,
+      "decision.fallback": "ask_owner",
+      "judge.model": judged.model,
+    });
+  return judged;
 }
 
 export async function judgeFinalReply(
