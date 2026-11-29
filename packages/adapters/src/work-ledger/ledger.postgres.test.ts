@@ -11,6 +11,14 @@ import {
   noteRunEnded,
   recordWorkFromMessage,
 } from "./ledger.js";
+import {
+  backfillWork,
+  listWork,
+  listWorkstreams,
+  updateWork,
+  updateWorkstream,
+  workSummary,
+} from "./service.js";
 import { runWorkLedgerPass } from "./stall-watch.js";
 
 const describePostgres =
@@ -725,5 +733,230 @@ describePostgres("work ledger (PostgreSQL)", () => {
         runWorkLedgerPass({ ...deps(task("x")), holder: "other-worker" }, w.spaceId),
       ),
     ).not.toHaveProperty("skipped");
+  });
+  it("owner changes: drop, park (never nudged), reopen, reassign, confirm; the summary counts what stalled", async () => {
+    const w = await world();
+    const a = await give(w, "write the terms page", deps(task("Write the terms page")));
+    const id = (await item(a.message.id))!.id;
+    const target = { spaceId: w.spaceId, userId: w.userId, id, by: "owner" as const };
+    const change = (c: Parameters<typeof updateWork>[2]) =>
+      system(() => updateWork(prisma, target, c));
+    expect(await change({ action: "park" })).toMatchObject({
+      state: "stalled",
+      stateReason: "parked by him",
+    });
+    // His own decision: no digest line and no reminder, however long it sits.
+    await system(() =>
+      prisma.workItem.update({ where: { id }, data: { lastProgressAt: new Date(0) } }),
+    );
+    expect(await system(() => runWorkLedgerPass(deps(task("x")), w.spaceId))).toMatchObject({
+      nudged: 0,
+      told: 0,
+    });
+    expect(await system(() => workSummary(prisma, w))).toMatchObject({
+      stalledCount: 1,
+      stalled: [{ id }],
+    });
+    expect(await change({ action: "reopen" })).toMatchObject({
+      state: "open",
+      nudges: 0,
+      stalledAt: null,
+    });
+    const other = await system(() =>
+      prisma.bot.create({
+        data: { spaceId: w.spaceId, userId: w.userId, name: "Developer", color: "test-color" },
+      }),
+    );
+    expect(await change({ action: "reassign", botId: other.id, runId: "run-x" })).toMatchObject({
+      ownerBotId: other.id,
+      state: "working",
+      runId: "run-x",
+    });
+    expect(await change({ action: "drop", reason: "not needed" })).toMatchObject({
+      state: "dropped",
+      stateReason: "not needed",
+    });
+    expect(await change({ action: "done" })).toMatchObject({ state: "done_told" });
+    // Another person's item is not his to change, and lists are per person.
+    expect(
+      await system(() =>
+        updateWork(prisma, { ...target, userId: "someone-else" }, { action: "drop" }),
+      ),
+    ).toBeNull();
+    expect(
+      await system(() => listWork(prisma, { spaceId: w.spaceId, userId: "someone-else" })),
+    ).toEqual([]);
+    expect(
+      await system(() =>
+        listWork(prisma, { spaceId: w.spaceId, userId: w.userId, botId: other.id }),
+      ),
+    ).toHaveLength(1);
+    const [stream] = await system(() => listWorkstreams(prisma, w));
+    expect(stream).toMatchObject({ doneItems: 1, openItems: 0, state: "done" });
+    expect(
+      await system(() =>
+        updateWorkstream(
+          prisma,
+          { ...w, id: stream!.id },
+          { state: "parked", nextStep: "wait for the lawyer" },
+        ),
+      ),
+    ).toBe(true);
+    await expect(
+      system(() => updateWorkstream(prisma, { ...w, id: stream!.id }, { state: "bogus" })),
+    ).rejects.toThrow();
+  });
+
+  it("an agent's own 'done' is done-but-untold until the run's reply reports it; dropping needs a reason", async () => {
+    const w = await world();
+    const a = await give(w, "fix the footer year", deps(task("Fix the footer year")));
+    const id = (await item(a.message.id))!.id;
+    const job = await run(w, {
+      status: "completed",
+      trigger: "user",
+      sourceMessageId: a.message.id,
+      completedAt: new Date(),
+    });
+    const agent = { spaceId: w.spaceId, id, by: "agent" as const };
+    await expect(
+      system(() => updateWork(prisma, agent, { action: "progress", state: "dropped" })),
+    ).rejects.toThrow("reason");
+    expect(
+      await system(() =>
+        updateWork(prisma, agent, {
+          action: "progress",
+          note: "found the template",
+          runId: job.id,
+        }),
+      ),
+    ).toMatchObject({ state: "working", lastProgressNote: "found the template" });
+    expect(
+      await system(() =>
+        updateWork(prisma, agent, { action: "progress", state: "done", runId: job.id }),
+      ),
+    ).toMatchObject({ state: "done_untold" });
+    // The reply says nothing about it: it stays untold. Then a reply that reports it: told.
+    await system(() =>
+      noteRunEnded(deps(task("x"), ended({ handled: "not_done", reported: false })), job, {
+        status: "completed",
+      }),
+    );
+    expect((await item(a.message.id))!.state).toBe("done_untold");
+    forgetWorkEndingVerdicts();
+    await say(w, "The footer year is fixed and deployed.", "bot", job.id);
+    await system(() => noteRunEnded(deps(task("x"), ended()), job, { status: "completed" }));
+    expect((await item(a.message.id))!.state).toBe("done_told");
+  });
+
+  it("backfill: a dry run asks the same judge and writes nothing; apply builds the items once, at the messages' own time", async () => {
+    const w = await world();
+    const old = new Date(Date.now() - 3 * 86_400_000);
+    const texts = [
+      "write five articles",
+      "thanks",
+      "rewrite my cv",
+      "is it done?",
+      "set up payoneer",
+    ];
+    for (const [index, text] of texts.entries()) {
+      const message = await say(w, text);
+      await system(() =>
+        prisma.message.update({
+          where: { id: message.id },
+          data: { createdAt: new Date(old.getTime() + index * 60_000) },
+        }),
+      );
+    }
+    const judge = (input: string) => {
+      const said = (JSON.parse(input) as { new_message: string }).new_message;
+      return said === "thanks" || said === "is it done?"
+        ? task("", { kind: "chat" })
+        : task(`Do: ${said}`);
+    };
+    // The first request was done and reported by the run it started.
+    const first = await system(() =>
+      prisma.message.findFirstOrThrow({
+        where: { threadId: w.threadId, role: "user" },
+        orderBy: { createdAt: "asc" },
+      }),
+    );
+    const job = await run(w, {
+      status: "completed",
+      trigger: "user",
+      sourceMessageId: first.id,
+      completedAt: new Date(old.getTime() + 30_000),
+    });
+    await system(() =>
+      prisma.run.update({
+        where: { id: job.id },
+        data: { createdAt: new Date(old.getTime() + 1_000) },
+      }),
+    );
+    await say(w, "Five articles are written and published at /articles.", "bot", job.id);
+    const endings = (input: string) =>
+      input.includes("published at /articles")
+        ? ended()
+        : ended({ handled: "not_done", reported: false });
+    const dry = await system(() =>
+      backfillWork(deps(judge), { ...w, days: 7, apply: false, limit: 50 }),
+    );
+    expect(dry).toMatchObject({ scanned: 5, tasks: 3, created: 0, notWork: 2, nextCursor: null });
+    expect(dry.items.map((row) => row.state)).toEqual([
+      "would_create",
+      "would_create",
+      "would_create",
+    ]);
+    expect(await system(() => prisma.workItem.count({ where: { spaceId: w.spaceId } }))).toBe(0);
+    // Applied in pages of two.
+    let cursor: string | undefined;
+    let created = 0;
+    let pages = 0;
+    do {
+      const page = await system(() =>
+        backfillWork(deps(judge, endings), { ...w, days: 7, apply: true, limit: 2, cursor }),
+      );
+      created += page.created;
+      cursor = page.nextCursor ?? undefined;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(created).toBe(3);
+    const rows = await system(() =>
+      prisma.workItem.findMany({ where: { spaceId: w.spaceId }, orderBy: { createdAt: "asc" } }),
+    );
+    expect(rows.map((row) => row.title)).toEqual([
+      "Do: write five articles",
+      "Do: rewrite my cv",
+      "Do: set up payoneer",
+    ]);
+    expect(rows.every((row) => row.sourceKind === "backfill")).toBe(true);
+    expect(rows[0]!.createdAt.getTime()).toBe(old.getTime());
+    // The articles were done and reported in the run that followed; the other two never got an
+    // answer: they show as stalled at once, already "told" (no line, no reminder run for old work).
+    expect(rows.map((row) => row.state)).toEqual(["done_told", "stalled", "stalled"]);
+    expect(rows[1]).toMatchObject({ nudges: 1 });
+    expect(rows[1]!.stallToldAt).toBeTruthy();
+    expect(await system(() => runWorkLedgerPass(deps(judge), w.spaceId))).toMatchObject({
+      nudged: 0,
+      told: 0,
+    });
+    // No chat line is posted for a backfill, and a second run creates nothing.
+    expect(
+      await system(() => prisma.message.count({ where: { threadId: w.threadId, role: "system" } })),
+    ).toBe(0);
+    expect(
+      await system(() =>
+        prisma.run.count({
+          where: { threadId: w.threadId, clientNonce: { startsWith: "work-nudge:" } },
+        }),
+      ),
+    ).toBe(0);
+    const again = await system(() =>
+      backfillWork(deps(judge), { ...w, days: 7, apply: true, limit: 50 }),
+    );
+    expect(again).toMatchObject({ created: 0, existing: 3 });
+    // Nothing older than the window is read.
+    expect(
+      await system(() => backfillWork(deps(judge), { ...w, days: 1, apply: false, limit: 50 })),
+    ).toMatchObject({ scanned: 0 });
   });
 });

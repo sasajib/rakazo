@@ -22,5 +22,24 @@ export {
   refreshWorkstream,
   shortlistWorkstreams,
 } from "./ledger.js";
+export type {
+  BackfillInput,
+  BackfillPage,
+  WorkChange,
+  WorkItemView,
+  WorkListInput,
+  WorkstreamView,
+} from "./service.js";
+export {
+  backfillWork,
+  getWork,
+  listWork,
+  listWorkstreams,
+  updateWork,
+  updateWorkstream,
+  WorkChangeError,
+  workItemView,
+  workSummary,
+} from "./service.js";
 export type { WorkPassDeps, WorkPassStats } from "./stall-watch.js";
 export { runWorkLedgerPass, runWorkLedgerPasses, startWorkLedgerWatch } from "./stall-watch.js";

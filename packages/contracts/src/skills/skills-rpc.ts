@@ -5,6 +5,7 @@ import { Id } from "../ids.js";
 import { knowledgeVaultProcedures } from "../knowledge/knowledge-vault.js";
 import { planProcedures } from "../plans/plans.js";
 import { botId } from "../rpc/inputs.js";
+import { workProcedures, workstreamProcedures } from "../work/work-ledger.js";
 import {
   AccountItemSchema,
   AgentSkillCatalogEntrySchema,
@@ -78,6 +79,9 @@ export const skillsRpc = {
   skillLearning: skillLearningProcedures,
   // Fork (1.44): the owner's knowledge vault, read-only (knowledge/knowledge-vault.ts).
   knowledgeVault: knowledgeVaultProcedures,
+  // Fork (1.45): the work ledger and its workstreams (work/work-ledger.ts).
+  work: workProcedures,
+  workstreams: workstreamProcedures,
   // Fork: plan confirmation cards, workflow trust (plans.ts).
   plans: planProcedures,
   availability: {

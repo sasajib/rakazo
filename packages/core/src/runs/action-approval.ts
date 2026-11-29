@@ -45,6 +45,9 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   "knowledge_read",
   "knowledge_write",
   "knowledge_import",
+  // Fork (1.45): the work ledger is the platform's own record; an agent reads it and reports on it.
+  "work_list",
+  "work_update",
   "run_subagent",
   "spawn_bot",
   "schedule_create",
@@ -70,6 +73,7 @@ const OUTSIDE_RUN_SAFE_BUILTIN_TOOLS = new Set([
   // Fork (1.44): reads the owner's knowledge vault.
   "knowledge_search",
   "knowledge_read",
+  "work_list",
   "cloud_agent_status",
   "computer_observe",
   "list_files",
@@ -333,6 +337,8 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "knowledge_read",
   "knowledge_write",
   "knowledge_import",
+  "work_list",
+  "work_update",
   "list_secrets",
   "message_user",
   "read_history",

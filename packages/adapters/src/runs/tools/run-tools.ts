@@ -56,6 +56,7 @@ import {
   userComputerShell,
 } from "./run-tools-user-computer.js";
 import { vaultFillTools, withVaultFillWording } from "./run-tools-vault-fill.js";
+import { workLedgerTools } from "./run-tools-work-ledger.js";
 
 /** The owner's own computer: its shell, screen and computer list. */
 const ownComputerResult = (tool: string) =>
@@ -89,6 +90,8 @@ const TOOL_HANDLERS = new Map<string, ToolHandler>([
   ...Object.entries(vaultFillTools),
   // Fork (1.44): the owner's knowledge vault.
   ...Object.entries(knowledgeTools),
+  // Fork (1.45): the work ledger.
+  ...Object.entries(workLedgerTools),
   ...Object.entries(fleetTools),
   ["user_computer_list", userComputerList],
   [USER_COMPUTER_SHELL_TOOL, userComputerShell],

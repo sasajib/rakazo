@@ -607,6 +607,11 @@ export async function sendThreadMessage(
     answerNow?: boolean;
     /** Leave open cards alone: this message answers none of them and retires none. */
     leaveCards?: boolean;
+    /**
+     * Fork (FORK.md 1.45): the message sends an existing work item to the agent (reopen, reassign
+     * from the Work page), so it is not read as new work. Set by the server only.
+     */
+    workItemId?: string;
   },
   releaseTakeover?: (runId: string) => Promise<void>,
   /** Runs saved with the message, after the thread lock and before the message is routed. */
@@ -1349,7 +1354,7 @@ export async function sendThreadMessage(
   // commit, so the person's message is decided as early as it can be.
   // Fork (FORK.md 1.45): every message of his to an agent is read once for the work ledger.
   const workMessage =
-    target.kind === "bot"
+    target.kind === "bot" && !input.workItemId
       ? {
           spaceId: actor.spaceId,
           userId: actor.userId,

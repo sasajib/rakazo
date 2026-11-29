@@ -243,6 +243,9 @@ export function describeToolActivity(
   if (toolName === "browser_snapshot") return "Reading the page";
   if (toolName === "browser_act") return "Using the page";
   if (toolName === "vault_fill") return "Signing in with a saved login";
+  // Fork (1.45): the work ledger.
+  if (toolName === "work_list") return "Checking the tracked work";
+  if (toolName === "work_update") return "Updating the tracked work";
   // Fork (1.44): the knowledge vault.
   if (toolName === "knowledge_search")
     return `Searching the knowledge vault: ${detail(record.query)}`;

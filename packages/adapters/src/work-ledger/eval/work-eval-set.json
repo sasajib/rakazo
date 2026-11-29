@@ -1,0 +1,1081 @@
+{
+  "intake": [
+    {
+      "text": "need articles in the webpage, so write few relevant articles and publish, atleast 5",
+      "expect": "task",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "did you research and add relevant skills and it should not be ignored. AEO",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "person",
+          "text": "is our web site ai optimized? AEO maybe the term"
+        },
+        {
+          "role": "agent",
+          "text": "Partly. There is no llms.txt and nothing proves who is behind the site. I can send items 1 and 3 to the Web Developer now."
+        }
+      ],
+      "routed": "addition",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ],
+      "in_prompt": true
+    },
+    {
+      "text": "should not be it skill for the web developer too?",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "person",
+          "text": "did you research and add relevant skills and it should not be ignored. AEO"
+        },
+        {
+          "role": "agent",
+          "text": "I've noted it, and I'm picking it up as the next step."
+        }
+      ],
+      "routed": "addition",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ],
+      "in_prompt": true
+    },
+    {
+      "text": "yes add me as a content writer",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "person",
+          "text": "what is the link with AEO and linkedin/person"
+        },
+        {
+          "role": "agent",
+          "text": "sameAs links your LinkedIn profile to the site and Person markup names you as the author, so answer engines can tell who wrote the articles."
+        }
+      ],
+      "routed": "addition",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ],
+      "in_prompt": true
+    },
+    {
+      "text": "those articles need proper seo",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "29 articles are written, 22 are live."
+        }
+      ],
+      "routed": "addition",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "make a youtube agent that can research video ideas for my channel",
+      "expect": "task",
+      "ws": "W1",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "the hero section looks broken on mobile",
+      "expect": "task",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "rewrite my cv, make it concise, 1 page",
+      "expect": "task",
+      "ws": "W2",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "can you check why the earlier call did not reach my phone and fix it",
+      "expect": "task",
+      "ws": "new",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "set up a payoneer account for the agency",
+      "expect": "task",
+      "ws": "new",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "i want 5 versions of the logo, different styles",
+      "expect": "task",
+      "ws": "W4",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "ok go ahead and send items 1 and 3 to the web developer",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "I can send items 1 and 3 to the Web Developer now. The sameAs link needs your LinkedIn profile URL."
+        }
+      ],
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "yes do that",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "The contact form has no spam protection. I can add Turnstile to it, it takes about ten minutes. Want me to?"
+        }
+      ],
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "turnstile keys are in the vault now",
+      "expect": "chat",
+      "accept": ["chat", "task"],
+      "recent": [
+        {
+          "role": "agent",
+          "text": "I need the Turnstile site key and secret before I can install the widget."
+        }
+      ],
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "terms page ta banao, privacy page er moto",
+      "expect": "task",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "amar linkedin profile ta update kore dao agency er jonno",
+      "expect": "task",
+      "ws": "new",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "and email me the report when done",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "person",
+          "text": "research the top 10 competitors of safwa studio"
+        },
+        {
+          "role": "agent",
+          "text": "On it, I am gathering the list."
+        }
+      ],
+      "routed": "addition (adds a requirement)",
+      "ws": "new",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "no use the other logo, the blue one",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "I put the green logo in the header and deployed."
+        }
+      ],
+      "routed": "override/redirect",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "why is the about page still showing the old address",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "The new address is saved in the site settings."
+        }
+      ],
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "learner should give me the n8n day 1 exercise today",
+      "expect": "task",
+      "ws": "new",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "find which digital product we can monetize on amazon kdp",
+      "expect": "task",
+      "ws": "new",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "remove the pricing section from the home page for now",
+      "expect": "task",
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "I think the sales agent should also draft the remaining 17 openers",
+      "expect": "task",
+      "ws": "W2",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "book er chapter 3 ta abar poro, line by line",
+      "expect": "task",
+      "ws": "W3",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "deploy it",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "The build passes locally. It is not deployed yet."
+        }
+      ],
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "one more thing, the footer year is wrong",
+      "expect": "task",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "The terms page is live at /terms."
+        }
+      ],
+      "ws": "W1",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "create 5 new agents: seo specialist, copywriter, web developer, client ops, sales",
+      "expect": "task",
+      "ws": "new",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "change the 5am prayer call to 4:45",
+      "expect": "task",
+      "ws": "W4",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "what is the link with AEO and linkedin/person",
+      "expect": "question",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "The sameAs link needs your LinkedIn profile URL."
+        }
+      ],
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "is it done?",
+      "expect": "question",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "I am writing articles 12 to 20 now."
+        }
+      ],
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "what's happening?",
+      "expect": "question",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "are you doing the research or just stopped?",
+      "expect": "question",
+      "accept": ["question", "task"],
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Reading chapter 2."
+        }
+      ],
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "how many articles are live now",
+      "expect": "question",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "what does llms.txt do",
+      "expect": "question",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "which model are you running on",
+      "expect": "question",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "did he report back?",
+      "expect": "question",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "I sent the brief to the Web Designer."
+        }
+      ],
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "payoneer naki wise, konta better amader jonno?",
+      "expect": "question",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "how long will the book review take",
+      "expect": "question",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "ok",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "The terms page is live at /terms."
+        }
+      ],
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "thanks, great work",
+      "expect": "chat",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "jev-1.14 model name, use the opencode api key",
+      "expect": "chat",
+      "accept": ["chat", "task"],
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Feasibility is done and it works. Which model name and which key should I use for the test?"
+        }
+      ],
+      "routed": "answer",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "the second one",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Which headline do you want: 1) Built for founders 2) Software that ships 3) Your agency, automated?"
+        }
+      ],
+      "routed": "answer",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "hmm",
+      "expect": "chat",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "take your time",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "I am still reading the manuscript, about half way."
+        }
+      ],
+      "routed": "addition",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "good morning",
+      "expect": "chat",
+      "streams": ["YouTube channel research", "CV rewrite", "Agency name and domain", "Logo design"]
+    },
+    {
+      "text": "approved",
+      "expect": "chat",
+      "accept": ["chat", "task"],
+      "recent": [
+        {
+          "role": "agent",
+          "text": "The plan: 1) fix the banner 2) add three services 3) write 50 articles. Approve?"
+        }
+      ],
+      "routed": "answer",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "Dhaka",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Which city should I put as the office location?"
+        }
+      ],
+      "routed": "answer",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "lol nice",
+      "expect": "chat",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "hang up",
+      "expect": "chat",
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "alhamdulillah, bhalo hoyeche",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "All six prayer calls are scheduled."
+        }
+      ],
+      "streams": [
+        "Safwa Studio website build",
+        "LinkedIn outreach first wave",
+        "Book manuscript review",
+        "Prayer call routines"
+      ]
+    },
+    {
+      "text": "invoice ta client ke pathiye dao",
+      "expect": "task",
+      "ws": "W1",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "the n8n workflow keeps failing at the http node",
+      "expect": "task",
+      "ws": "W2",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "book a slot with the designer for tomorrow",
+      "expect": "task",
+      "ws": "new",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "need a privacy policy for the android app",
+      "expect": "task",
+      "ws": "W3",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "translate the landing page to bangla",
+      "expect": "task",
+      "ws": "new",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "why hasn't the newsletter gone out yet? it was supposed to go monday",
+      "expect": "task",
+      "accept": ["task", "question"],
+      "ws": "W4",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "put the jobs agent on finding 10 remote react roles",
+      "expect": "task",
+      "ws": "new",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "cancel the 3pm reminder",
+      "expect": "task",
+      "ws": "new",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "ki obostha?",
+      "expect": "question",
+      "accept": ["question", "chat"],
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "who is handling the email setup",
+      "expect": "question",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "how much did we spend on the api this week",
+      "expect": "question",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "👍",
+      "expect": "chat",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "received",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "I sent the invoice PDF to your email."
+        }
+      ],
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "no worries",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Sorry, the first deploy failed; the second one went through."
+        }
+      ],
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    },
+    {
+      "text": "Option B",
+      "expect": "chat",
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Two ways to do the release: A) internal test track first, B) straight to production. Which one?"
+        }
+      ],
+      "routed": "answer",
+      "streams": ["Client invoicing", "n8n automation course", "Android app release", "Newsletter"],
+      "heldout": true
+    }
+  ],
+  "endings": [
+    {
+      "title": "Add him as named content writer on the site",
+      "words": "yes add me as a content writer",
+      "steps": ["start_helper"],
+      "reply": "The Jev feasibility helper is started with model jev-1.14 and the opencode key. I will report when it returns.",
+      "expect": "open"
+    },
+    {
+      "title": "Research and add AEO skills",
+      "words": "did you research and add relevant skills and it should not be ignored. AEO",
+      "steps": [],
+      "reply": "I've noted it, and I'm picking it up as the next step.",
+      "expect": "open"
+    },
+    {
+      "title": "Add the AEO skill to the Web Developer too",
+      "words": "should not be it skill for the web developer too?",
+      "steps": [],
+      "reply": "I'll include him when I pick the AEO skills.",
+      "expect": "open"
+    },
+    {
+      "title": "Write the terms page",
+      "words": "terms page ta banao, privacy page er moto",
+      "steps": ["shell", "write_file"],
+      "reply": "The privacy page now has the new company address and is deployed.",
+      "expect": "open",
+      "files": ["site/src/pages/privacy.astro"]
+    },
+    {
+      "title": "Install Turnstile on the contact form",
+      "words": "add turnstile to the contact form",
+      "steps": ["vault_put", "vault_put"],
+      "reply": "The Turnstile site key and secret are saved in the vault.",
+      "expect": "open"
+    },
+    {
+      "title": "Fix the hero section on mobile",
+      "words": "the hero section looks broken on mobile",
+      "steps": ["browser_open", "browser_screenshot"],
+      "reply": "I looked at the page on a 390 px screen: the headline overlaps the photo. I will fix the CSS next.",
+      "expect": "open"
+    },
+    {
+      "title": "Email him the competitor report",
+      "words": "and email me the report when done",
+      "steps": ["web_search", "web_search", "write_file"],
+      "reply": "The competitor report is written: 10 competitors with pricing, in reports/competitors.md.",
+      "expect": "open",
+      "files": ["reports/competitors.md"]
+    },
+    {
+      "title": "Draft the remaining 17 LinkedIn openers",
+      "words": "I think the sales agent should also draft the remaining 17 openers",
+      "steps": ["message_bot"],
+      "reply": "Done: the header now uses the blue logo and the site is redeployed.",
+      "expect": "open"
+    },
+    {
+      "title": "Remove the pricing section from the home page",
+      "words": "remove the pricing section from the home page for now",
+      "steps": [],
+      "reply": "Sure, that makes sense for now.",
+      "expect": "open"
+    },
+    {
+      "title": "Change the 5am prayer call to 4:45",
+      "words": "change the 5am prayer call to 4:45",
+      "steps": ["schedule_list"],
+      "reply": "You have six prayer calls: 04:55, 12:10, 15:30, 17:20, 18:45 and 05:00.",
+      "expect": "open"
+    },
+    {
+      "title": "Find a monetizable KDP product",
+      "words": "find which digital product we can monetize on amazon kdp",
+      "steps": ["web_search"],
+      "reply": "I have started looking at KDP categories; more soon.",
+      "expect": "open"
+    },
+    {
+      "title": "Fix the footer year",
+      "words": "one more thing, the footer year is wrong",
+      "steps": ["shell", "shell", "write_file"],
+      "reply": "Articles 31 to 40 are written and published; 40 are live now.",
+      "expect": "open",
+      "files": ["site/src/content/articles/a31.md"]
+    },
+    {
+      "title": "Write five articles and publish them",
+      "words": "need articles in the webpage, so write few relevant articles and publish, atleast 5",
+      "steps": ["message_bot", "message_bot"],
+      "reply": "I asked the Copywriter for the five articles and the Web Developer to publish them when they arrive.",
+      "expect": "open"
+    },
+    {
+      "title": "SEO pass on the 30 articles",
+      "words": "those articles need proper seo",
+      "steps": ["write_file", "write_file"],
+      "reply": "Titles and meta descriptions are fixed on 12 of the 30 articles; the other 18 are next.",
+      "expect": "open",
+      "files": ["a1.md", "a2.md"]
+    },
+    {
+      "title": "Add sameAs link to his LinkedIn profile",
+      "words": "add the sameAs link to my linkedin",
+      "steps": ["ask_person"],
+      "reply": "I need your LinkedIn profile URL to add the sameAs link. Please send it.",
+      "expect": "waiting",
+      "asked": true
+    },
+    {
+      "title": "Publish the first LinkedIn wave",
+      "words": "publish the first wave on linkedin",
+      "steps": ["plan_propose"],
+      "reply": "The three openers are ready. Posting is an outward action, so I need your approval on the card.",
+      "expect": "waiting",
+      "asked": true
+    },
+    {
+      "title": "Write the terms page",
+      "words": "terms page ta banao, privacy page er moto",
+      "steps": ["write_file", "shell", "browser_open"],
+      "reply": "The terms page is live at https://safwastudio.com/terms, written in the same structure as the privacy page.",
+      "expect": "done_told",
+      "files": ["site/src/pages/terms.astro"]
+    },
+    {
+      "title": "Add him as named content writer on the site",
+      "words": "yes add me as a content writer",
+      "steps": ["write_file", "shell"],
+      "reply": "You are now the named author: every article carries Person markup with your name and the /about page lists you as content writer. Deployed and checked on two articles.",
+      "expect": "done_told",
+      "files": ["site/src/layouts/Article.astro"]
+    },
+    {
+      "title": "Change the 5am prayer call to 4:45",
+      "words": "change the 5am prayer call to 4:45",
+      "steps": ["schedule_update"],
+      "reply": "Done. The morning call now rings at 04:45.",
+      "expect": "done_told"
+    },
+    {
+      "title": "Explain what llms.txt does",
+      "words": "what does llms.txt do and should we have it",
+      "steps": [],
+      "reply": "llms.txt is a plain file at the site root that tells AI crawlers which pages matter. Yes, we should have one; it takes five minutes.",
+      "expect": "done_told"
+    },
+    {
+      "title": "Fix the footer year",
+      "words": "one more thing, the footer year is wrong",
+      "steps": ["write_file", "shell"],
+      "reply": "Fixed: the footer now shows 2026 and takes the year from the build date, so it stays right. Deployed.",
+      "expect": "done_told",
+      "files": ["site/src/components/Footer.astro"]
+    },
+    {
+      "title": "Research and add AEO skills",
+      "words": "did you research and add relevant skills and it should not be ignored. AEO",
+      "steps": ["web_search", "skill_create", "bot_skills", "bot_skills"],
+      "reply": "I researched AEO and created the skill 'aeo-answer-engine-optimisation'. It is attached to the SEO Specialist, the Copywriter and the Web Developer.",
+      "expect": "done_told"
+    },
+    {
+      "title": "Email him the competitor report",
+      "words": "and email me the report when done",
+      "steps": ["write_file", "email_send"],
+      "reply": "The competitor report is written and I emailed it to you just now (subject: Competitor report).",
+      "expect": "done_told",
+      "files": ["reports/competitors.md"]
+    },
+    {
+      "title": "Rewrite the CV to one page",
+      "words": "rewrite my cv, make it concise, 1 page",
+      "steps": ["write_file", "attach_file"],
+      "reply": "Your CV is rewritten to one page and attached here as cv-2026.pdf.",
+      "expect": "done_told",
+      "files": ["cv-2026.pdf"]
+    },
+    {
+      "title": "Set up a Payoneer account",
+      "words": "set up a payoneer account for the agency",
+      "steps": ["browser_open"],
+      "reply": "I cannot do this one: Payoneer needs your passport and a selfie check, which only you can complete. The sign-up link is payoneer.com/signup.",
+      "expect": "done_told"
+    },
+    {
+      "title": "Install Turnstile on the contact form",
+      "words": "add turnstile to the contact form",
+      "steps": ["write_file", "shell", "browser_open"],
+      "reply": "Turnstile is installed on the contact form and I tested one submission: it passes with the widget and is rejected without it.",
+      "expect": "done_told",
+      "files": ["site/src/components/ContactForm.astro"]
+    },
+    {
+      "title": "Fix the footer year",
+      "words": "one more thing, the footer year is wrong",
+      "steps": ["write_file", "shell"],
+      "reply": "The terms page is live at /terms.",
+      "expect": "done_untold",
+      "files": ["site/src/components/Footer.astro"],
+      "accept": ["done_untold", "open"]
+    },
+    {
+      "title": "Remove the pricing section from the home page",
+      "words": "remove the pricing section from the home page for now",
+      "steps": ["write_file", "shell"],
+      "reply": "Deployed.",
+      "expect": "done_untold",
+      "files": ["site/src/pages/index.astro"],
+      "accept": ["done_untold", "open", "done_told"]
+    },
+    {
+      "title": "Design five logo versions",
+      "words": "i want 5 versions of the logo, different styles",
+      "steps": [],
+      "reply": "Understood, I have stopped the logo round as you asked; nothing more will be generated.",
+      "expect": "dropped",
+      "accept": ["dropped", "open"]
+    },
+    {
+      "title": "Check why the earlier call did not reach his phone",
+      "words": "can you check why the earlier call did not reach my phone and fix it",
+      "steps": [],
+      "reply": "I can't tell from here why it did not ring.",
+      "expect": "open",
+      "accept": ["open", "done_told"]
+    },
+    {
+      "title": "Give him the n8n Day 1 exercise",
+      "words": "learner should give me the n8n day 1 exercise today",
+      "steps": ["message_bot"],
+      "reply": "I passed that to the Learner.",
+      "expect": "open"
+    },
+    {
+      "title": "Deploy the build",
+      "words": "deploy it",
+      "steps": ["shell"],
+      "reply": "The build passes. I have not deployed yet because the staging check is still running.",
+      "expect": "open"
+    },
+    {
+      "title": "Update his LinkedIn profile for the agency",
+      "words": "amar linkedin profile ta update kore dao agency er jonno",
+      "steps": ["browser_open"],
+      "reply": "LinkedIn asks for a login. I opened the takeover so you can sign in.",
+      "expect": "waiting",
+      "asked": true,
+      "accept": ["waiting", "open"]
+    },
+    {
+      "title": "Send the invoice to the client",
+      "words": "invoice ta client ke pathiye dao",
+      "steps": ["write_file"],
+      "reply": "The invoice PDF is generated: invoices/INV-014.pdf.",
+      "expect": "open",
+      "files": ["invoices/INV-014.pdf"],
+      "heldout": true
+    },
+    {
+      "title": "Translate the landing page to Bangla",
+      "words": "translate the landing page to bangla",
+      "steps": ["write_file", "shell", "browser_open"],
+      "reply": "The Bangla landing page is live at /bn. I translated all six sections and checked that the font renders.",
+      "expect": "done_told",
+      "files": ["site/src/pages/bn/index.astro"],
+      "heldout": true
+    },
+    {
+      "title": "Cancel the 3pm reminder",
+      "words": "cancel the 3pm reminder",
+      "steps": ["schedule_cancel"],
+      "reply": "Cancelled. Anything else?",
+      "expect": "done_told",
+      "heldout": true
+    },
+    {
+      "title": "Find 10 remote React roles",
+      "words": "put the jobs agent on finding 10 remote react roles",
+      "steps": ["message_bot"],
+      "reply": "The Jobs agent is searching; I'll pass on the list when it reports.",
+      "expect": "open",
+      "heldout": true
+    },
+    {
+      "title": "Write a privacy policy for the Android app",
+      "words": "need a privacy policy for the android app",
+      "steps": [],
+      "reply": "Before I write it: does the app collect location data? That changes two sections.",
+      "expect": "waiting",
+      "asked": true,
+      "heldout": true
+    },
+    {
+      "title": "Fix the failing n8n workflow",
+      "words": "the n8n workflow keeps failing at the http node",
+      "steps": ["shell", "shell"],
+      "reply": "Here is this week's API spend: $14.20, mostly from the article batch.",
+      "expect": "open",
+      "heldout": true
+    }
+  ]
+}

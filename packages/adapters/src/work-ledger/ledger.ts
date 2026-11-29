@@ -67,6 +67,8 @@ export interface WorkLedgerDeps {
 }
 
 const LIVE = [...WORK_ITEM_LIVE_STATES] as string[];
+/** The reason an item carries when its agent marked it done with `work_update`. */
+export const AGENT_DONE_REASON = "marked done by the agent";
 const vectorLiteral = (vector: readonly number[]) => `[${vector.join(",")}]`;
 
 export function textOfBlocks(blocks: readonly MessageBlock[]): string {
@@ -398,11 +400,20 @@ export interface WorkMessage {
     | undefined;
   /** Backfill: no chat line, no open-work item, the item's time is the message's. */
   backfill?: { at: Date } | undefined;
+  /** Decide (the judge is asked) and write nothing. */
+  dryRun?: boolean | undefined;
 }
 
 export type WorkIntakeOutcome =
   | { tracked: false; basis: string }
-  | { tracked: true; basis: string; itemId: string; created: boolean; carried?: boolean };
+  | {
+      tracked: true;
+      basis: string;
+      itemId: string;
+      created: boolean;
+      carried?: boolean;
+      title?: string;
+    };
 
 /** Routes the person settled by a tap or a listed option: never work of their own. */
 const CERTAIN_ANSWER_BASES = new Set(["reply_to_question", "question_option"]);
@@ -466,6 +477,8 @@ export async function recordWorkFromMessage(
   const answer = typeof judged.answer === "string" ? undefined : judged.answer;
   const title = (decision.basis !== "unjudged" && answer?.title) || fallbackWorkTitle(text);
   const now = message.backfill?.at ?? new Date();
+  if (message.dryRun)
+    return { tracked: true, basis: decision.basis, itemId: "", created: false, title };
 
   // A replacement of work in flight (override) is the same piece of work, redone: the items the
   // stopped or steered task carried move to the run that goes on with the message.
@@ -774,10 +787,16 @@ export async function noteRunEnded(
   const own = await prisma.workItem.findMany({
     where: {
       spaceId: run.spaceId,
-      state: { in: LIVE },
       OR: [
-        { runId: run.id },
-        ...(messageIds.length ? [{ sourceMessageId: { in: messageIds } }] : []),
+        {
+          state: { in: LIVE },
+          OR: [
+            { runId: run.id },
+            ...(messageIds.length ? [{ sourceMessageId: { in: messageIds } }] : []),
+          ],
+        },
+        // Marked done by the agent during this run (work_update): told only if the reply says so.
+        { state: "done_untold", runId: run.id, stateReason: AGENT_DONE_REASON },
       ],
     },
     orderBy: { createdAt: "asc" },
@@ -841,6 +860,8 @@ export async function noteRunEnded(
       waitingOnPerson: facts.waitingOnPerson === true,
       doneMinConfidence: config.doneMinConfidence,
     });
+    // The agent's own "done" is only ever upgraded to told, never reopened by the judge.
+    if (item.state === "done_untold" && decision.state !== "done_told") continue;
     // An orphan the run did not touch stays exactly as it was (stalled stays stalled).
     if (orphan && !["done_told", "done_untold", "dropped"].includes(decision.state)) continue;
     const closed = ["done_told", "done_untold", "dropped"].includes(decision.state);
@@ -850,7 +871,7 @@ export async function noteRunEnded(
       decision.state === "working" ||
       (typeof judged !== "string" && judged.handled !== "not_done");
     const changed = await prisma.workItem.updateMany({
-      where: { id: item.id, state: { in: LIVE } },
+      where: { id: item.id, state: { in: [...LIVE, "done_untold"] } },
       data: {
         state: decision.state,
         stateReason: decision.reason ?? null,
