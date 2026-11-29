@@ -18,6 +18,7 @@
 import { WORK_ITEM_LIVE_STATES } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { workLedgerConfig } from "./config.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -657,4 +658,57 @@ export async function ownerAttentionItems(
     ),
   ];
   return items.sort((a, b) => b.since.localeCompare(a.since)).slice(0, limit);
+}
+
+// --- Integration 1129 part 2 (FORK.md 1.51): decisions, inbox items and files name the work ----
+
+/**
+ * The one tracked work item a run carries (its `runId`), newest first when it carries several.
+ * Undefined when the ledger is off, the run carries none, or the read fails: a link is never
+ * worth a failed decision.
+ */
+export async function workItemIdOfRun(db: Db, runId: string): Promise<string | undefined> {
+  if (!workLedgerConfig().enabled) return undefined;
+  try {
+    const row = await db.workItem.findFirst({
+      where: { runId },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      select: { id: true },
+    });
+    return row?.id;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Files attached to a run's reply after the reply was out (the auto-attach, 1.47): each names
+ * the work item the run carried, and the item lists them with its result. With several items on
+ * one run, the one whose result this reply is; with none of them reported yet, the newest.
+ */
+export async function linkRunArtifactsToWork(
+  db: Db,
+  input: { runId: string; messageId: string; artifactIds: readonly string[] },
+): Promise<string | undefined> {
+  if (!workLedgerConfig().enabled || input.artifactIds.length === 0) return undefined;
+  const items = await db.workItem.findMany({
+    where: { runId: input.runId },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    select: { id: true, resultMessageId: true, resultArtifactIds: true },
+  });
+  const item = items.find((row) => row.resultMessageId === input.messageId) ?? items[0];
+  if (!item) return undefined;
+  await db.artifact.updateMany({
+    where: { id: { in: [...input.artifactIds] }, workItemId: null },
+    data: { workItemId: item.id },
+  });
+  const ids = [...new Set([...item.resultArtifactIds, ...input.artifactIds])];
+  if (ids.length !== item.resultArtifactIds.length)
+    await db.workItem.update({ where: { id: item.id }, data: { resultArtifactIds: ids } });
+  getLogger().info("work.files_linked", {
+    "work.item": item.id,
+    "run.id": input.runId,
+    "work.files": input.artifactIds.length,
+  });
+  return item.id;
 }

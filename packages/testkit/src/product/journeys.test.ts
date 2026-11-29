@@ -4239,6 +4239,116 @@ describeJourneys("required product journeys", () => {
       }
     });
 
+    // Integration 1129 (FORK.md 1.51): what waits on him outside a question card is in the same
+    // inbox, answered there with one tap through the feature's own procedure; decisions, inbox
+    // items and the work ledger name each other.
+    it("46h: a brief that waits for him is an inbox item; one tap approves it; the asking run's work item is named", async () => {
+      const { port } = judgeServer!.address() as AddressInfo;
+      const keys = {
+        BRIEF_GATE_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
+        BRIEF_GATE_JUDGE_MODEL: "fixture",
+        BRIEF_GATE_JUDGE_TIMEOUT_MS: "5000",
+        DIRECTION_CHANGE_JUDGE_TIMEOUT_MS: "5000",
+      };
+      const before = Object.fromEntries(Object.keys(keys).map((key) => [key, process.env[key]]));
+      Object.assign(process.env, keys);
+      type Shown = Item & {
+        blockKind: string;
+        blocked: string | null;
+        workItemId: string | null;
+        work?: { id: string; title: string; state: string } | null;
+      };
+      try {
+        const { cookie, bot, chat } = await newChief("Inbox Brief");
+        await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+        // Large, taste-bound work: the agent writes its brief, which waits for his approval.
+        await sendAndWait(app, cookie, bot.id, "zz-large zz-brief the agency site");
+        const cards = async () =>
+          (await prisma.message.findMany({ where: { threadId: chat.id, role: "bot" } })).flatMap(
+            (row) =>
+              (
+                storedMessageBlocks(row) as Array<{
+                  kind?: string;
+                  briefId?: string;
+                  status?: string;
+                  view?: string;
+                }>
+              ).filter((block) => block.kind === "brief"),
+          );
+        await waitForDatabase(async () => (await cards()).length === 1);
+        const briefId = (await cards())[0]!.briefId!;
+        let open: Shown[] = [];
+        await waitForDatabase(async () => {
+          open = (await rpc<Shown[]>(app, cookie, "inbox/list", { state: "open" })).filter(
+            (item) => item.kind === "brief",
+          );
+          return open.length === 1;
+        });
+        expect(open[0]).toMatchObject({
+          kind: "brief",
+          blockKind: "brief_approval",
+          rule: "must_ask",
+          options: [
+            { id: "approve", label: "Approve" },
+            { id: "skip", label: "Skip the brief, just build" },
+          ],
+        });
+        // The card itself is not a second, chat-only item, and a second read makes no second item.
+        const all = await rpc<Shown[]>(app, cookie, "inbox/list", { state: "open" });
+        expect(all.filter((item) => item.kind === "chat")).toEqual([]);
+        expect(all.filter((item) => item.kind === "brief")).toHaveLength(1);
+        // It says what work is blocked, and the brief and the work item name the inbox item.
+        expect(open[0]!.blocked).toBeTruthy();
+        const linked = await prisma.$queryRawUnsafe<
+          Array<{ inboxItemId: string | null; workItemId: string | null }>
+        >(`SELECT "inboxItemId", "workItemId" FROM "briefs" WHERE "id" = $1`, briefId);
+        expect(linked[0]!.inboxItemId).toBe(open[0]!.id);
+        if (linked[0]!.workItemId) {
+          expect(open[0]!.workItemId).toBe(linked[0]!.workItemId);
+          expect(open[0]!.work).toMatchObject({ id: linked[0]!.workItemId });
+          const work = await rpc<{ item: { inboxItemId: string | null; files?: unknown[] } }>(
+            app,
+            cookie,
+            "work/get",
+            { id: linked[0]!.workItemId },
+          );
+          expect(work.item.inboxItemId).toBe(open[0]!.id);
+          expect(work.item.files).toEqual([]);
+        }
+        // An answer that names no action leaves it open.
+        await expect(rpc(app, cookie, "inbox/answer", { id: open[0]!.id })).rejects.toThrow();
+        // One tap: the brief is approved through the briefs procedure, as on its card.
+        const answered = await rpc<Shown>(app, cookie, "inbox/answer", {
+          id: open[0]!.id,
+          optionId: "approve",
+        });
+        expect(answered).toMatchObject({ state: "answered", answer: "Approve" });
+        await waitForDatabase(async () =>
+          (await cards()).some((card) => card.status === "approved"),
+        );
+        const brief = await prisma.$queryRawUnsafe<Array<{ state: string }>>(
+          `SELECT "state" FROM "briefs" WHERE "id" = $1`,
+          briefId,
+        );
+        expect(brief[0]!.state).toBe("locked_by_owner");
+        // His answer is in the decision log, and nothing of this brief's approval waits any more.
+        const mine = await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "by_you" });
+        expect(mine.some((row) => row.choice === "Approve")).toBe(true);
+        await waitForDatabase(
+          async () =>
+            (await rpc<Shown[]>(app, cookie, "inbox/list", { state: "open" })).filter(
+              (item) => item.blockKind === "brief_approval",
+            ).length === 0,
+        );
+        await rpc(app, cookie, "threads/stop", { botId: bot.id }).catch(() => undefined);
+      } finally {
+        for (const [key, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    });
+
     // Integration 1129: the reply never waits for the reading of it, and the "finished"
     // notification waits for it only REPLY_JUDGE_PUSH_WAIT_MS, then goes out by the earlier rule.
     it("46f: a slow reply judge delays neither the reply nor, past its wait, the one finish notice", async () => {

@@ -1,4 +1,5 @@
 // Fork (FORK.md 1.46): decision rights, the decision log, the owner's inbox, the push policy.
+export * from "./attention.js";
 export * from "./config.js";
 export * from "./continuation.js";
 export * from "./decide.js";

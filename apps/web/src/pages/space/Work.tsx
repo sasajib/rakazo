@@ -165,7 +165,9 @@ export function WorkPage() {
         {working.length > 0 ? (
           <p className="text-body-sm text-muted-foreground">{t`Parts with: ${holders}`}</p>
         ) : null}
-        {item.resultMessageId || item.resultArtifactIds.length > 0 ? (
+        {item.resultMessageId ||
+        item.resultArtifactIds.length > 0 ||
+        (item.files ?? []).length > 0 ? (
           <p className="flex flex-wrap gap-x-3 text-body-sm">
             {item.resultMessageId ? (
               <Link
@@ -175,18 +177,40 @@ export function WorkPage() {
                 <Trans>Result</Trans>
               </Link>
             ) : null}
-            {item.resultArtifactIds.map((artifactId, index) => {
-              const number = index + 1;
-              return (
-                <Link
-                  key={artifactId}
-                  className="underline underline-offset-2"
-                  to={`/app/artifacts/${artifactId}`}
-                >
-                  {t`File ${number}`}
-                </Link>
-              );
-            })}
+            {(item.files ?? []).length > 0
+              ? (item.files ?? []).map((file) => (
+                  <Link
+                    key={file.id}
+                    data-testid="work-item-file"
+                    className="underline underline-offset-2"
+                    to={`/app/files/${file.id}`}
+                  >
+                    {file.name}
+                  </Link>
+                ))
+              : item.resultArtifactIds.map((artifactId, index) => {
+                  const number = index + 1;
+                  return (
+                    <Link
+                      key={artifactId}
+                      className="underline underline-offset-2"
+                      to={`/app/artifacts/${artifactId}`}
+                    >
+                      {t`File ${number}`}
+                    </Link>
+                  );
+                })}
+          </p>
+        ) : null}
+        {item.inboxItemId && (live || item.state === "stalled") ? (
+          <p className="text-body-sm">
+            <Link
+              data-testid="work-item-waiting"
+              className="font-medium underline underline-offset-2"
+              to={`/app/inbox?item=${encodeURIComponent(item.inboxItemId)}`}
+            >
+              <Trans>Waiting on you</Trans>
+            </Link>
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2 pt-1">

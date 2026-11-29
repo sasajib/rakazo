@@ -52,6 +52,8 @@ export const WorkItemSchema = z.object({
   /** The reply that reported the result, and the files it attached. */
   resultMessageId: z.string().nullable(),
   resultArtifactIds: z.array(z.string()),
+  /** Integration 1129: the files of this work (the result's, and those made under it), by name. */
+  files: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   workstreamId: z.string().nullable(),
   nudges: z.number().int(),
   stalledAt: z.string().nullable(),

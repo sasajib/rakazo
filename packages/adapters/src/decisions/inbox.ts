@@ -16,7 +16,13 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
 import type { InboxAsker, InboxCard, InboxKind, InboxOption, ResolvedDecision } from "@rakazo/core";
-import { inboxCardOf, inboxCompareText, inboxItemPushesNow, matchingOption } from "@rakazo/core";
+import {
+  ATTENTION_INBOX_KINDS,
+  inboxCardOf,
+  inboxCompareText,
+  inboxItemPushesNow,
+  matchingOption,
+} from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
@@ -90,6 +96,8 @@ export interface TrackInput {
   /** The decision judge's reading, when the question went through it. */
   verdict?: ResolvedDecision | undefined;
   askedAt?: Date | undefined;
+  /** Integration 1129: the tracked work item the asking run carries, when it has one. */
+  workItemId?: string | null | undefined;
 }
 
 export interface TrackResult {
@@ -219,9 +227,17 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
     blocked: verdict?.blocked || null,
     costOfDelay: verdict?.costOfDelay ?? "medium",
     askers: [asker],
+    workItemId: input.workItemId ?? card.workItemId ?? null,
     embedding,
     createdAt: input.askedAt,
   });
+  if (item.workItemId)
+    await deps.prisma.workItem
+      .updateMany({
+        where: { id: item.workItemId, spaceId: input.spaceId },
+        data: { inboxItemId: item.id },
+      })
+      .catch(() => undefined);
   getLogger().info("inbox.created", {
     "inbox.item_id": item.id,
     "inbox.kind": item.kind,
@@ -347,6 +363,15 @@ export interface InboxAnswerHooks {
   /** Send the owner's answer into the chat of a prose ask, marked as coming from the inbox. */
   prose?(asker: InboxAsker, text: string, item: InboxItemRow): Promise<void>;
   plan?(asker: InboxAsker, optionId: string, text: string | undefined): Promise<void>;
+  /**
+   * Integration 1129: an item of the attention kinds (brief, direction, work) is answered through
+   * its own feature's procedure. Returns false when the answer could not be applied.
+   */
+  attention?(
+    asker: InboxAsker,
+    item: InboxItemRow,
+    answer: { optionId?: string | undefined; text?: string | undefined },
+  ): Promise<boolean>;
   skill?(asker: InboxAsker, optionId: string): Promise<void>;
 }
 
@@ -373,6 +398,10 @@ async function answerAsker(
       if (!hooks.prose) return false;
       await hooks.prose(asker, spoken, item);
       return true;
+    }
+    if (ATTENTION_INBOX_KINDS.has(item.kind)) {
+      if (!hooks.attention) return false;
+      return await hooks.attention(asker, item, { optionId: answer.optionId, text: answer.text });
     }
     if (item.kind === "plan") {
       if (!hooks.plan || !asker.refId) return false;
@@ -470,6 +499,9 @@ export async function answerInboxItem(
       : undefined;
   if (memoryAnswers && !memoryAnswers.size)
     throw new InboxError("bad_option", 'Pick an option, or answer like "1 yes, 2 no".');
+  // An item of the attention kinds acts on its own feature: without an action it stays open.
+  if (ATTENTION_INBOX_KINDS.has(item.kind) && !input.optionId && !input.text?.trim())
+    throw new InboxError("bad_option", "Pick one of the options.");
   // Claim the item first: a second answer racing this one finds it closed.
   const claimed = await store.updateItem(
     input.spaceId,
@@ -504,6 +536,17 @@ export async function answerInboxItem(
       ));
     if (took) reached += 1;
     askers.push({ ...asker, state: "answered" });
+  }
+  // The feature refused the answer (an unknown direction, a brief that moved on): the item is
+  // his to answer again, not closed on nothing.
+  if (ATTENTION_INBOX_KINDS.has(item.kind) && reached === 0 && input.via !== "chat") {
+    await store.updateItem(input.spaceId, item.id, {
+      state: "open",
+      answer: null,
+      answeredAt: null,
+      answeredVia: null,
+    });
+    throw new InboxError("bad_option", "That answer could not be applied.");
   }
   if (memoryAnswers) await applyMemoryCheckAnswer(deps, item, memoryAnswers);
   const decision = await store.insertDecision({
@@ -665,7 +708,9 @@ export async function refreshInboxItem(
   hooks: InboxAnswerHooks = {},
 ): Promise<InboxItemRow> {
   const config = deps.config ?? decisionsConfig();
-  if (item.state !== "open" || item.kind === "memory") return item;
+  // The attention kinds have no card to follow: the attention read opens and closes them.
+  if (item.state !== "open" || item.kind === "memory" || ATTENTION_INBOX_KINDS.has(item.kind))
+    return item;
   const store = createDecisionStore(deps.prisma);
   let askers = item.askers;
   let changed = false;

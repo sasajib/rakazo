@@ -930,6 +930,25 @@ export async function noteRunEnded(
       closed ||
       decision.state === "working" ||
       (typeof judged !== "string" && judged.handled !== "not_done");
+    // Integration 1129: files attached to the reply after it was read here (the auto-attach is
+    // not waited for) belong to the result too.
+    const resultFiles =
+      decision.result && evidence
+        ? [
+            ...new Set([
+              ...evidence.artifactIds,
+              ...(evidence.replyMessageId
+                ? await prisma.artifact
+                    .findMany({
+                      where: { messageId: evidence.replyMessageId, runId: run.id },
+                      select: { id: true },
+                    })
+                    .then((rows) => rows.map((row) => row.id))
+                    .catch(() => [] as string[])
+                : []),
+            ]),
+          ]
+        : [];
     const changed = await prisma.workItem.updateMany({
       where: { id: item.id, state: { in: [...LIVE, "done_untold"] } },
       data: {
@@ -940,13 +959,20 @@ export async function noteRunEnded(
         // Progress is something done: an ending that did nothing does not restart the clock.
         ...(didSomething ? { lastProgressAt: now } : {}),
         ...(decision.result && evidence
-          ? { resultMessageId: evidence.replyMessageId, resultArtifactIds: evidence.artifactIds }
+          ? { resultMessageId: evidence.replyMessageId, resultArtifactIds: resultFiles }
           : {}),
         ...(decision.state === "stalled" ? { stalledAt: now } : { stalledAt: null }),
         ...(closed ? { closedAt: now } : {}),
       },
     });
     if (changed.count === 0) continue;
+    if (resultFiles.length)
+      await prisma.artifact
+        .updateMany({
+          where: { id: { in: resultFiles }, workItemId: null },
+          data: { workItemId: item.id },
+        })
+        .catch(() => undefined);
     moved.push({ id: item.id, state: decision.state });
     getLogger().info("work.item_moved", {
       "work.item_id": item.id,

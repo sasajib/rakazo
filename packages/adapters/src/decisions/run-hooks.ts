@@ -32,6 +32,7 @@ import { isStrategicInitiativeRun } from "../routines/strategic-initiative.js";
 import type { RunContext } from "../runs/assembly/run-context.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { notifyRun } from "../runs/lifecycle/run-notifications.js";
+import { workItemIdOfRun } from "../work-ledger/links.js";
 import { decisionsConfig } from "./config.js";
 import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.js";
 import { decidePending } from "./decide.js";
@@ -101,6 +102,7 @@ export async function decideAskForOwner(
         botId: ctx.bot.id,
         threadId: ctx.thread.id,
         runId: ctx.runId,
+        workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
         pending: {
           source: "ask_tool",
           question: redactSecrets(ask.question, ctx.secrets),
@@ -151,6 +153,7 @@ export async function afterAskPosted(ctx: RunContext): Promise<{ push: boolean }
         runId: ctx.runId,
         messageId: message.id,
         card,
+        workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
         verdict,
         askedAt: message.createdAt,
       });
@@ -295,6 +298,7 @@ export async function settleFinalReply(
                   threadId: run.threadId,
                   runId: ctx.runId,
                   messageId: last.id,
+                  workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
                   pending: {
                     source: "final_reply",
                     question: answer.question,
@@ -348,6 +352,7 @@ export async function settleFinalReply(
             threadId: run.threadId,
             runId: ctx.runId,
             messageId: last.id,
+            workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
             card: {
               kind: "prose",
               blockKind: "prose",

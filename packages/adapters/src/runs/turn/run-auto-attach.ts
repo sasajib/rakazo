@@ -41,6 +41,7 @@ import { readComputerFileWhole, statComputerFile } from "../../files/computer-fi
 import { judgeDeliverables } from "../../files/deliverable-judge.js";
 import { forgetRunWrittenPaths, runWrittenPaths } from "../../files/run-produced-files.js";
 import type { FetchLike } from "../../memory-ledger/embeddings.js";
+import { linkRunArtifactsToWork } from "../../work-ledger/links.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { botStoredPath } from "../tools/run-tools-files.js";
 
@@ -336,6 +337,12 @@ export async function autoAttachRunFiles(
       "artifacts space change signal",
       deps.events.publishSpaceChange?.(run.spaceId, "artifacts"),
     );
+    // Integration 1129: the files name the tracked work the run carried, and the work lists them.
+    await linkRunArtifactsToWork(deps.prisma, {
+      runId: run.id,
+      messageId: reply.message.id,
+      artifactIds: rows.map((row) => row.id),
+    }).catch((error) => getLogger().warn("work.files_link_failed", { error: String(error) }));
   }
   log({
     "attach.candidates": candidates.length,

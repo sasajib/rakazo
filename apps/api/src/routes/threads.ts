@@ -81,6 +81,7 @@ import { stopThreadRuns } from "../threads/thread-stop.js";
 import { takeoverReleaser } from "../threads/thread-takeover.js";
 import type { ThreadTarget } from "../threads/thread-target.js";
 import { resolveThreadTarget, threadHead } from "../threads/thread-target.js";
+import { createWorkLedgerService } from "../work/work-ledger.js";
 import type { RouterContext } from "./context.js";
 import {
   botsRunOwnModels,
@@ -162,6 +163,24 @@ export function threadsRoutes(ctx: RouterContext) {
         signal: new AbortController().signal,
       }),
   );
+  // Integration 1129: the work ledger's own actions, for inbox items about stalled or parked work
+  // (the same service routes/memory.ts serves `work/*` with).
+  const workLedger = createWorkLedgerService(deps.prisma, {
+    ledger: { events: deps.events, jobs: deps.jobs },
+    send: async (actor, input) => {
+      const sent = await sendAsUser(deps, actor, {
+        botId: input.botId,
+        text: input.text,
+        workItemId: input.workItemId,
+        leaveCards: true,
+      });
+      const run = await deps.prisma.run.findUnique({
+        where: { id: sent.runId },
+        select: { threadId: true },
+      });
+      return { runId: sent.runId, threadId: run?.threadId ?? "" };
+    },
+  });
   // Fork (FORK.md 1.46): decision rights, the decision log, the owner's inbox (bots/decisions.ts).
   const skillLearning = createSkillLearningService({
     prisma: deps.prisma,
@@ -175,6 +194,9 @@ export function threadsRoutes(ctx: RouterContext) {
     {
       decidePlan: (actor, input) => plans.decide(actor, input),
       decideSkill: (actor, input) => skillLearning.decide(actor, input),
+      // Integration 1129: inbox items of the attention kinds are answered through these.
+      briefs,
+      work: workLedger,
     },
   );
   return {

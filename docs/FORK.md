@@ -2933,13 +2933,31 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      judge reads it as substantial or taste-bound; when the judge names the locked brief's key in `covered_by` (the
      brief covers what is asked) the agent decides (`decide_notify`, basis `covered`). The owner facts (money,
      outward, account, irreversible, only he knows) still win over a covering brief.
+  4. *One inbox for everything that waits on him; the features name each other.* `decisions/attention.ts`
+     `ingestOwnerAttention` turns the work ledger's one read (`ownerAttentionItems`, 1.50) into inbox items of three
+     new kinds: `brief` (approval: Approve / Skip the brief; directions: one option per direction, free text = his
+     own reference; budget: Continue / Stop), `direction` (Apply as recommended / Not a change of direction), `work`
+     (stalled: send again / done / drop; a workstream the cap parked: now / drop). An item is recognised by its
+     asker's `refId`, carries the row to act on (`targetId`), the work item (`workItemId`) and what is blocked; the
+     brief, the direction change and the work item get its id (`inboxItemId`). A thing that no longer waits closes
+     its item. Fed by the worker's work-ledger pass (`onOwnerAttention` in `apps/worker/src/index.ts`) and by
+     `inbox/list` itself, so the list is current. One tap is the feature's own procedure
+     (`InboxAnswerHooks.attention` in `apps/api/src/bots/decisions.ts`: `briefs.decide` / `pick` / `budget` /
+     `decideDirectionChange`, `work.update`, `workstreams.update`); an answer the feature refuses leaves the item
+     open. Brief and direction cards are no longer also chat-only items (`inboxCardOf` returns nothing for them).
+     Decisions and question items carry `workItemId` when the asking run carries a work item (`workItemIdOfRun`);
+     files attached to a reply name the work item and are listed by it (`linkRunArtifactsToWork`, and the ending
+     judge's write unions files attached after it read the reply). `work/*` returns `files` (id, name);
+     `inbox/*` returns `work` (id, title, state). Web: the Work page lists an item's files by name and links
+     "Waiting on you" to its inbox item; the inbox item names the work that waits.
 - **Env (name = default):** `DECISION_JUDGE_HEDGE_MS` = 3000; `BRIEF_GATE_FIRST_CALL_WAIT_MS` = 0 (a value of the judge's limit or more restores "always
   wait for the verdict"), `REPLY_JUDGE_PUSH_WAIT_MS` = 6000.
 - **Measured (20 real calls, glm endpoint of the deployment, load 3-5):** first model call waits for the two judges
   p50 2 ms, p90 9 ms, max 40 ms (before: p50 4493, p90 6298, max 8046 ms). Both verdicts are there after p50 4.1 s,
   p90 7.6 s: that is what a first producing tool call or hand-off can wait at most. Script:
   `packages/adapters/src/briefs/eval/first-call-wait.ts`.
-- **Guarding tests:** `decisions/judge.test.ts` (7: budget classes, one call, retry on failure / unreadable, two
+- **Guarding tests:** journey `46h` (brief -> inbox item through `inbox/list`, links both ways, one tap approves
+  through the briefs procedure, the decision log); `decisions.postgres.test.ts` (attention ingest); `decisions/judge.test.ts` (7: budget classes, one call, retry on failure / unreadable, two
   failures = fallback + log line without content, hedge, limit); `core decisions.test.ts` (plan approval: 12 cases of
   step 3b; the judge's input and the two parsed facts); journey `46g`; `briefs.postgres.test.ts` "a slow gate judge does not hold the first model call" (1.5 s fake
   judge: assembly returns in under 1.2 s with no verdict, reporting tool not held, first producing call refused once,

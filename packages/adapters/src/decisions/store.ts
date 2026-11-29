@@ -166,6 +166,7 @@ function toAsker(value: unknown): InboxAsker | undefined {
     ...(typeof record.runId === "string" ? { runId: record.runId } : {}),
     ...(typeof record.messageId === "string" ? { messageId: record.messageId } : {}),
     ...(typeof record.refId === "string" ? { refId: record.refId } : {}),
+    ...(typeof record.targetId === "string" ? { targetId: record.targetId } : {}),
     state: oneOf(record.state, ["waiting", "answered", "retired"] as const, "waiting"),
     askedAt: typeof record.askedAt === "string" ? record.askedAt : new Date(0).toISOString(),
   };
