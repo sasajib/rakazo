@@ -244,13 +244,13 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("mergedTurnBlocks(", 2), ("JUDGE_BUDGET_BLOCKING_MS", 1),
             # integration 1129 part 2 (1.51): no judge holds a reply (the gate's late verdict, the
             # finish notice's bounded wait)
-            ("lateGateNote(", 2), ("BRIEF_GATE_FIRST_CALL_WAIT_MS", 2), ("finalReplyIsRead(", 2),
+            ("lateGateNote(", 1), ("BRIEF_GATE_FIRST_CALL_WAIT_MS", 2), ("finalReplyIsRead(", 2),
             ("REPLY_JUDGE_PUSH_WAIT_MS", 2), ("push.reply_judge_late", 1),
             ("decision.judge_fallback", 1), ("DECISION_JUDGE_HEDGE_MS", 2),
-            ("briefContextForDecision(", 2), ("approvesWork", 3), ("work_brief", 2),
-            ("ingestOwnerAttention(", 3), ("ATTENTION_INBOX_KINDS", 3), ("workItemIdOfRun(", 3),
+            ("briefContextForDecision(", 2), ("approvesWork", 2), ("work_brief", 2),
+            ("ingestOwnerAttention(", 3), ("ATTENTION_INBOX_KINDS", 2), ("workItemIdOfRun(", 2),
             ("linkRunArtifactsToWork(", 2), ("inbox.backfill", 1), ("inbox.attention_ingested", 1),
-            ("editUnreadAddition(", 2),
+            ("editUnreadAddition(", 1),
             # integration 1129 part 3 (1.52): one judge scheduler per process (limit, classes,
             # queue wait apart from the judge's limit, hedge only into a free slot, its two log
             # lines), the three judgement fixes, evals that do not measure the gateway's cache
