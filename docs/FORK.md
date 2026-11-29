@@ -1962,6 +1962,13 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   promises more work in the first person (future tense, "I'm continuing with / moving on to …") is a promise; any
   other promising or future wording is `unclear` and goes to the existing judge (`OPEN_WORK_JUDGE_INSTRUCTIONS` gains
   one line: a report of results that restates their work is finished work), whose failure default is none.
+- **P1 log (live test 1129a N1; `chatProgressReader`, `chatProgressCounts`):** the reader logs
+  `run.chat_progress_sent` for every block it hands to a turn (`chat_progress.when` resume|steering, `.bytes`,
+  `.tasks` = other tasks listed, `.answers` = answers listed as already given; `run.id`, `thread.id`, `bot.id`;
+  never the text) and `run.chat_progress_none` for a resume that got no block (`chat_progress.why`
+  `nothing_else_in_chat` | `unreadable`). Nothing is logged for steering with an unchanged state or with the
+  snapshot off. The line is written where the block is returned to the runtime; Pi appends it to the turn in the
+  next statement (`pi-runtime.ts`, unchanged).
 - **Env:** none new. `CHAT_PROGRESS_SNAPSHOT=0` also turns P1 off. No migration.
 - **Tests:** `testkit/src/runtime/resume-progress.postgres.test.ts` (the live R2b sequence through the real executor,
   the Pi runtime, its saved turn and the routing judge fixture: ask_user -> a routed side task answers -> answer ->

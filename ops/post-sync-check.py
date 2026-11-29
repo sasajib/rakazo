@@ -196,7 +196,9 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # resume and progress follow-ups (1.43b): a resumed turn gets the chat's state now; only
             # finished steps' files count; a result run's report restating its work is no promise
             ("chatProgressReader(", 2), ("request.chatProgress?.(", 1), ("chatProgressUpdate(", 1),
-            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1)]
+            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1),
+            # the resume block's delivery is logged (live 1129a N1)
+            ("run.chat_progress_sent", 2), ("chatProgressCounts(", 1)]
 results = []
 
 
