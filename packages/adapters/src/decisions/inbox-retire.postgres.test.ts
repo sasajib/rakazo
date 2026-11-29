@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { MessageBlock } from "@rakazo/contracts";
 import type { ResolvedDecision, WorkEndingAnswer, WorkNoteAnswer } from "@rakazo/core";
-import { NO_DECISION_FLAGS } from "@rakazo/core";
+import { NO_DECISION_FLAGS, TAKEOVER_COMPUTER_PENDING_STATE } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { createDb, createThreadMessage, runAsSystem, runAsTenant } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,6 +16,7 @@ import { updateWork } from "../work-ledger/service.js";
 import { runWorkLedgerPass } from "../work-ledger/stall-watch.js";
 import { ingestOwnerAttention } from "./attention.js";
 import { decisionsConfig } from "./config.js";
+import { refreshInboxItem } from "./inbox.js";
 import type { RecheckDeps } from "./recheck.js";
 import { filedOnJudgeTimeout, recheckSpaceInbox } from "./recheck.js";
 import type { InboxItemRow } from "./store.js";
@@ -363,6 +364,143 @@ describePostgres("inbox items follow their work and are re-read (PostgreSQL, 1.5
     expect((await stateOf(w, offCard.id)).state).toBe("open");
     row = await stateOf(w, offCard.id);
     expect(row.askers[0]?.state).toBe("waiting");
+  });
+
+  it("live D11/D6/D5: a cancelled run's chat card goes, a removed queued task is dropped, an edited one is judged on his new words", async () => {
+    const w = await world();
+    // D11: a takeover card whose run was cancelled is retired on the next refresh.
+    const chatCard = (runId: string) =>
+      system(async () => {
+        const card = await createThreadMessage(prisma, {
+          threadId: w.threadId,
+          role: "bot",
+          botId: w.botId,
+          runId,
+          blocks: [
+            { kind: "computer", state: TAKEOVER_COMPUTER_PENDING_STATE, text: "Take control?" },
+          ] as MessageBlock[],
+        });
+        return createDecisionStore(prisma).insertItem({
+          spaceId: w.spaceId,
+          userId: w.userId,
+          kind: "chat",
+          blockKind: "takeover",
+          title: "t",
+          question: "Take control of the browser?",
+          rule: "must_ask",
+          class: null,
+          askers: [
+            {
+              botId: w.botId,
+              threadId: w.threadId,
+              state: "waiting",
+              askedAt: new Date().toISOString(),
+              runId,
+              messageId: card.id,
+            },
+          ],
+          workItemId: null,
+        });
+      });
+    // The card is written while its run waits (the DB refuses a card on an ended run), then the
+    // run is cancelled.
+    const cancelledRun = await run(w, "waiting_takeover");
+    const takeover = await chatCard(cancelledRun.id);
+    await system(() =>
+      prisma.run.update({ where: { id: cancelledRun.id }, data: { status: "cancelled" } }),
+    );
+    const stillWaits = await chatCard((await run(w, "waiting_takeover")).id);
+    await system(() => refreshInboxItem(inbox(), takeover));
+    await system(() => refreshInboxItem(inbox(), stillWaits));
+    expect((await stateOf(w, takeover.id)).state).toBe("retired");
+    // The same card whose run still waits for him stays.
+    expect((await stateOf(w, stillWaits.id)).state).toBe("open");
+
+    // D6: he removed the queued message; the run's cancellation ends its item as dropped by him
+    // (no stall, nothing to tell), also when the item was written after the removal.
+    forgetWorkEndingVerdicts();
+    const removedMsg = await say(w, "Write zq-b.txt");
+    await system(() =>
+      prisma.message.update({ where: { id: removedMsg.id }, data: { queueState: "removed" } }),
+    );
+    const removedRun = await run(w, "cancelled", "user", removedMsg.id);
+    const late = await work(w, {
+      state: "working",
+      stalledAt: null,
+      runId: removedRun.id,
+      sourceMessageId: removedMsg.id,
+    });
+    const lateCard = await item(w, { workItemId: late.id, kind: "prose" });
+    let judgedOn = "";
+    await system(() =>
+      noteRunEnded(
+        {
+          prisma,
+          config: ledger,
+          endingJudge: async (_input: string) => {
+            judgedOn = "called";
+            const answer: WorkEndingAnswer = {
+              handled: "not_done",
+              reported: false,
+              confidence: 0.9,
+              progress: "",
+            };
+            return { answer, ms: 1 };
+          },
+        },
+        removedRun,
+        { status: "cancelled", statusReason: "removed from the queue" },
+      ),
+    );
+    const lateRow = await system(() =>
+      prisma.workItem.findUniqueOrThrow({ where: { id: late.id } }),
+    );
+    expect(lateRow.state).toBe("dropped");
+    expect(lateRow.stalledAt).toBeNull();
+    expect(lateRow.stallToldAt).not.toBeNull();
+    expect((await stateOf(w, lateCard.id)).state).toBe("retired");
+    void judgedOn;
+
+    // D5: he edited a waiting task; the ending judge reads the edited brief, not his first words.
+    forgetWorkEndingVerdicts();
+    const first = await say(w, "Write zq-a.txt with a haiku");
+    await system(() =>
+      prisma.message.update({ where: { id: first.id }, data: { queueState: "edited" } }),
+    );
+    const editedRun = await run(w, "completed", "user", first.id);
+    await system(() =>
+      prisma.task.update({
+        where: { id: editedRun.taskId },
+        data: { prompt: "Write zq-limerick.txt with a limerick" },
+      }),
+    );
+    await say(w, "Done: zq-limerick.txt has the limerick.", "bot", editedRun.id);
+    await work(w, {
+      state: "working",
+      stalledAt: null,
+      runId: editedRun.id,
+      sourceMessageId: first.id,
+    });
+    const seen: string[] = [];
+    await system(() =>
+      noteRunEnded(
+        {
+          prisma,
+          config: ledger,
+          endingJudge: async (input: string) => {
+            seen.push(input);
+            return {
+              answer: { handled: "done", reported: true, confidence: 0.9, progress: "written" },
+              ms: 1,
+            };
+          },
+        },
+        editedRun,
+        { status: "completed" },
+      ),
+    );
+    expect(seen.join("\n")).toContain("zq-limerick.txt with a limerick");
+    expect(seen.join("\n")).not.toContain("haiku");
   });
 
   it("reads a note before it becomes work: never stalled at birth, done is not his, a need is named", async () => {

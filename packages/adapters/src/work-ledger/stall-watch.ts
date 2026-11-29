@@ -502,7 +502,7 @@ export const NOTE_UNJUDGED_BASIS = "note_unjudged";
 async function readNote(
   deps: WorkPassDeps,
   config: WorkLedgerConfig,
-  note: { title: string; notes: string; status: string; updatedAt: Date },
+  note: { title: string; notes: string; status: string; updatedAt: Date; userId?: string },
   now: Date,
   attemptsBefore = 0,
   /** A request waits for this reading: bound its wait for a judge slot (default: the pass's). */
@@ -514,6 +514,15 @@ async function readNote(
   attempts: number;
 }> {
   const enabled = config.judge && config.noteJudge !== false;
+  // Notes call him by his name: the judge is told it (no name = it reads "him" only).
+  const ownerName =
+    enabled && note.userId
+      ? ((
+          await deps.prisma.user
+            .findUnique({ where: { id: note.userId }, select: { name: true } })
+            .catch(() => null)
+        )?.name ?? undefined)
+      : undefined;
   const judged = enabled
     ? await (
         deps.noteJudge ??
@@ -525,6 +534,7 @@ async function readNote(
           notes: note.notes,
           status: note.status,
           idleMinutes: (now.getTime() - note.updatedAt.getTime()) / 60_000,
+          ownerName,
         }),
       ).catch(() => ({ answer: "error" as const, ms: 0 }))
     : { answer: "off" as const, ms: 0 };
@@ -583,7 +593,7 @@ export async function readNoteOfWorkItem(
   if (!item?.scratchpadItemId) return undefined;
   const note = await prisma.scratchpadItem.findUnique({
     where: { id: item.scratchpadItemId },
-    select: { title: true, notes: true, status: true, updatedAt: true },
+    select: { title: true, notes: true, status: true, updatedAt: true, userId: true },
   });
   if (!note) return undefined;
   const now = deps.now?.() ?? new Date();
@@ -650,7 +660,7 @@ async function rereadChangedNotes(
         where: {
           id: { in: items.flatMap((row) => (row.scratchpadItemId ? [row.scratchpadItemId] : [])) },
         },
-        select: { id: true, title: true, notes: true, status: true, updatedAt: true },
+        select: { id: true, title: true, notes: true, status: true, updatedAt: true, userId: true },
       })
     ).map((note) => [note.id, note]),
   );

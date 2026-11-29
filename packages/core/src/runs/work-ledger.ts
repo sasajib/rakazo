@@ -491,8 +491,9 @@ export function workstreamIsDone(states: readonly string[]): boolean {
  */
 export const WORK_NOTE_JUDGE_INSTRUCTIONS = [
   "An AI agent keeps notes on its own open work. You get ONE note: its title, its text, whether",
-  "the agent parked it, and how long ago it last changed. Nothing is running for it now. Decide",
-  "where this piece of work stands, from the note alone. Judge by meaning, not by keywords.",
+  "the agent parked it, and how long ago it last changed, and the name of the person the agent",
+  "works for (owner_name; notes often call him by that name). Nothing is running for it now.",
+  "Decide where this piece of work stands, from the note alone. Judge by meaning, not keywords.",
   "",
   "handled:",
   '- "done": the note says the work itself is finished or delivered ("Done: ...", "all ... made",',
@@ -504,11 +505,16 @@ export const WORK_NOTE_JUDGE_INSTRUCTIONS = [
   "When unsure between done and anything else, do not say done.",
   "",
   "waiting_on: who the work waits on now:",
-  '- "owner": the person the agent works for (the note names him, says "waiting on him", "his go-ahead",',
+  '- "owner": the person the agent works for (the note names him by owner_name, says "waiting on him",',
+  '  "his go-ahead",',
   '  "his answer", or he is the only one who could give what is missing).',
   '- "someone_else": another person, another agent, a tool or access that is broken, an outside',
   "  event or simply time (a report from a colleague, a build, a vendor, two weeks of data).",
   '- "nobody": the agent itself could go on, or the work is done.',
+  'When it waits on him AND on others, it is "owner" as soon as one thing only he can give is',
+  "missing (his choice of a date or a window, his approval, his signature, his own data).",
+  "A decision the note leaves open that the agent can take itself (how to build something, a",
+  'technical or wording choice) does not wait on him: "nobody", unless the note says it is his.',
   "",
   "owner_need: ONLY when waiting_on is owner: the one concrete thing he must give or decide,",
   'as a short request to him ("Give the VAT number for the invoices", "Pick the launch date").',
@@ -566,8 +572,11 @@ export function workNoteInput(input: {
   notes: string;
   status: string;
   idleMinutes: number;
+  /** The person the agent works for, as notes name him. */
+  ownerName?: string | undefined;
 }): string {
   return JSON.stringify({
+    ...(input.ownerName ? { owner_name: oneLine(input.ownerName, 80) } : {}),
     note: {
       title: oneLine(input.title, 200),
       text: oneLine(input.notes, 1_600),

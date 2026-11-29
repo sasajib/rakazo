@@ -132,6 +132,20 @@ function recommendedFor(card: InboxCard, verdict: ResolvedDecision | undefined):
   return card.recommended ?? null;
 }
 
+/** Agents' names by id (for the dedupe judge); a failed read is no names. */
+async function agentNames(
+  prisma: PrismaClient,
+  spaceId: string,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter(Boolean))];
+  if (!wanted.length) return new Map();
+  const rows = await prisma.bot
+    .findMany({ where: { id: { in: wanted }, spaceId }, select: { id: true, name: true } })
+    .catch(() => []);
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
 /**
  * Put a waiting card (or a prose ask) into the inbox: known already, merged into the open item
  * that asks the same thing, or a new item.
@@ -176,12 +190,31 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
         : candidate.kind === "ask" || candidate.kind === "prose",
     );
     if (candidates.length) {
+      // Fork (FORK.md 1.54): the judge is told who asks (a question about an agent itself is
+      // that agent's own, however alike the words).
+      const names = await agentNames(deps.prisma, input.spaceId, [
+        input.botId,
+        ...candidates.flatMap((candidate) => candidate.askers.map((asker) => asker.botId)),
+      ]);
       const judged = await judgeSameQuestion(
-        { question: card.question, options: card.options.map((option) => option.label) },
+        {
+          question: card.question,
+          options: card.options.map((option) => option.label),
+          askedBy: names.get(input.botId),
+        },
         candidates.map((candidate) => ({
           id: candidate.id,
           question: candidate.question,
           options: candidate.options.map((option) => option.label),
+          askedBy:
+            [
+              ...new Set(
+                candidate.askers.flatMap((asker) => {
+                  const name = names.get(asker.botId);
+                  return name ? [name] : [];
+                }),
+              ),
+            ].join(", ") || undefined,
         })),
         { ...deps.judge, config },
       );
@@ -275,7 +308,12 @@ export function waitingCardsOf(message: { id: string; blocks: unknown }): InboxC
 }
 
 type CardState =
-  | { state: "waiting"; runWaiting: boolean }
+  | {
+      state: "waiting";
+      runWaiting: boolean;
+      /** Fork (FORK.md 1.54): the asking run is over (completed, failed, cancelled) or gone. */
+      runEnded?: boolean | undefined;
+    }
   | { state: "answered"; answer: string }
   | { state: "gone" };
 
@@ -312,6 +350,9 @@ async function cardState(
     return {
       state: "waiting",
       runWaiting: run?.status === "waiting_input" || run?.status === "waiting_takeover",
+      runEnded: Boolean(
+        asker.runId && (!run || ["completed", "failed", "cancelled"].includes(run.status)),
+      ),
     };
   }
   for (const block of blocks) {
@@ -768,7 +809,11 @@ export async function refreshInboxItem(
     }
     const cardBound =
       item.kind === "ask" || item.kind === "approval" || item.blockKind === "secret";
-    if (state.state === "gone" || (cardBound && !state.runWaiting)) {
+    // Fork (FORK.md 1.54, live D11): a chat-only card (a takeover, a connection, a call) whose
+    // run was cancelled, failed, ended or replaced no longer waits either. A plan or a learned
+    // skill can be answered after its run and stays.
+    const runBound = item.kind === "chat" && state.state === "waiting" && state.runEnded === true;
+    if (state.state === "gone" || (cardBound && !state.runWaiting) || runBound) {
       // The run that asked is over (stopped, replaced, finished, failed): nothing waits on this card.
       if (!config.inboxRetire) continue;
       if (state.state === "waiting" && asker.messageId)

@@ -3144,6 +3144,15 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      "Last progress <age>: <note>" under the item's age.
   6. *One-time:* RPC `inbox/recheck {apply?, id?, limit?}` and `ops/inbox-recheck.py` (dry run default, `--apply`,
      one item per request through `ops/rakazo_rpc.py`).
+  7. *Live 1129d follow-ups:* (D11) a chat-only card (`kind chat`: takeover, connection, call) whose asking run is
+     completed / failed / cancelled or gone is retired on the next refresh (`inbox.ts refreshInboxItem`, `runEnded`);
+     plans and learned-skill cards still outlive their run. (D6) a run cancelled because he removed its message from
+     the queue (`queueState removed`) ends its work item `dropped` ("removed from the queue by him"), `stallToldAt`
+     set: no stall, no chat line, no inbox item; also when the intake is written after the removal
+     (`ledger.ts removedFromQueue`). (D5) `chatQueue/edit` retitles the live work item of the task, and the ending
+     judge reads the edited task brief instead of his first message (`ledger.ts editedRequest`). (N2) the dedupe judge
+     is told which agent asks (`asked_by`): the same words about two agents themselves are two questions. The note
+     judge is told his name (`owner_name`).
 - **Files / seams:** `packages/db/prisma/migrations/20270208090000_inbox_retire/migration.sql`;
   `core/runs/work-ledger.ts` (note judge, `decideWorkNote`, `WORK_OWNER_NEED_PREFIX`); adapters
   `work-ledger/{stall-watch,judges,links,config,service,index}.ts`, `decisions/{recheck (new),decide,judge,inbox,store,attention,config,reconcile,index}.ts`,
@@ -3158,7 +3167,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   trigger only closes items the previous image would also read as closed.
 - **Guarding tests:** `decisions/inbox-retire.postgres.test.ts` (every path, guards, kill switch; notes; sweep; re-ask);
   `work-ledger/ledger.postgres.test.ts` (parked note no longer stalled at birth; backfill open then stalled);
-  `core/runs/work-ledger.test.ts` (note parser / rule); journey `46i`; eval `work-ledger/eval/note-eval.ts`.
+  `core/runs/work-ledger.test.ts` (note parser / rule); journey `46i`; journey `14q-4` (edited task retitles its work
+  item, D5); `inbox-retire` "live D11/D6/D5"; evals `work-ledger/eval/note-eval.ts`,
+  `decisions/eval/inbox-dedupe-eval.ts` (12 cases on who asks).
 - **Live verify:** `select count(*) from pg_trigger where tgname like 'work_items_retire_inbox%'` = 2; mark a test
   agent's stalled item done on the Work page: its card leaves "Waiting on you" at once; log `inbox.rechecked` lines
   appear for items older than 2 h; `python3 ops/inbox-recheck.py` prints one line per open item.

@@ -3581,7 +3581,14 @@ describeJourneys("required product journeys", () => {
         const { cookie, bot, chat } = await newChief("Queue Edit");
         const first = await send(cookie, bot.id, "work for 3 seconds on the q4 base");
         await waitStatus(first.runId, ["running"]);
-        const a = await enqueue(cookie, bot.id, "fail this run with a rejected key q4-old");
+        // zz-lost: the journeys' intake judge tracks it as work.
+        const a = await enqueue(cookie, bot.id, "zz-lost fail this run with a rejected key q4-old");
+        // Fork (FORK.md 1.54, live D5): the work kept for the task follows his edit.
+        const workOf = async () =>
+          prisma.workItem.findUnique({
+            where: { sourceMessageId: (await messageOf(chat.id, "q4-old")).id },
+          });
+        await waitForDatabase(async () => Boolean(await workOf()));
         const edited = await change(cookie, "edit", {
           itemId: item(a),
           text: "run the shell command echo q4-new",
@@ -3599,6 +3606,7 @@ describeJourneys("required product journeys", () => {
         // The person's message is still what they wrote; only the task changed.
         expect(JSON.stringify(message.blocks)).toContain("rejected key q4-old");
         expect(message.queueState).toBe("edited");
+        expect((await workOf())!.title).toBe("run the shell command echo q4-new");
         // The original text fails a run; the edited one completes: the edited text is what ran.
         await ended(a, ["completed", "failed"]);
         expect((await runRow(a)).status).toBe("completed");

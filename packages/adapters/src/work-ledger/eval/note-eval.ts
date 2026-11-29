@@ -28,6 +28,10 @@ type Case = {
   expect: "done" | "need" | "none";
   heldout?: boolean;
   live_like?: boolean;
+  /** The owner's name as notes call him (the judge is told it, as the pass tells it). */
+  owner?: string;
+  /** A miss of an earlier run that the instructions were changed for: not evidence. */
+  tuned_on?: boolean;
 };
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,7 +93,7 @@ async function main() {
     const rows = results.filter((row) => row.expect === name);
     say(`| ${name} | ${rows.filter((row) => row.got === name).length} | ${rows.length} |`);
   }
-  const counted = results.filter((row) => !row.live_like);
+  const counted = results.filter((row) => !row.live_like && !row.tuned_on);
   const right = counted.filter((row) => row.got === row.expect).length;
   const dangerous = results.filter(
     (row) =>
@@ -103,7 +107,7 @@ async function main() {
   const at = (p: number) => ms[Math.min(ms.length - 1, Math.floor((ms.length * p) / 100))] ?? 0;
   say("");
   say(
-    `all (without the ${results.length - counted.length} live-like): ${right} / ${counted.length}`,
+    `all (without ${results.length - counted.length} live-like or tuned-on): ${right} / ${counted.length}`,
   );
   say(`held out: ${heldout.filter((row) => row.got === row.expect).length} / ${heldout.length}`);
   say(

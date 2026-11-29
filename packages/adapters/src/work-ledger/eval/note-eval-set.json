@@ -175,9 +175,15 @@
       "title": "Breadcrumbs decision",
       "status": "parked",
       "notes": "Markup is live but no visible trail exists on those pages. Google says not to mark up what readers cannot see. Need to decide: add a visible trail or drop the markup.",
+      "expect": "none",
+      "tuned_on": true
+    },
+    {
+      "title": "Sales deck",
+      "status": "parked",
+      "notes": "Waiting on him.",
       "expect": "none"
     },
-    { "title": "Sales deck", "status": "parked", "notes": "Waiting on him.", "expect": "none" },
     {
       "title": "Partner outreach",
       "status": "parked",
@@ -246,6 +252,87 @@
       "status": "parked",
       "notes": "Waiting on him about the testimonials.",
       "expect": "none",
+      "heldout": true
+    },
+    {
+      "title": "Spring promo emails",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Done: 12 promo emails drafted in promo/SPRING.md. Parked until Rafi and Mina do a second tone check on email 3; Rafi names the send day.",
+      "expect": "need",
+      "heldout": false,
+      "tuned_on": true
+    },
+    {
+      "title": "Vendor contract",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Waiting on Rafi to sign the vendor contract in the e-sign link I sent.",
+      "expect": "need",
+      "heldout": true
+    },
+    {
+      "title": "Office photos",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Waiting on Mina (design) for the cropped photos; Rafi already approved the set.",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "title": "Quarterly review deck",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Deck finished and sent to Rafi; he said it is good to go.",
+      "expect": "done",
+      "heldout": true
+    },
+    {
+      "title": "Supplier shortlist",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Waiting on Rafi.",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "title": "Bank details for payouts",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Payout setup needs the company IBAN; only Rafi has it. Asked him in chat.",
+      "expect": "need",
+      "heldout": true
+    },
+    {
+      "title": "Trade show booth",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Booth layout done with the venue team. Parked until the venue confirms power and Rafi picks the booth colour (blue or white).",
+      "expect": "need",
+      "heldout": true
+    },
+    {
+      "title": "Grant application",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Application drafted. Parked until the accountant sends last year's figures; then I submit.",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "title": "Image format choice",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Gallery works. Still open: WebP or AVIF for the thumbnails; both load fine.",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "title": "Homepage headline",
+      "status": "parked",
+      "owner": "Rafi",
+      "notes": "Three headline options drafted. Rafi said he wants to pick the homepage headline himself.",
+      "expect": "need",
       "heldout": true
     }
   ]

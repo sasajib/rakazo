@@ -13,6 +13,7 @@ import type { MessageBlock } from "@rakazo/contracts";
 import type {
   WorkDelegation,
   WorkEndingAnswer,
+  WorkEndingDecision,
   WorkIntakeAnswer,
   WorkItemKind,
   WorkItemState,
@@ -26,6 +27,7 @@ import {
   decideWorkstream,
   fallbackWorkTitle,
   parkedNotice,
+  queueBriefText,
   ROUTED_ITEM_NOTE_TAG,
   routedItemNotes,
   TALK_RUN_TRIGGER,
@@ -52,7 +54,12 @@ import { createEmbedder } from "../memory-ledger/embeddings.js";
 import type { WorkLedgerConfig } from "./config.js";
 import { workLedgerConfig } from "./config.js";
 import { judgeWorkEnding, judgeWorkIntake, WORK_FIRST_QUEUE_WAIT_MS } from "./judges.js";
-import { briefWaitReasonOf, linkWorkItemToBrief, mergedRequestIds } from "./links.js";
+import {
+  briefWaitReasonOf,
+  linkWorkItemToBrief,
+  mergedRequestIds,
+  QUEUE_REMOVED_REASON,
+} from "./links.js";
 
 export interface WorkLedgerDeps {
   prisma: PrismaClient;
@@ -540,10 +547,16 @@ export async function recordWorkFromMessage(
     ? (route?.targetRunId ?? null)
     : (route?.startedRunIds[0] ?? message.runIds?.[0] ?? null);
   const state: WorkItemState = message.backfill ? "open" : attached ? "open" : "working";
+  // Fork (FORK.md 1.54, live D6): he removed the message from the queue while its intake was
+  // read: kept, as dropped by him (nothing to remind anyone of, nothing to tell him).
+  const withdrawn = await removedFromQueue(prisma, message.messageId);
   let itemId: string;
   try {
     const item = await prisma.workItem.create({
       data: {
+        ...(withdrawn
+          ? { stateReason: QUEUE_REMOVED_REASON, closedAt: now, stallToldAt: now }
+          : {}),
         spaceId: message.spaceId,
         userId: message.userId,
         threadId: message.threadId,
@@ -551,7 +564,7 @@ export async function recordWorkFromMessage(
         sourceKind: message.backfill ? "backfill" : "message",
         ownerBotId: message.botId,
         title,
-        state,
+        state: withdrawn ? "dropped" : state,
         kind,
         judgeBasis: decision.basis,
         runId,
@@ -951,9 +964,15 @@ export async function noteRunEnded(
       ending.state === "open" || ending.state === "waiting_on_owner"
         ? await briefWaitReasonOf(prisma, item)
         : undefined;
-    const decision = briefWait
+    let decision: WorkEndingDecision = briefWait
       ? { ...ending, state: "waiting_on_owner" as const, reason: briefWait }
       : ending;
+    // Fork (FORK.md 1.54, live D6): a run cancelled because he removed its message from the
+    // queue ended by his own act: the item is dropped (no stall, no chat line, no inbox item),
+    // also when its intake was written after the removal.
+    const withdrawn =
+      facts.status === "cancelled" && (await removedFromQueue(prisma, item.sourceMessageId));
+    if (withdrawn) decision = { state: "dropped", reason: QUEUE_REMOVED_REASON, result: false };
     // The agent's own "done" is only ever upgraded to told, never reopened by the judge.
     if (item.state === "done_untold" && decision.state !== "done_told") continue;
     // An orphan the run did not touch stays exactly as it was (stalled stays stalled).
@@ -997,6 +1016,8 @@ export async function noteRunEnded(
           : {}),
         ...(decision.state === "stalled" ? { stalledAt: now } : { stalledAt: null }),
         ...(closed ? { closedAt: now } : {}),
+        // His own act: nothing to tell him.
+        ...(withdrawn ? { stallToldAt: now } : {}),
       },
     });
     if (changed.count === 0) continue;
@@ -1038,12 +1059,48 @@ async function requestText(
   item: { runId: string | null; sourceMessageId: string | null },
 ): Promise<string> {
   const merged = await mergedRequestIds(prisma, item).catch(() => []);
-  if (!merged.length) return messageText(prisma, item.sourceMessageId);
+  if (!merged.length) {
+    // Fork (FORK.md 1.54, live D5): a waiting task he edited asks for his NEW words (the task's
+    // brief), not the message he first sent.
+    const edited = await editedRequest(prisma, item).catch(() => undefined);
+    return edited ?? messageText(prisma, item.sourceMessageId);
+  }
   const texts = await Promise.all(merged.map((id) => messageText(prisma, id).catch(() => "")));
   return texts
     .filter(Boolean)
     .map((text, index) => `${index + 1}. ${text}`)
     .join("\n");
+}
+
+/** The brief of the run's task when he edited the waiting task's words (else undefined). */
+async function editedRequest(
+  prisma: PrismaClient,
+  item: { runId: string | null; sourceMessageId: string | null },
+): Promise<string | undefined> {
+  if (!item.runId || !item.sourceMessageId) return undefined;
+  const message = await prisma.message.findUnique({
+    where: { id: item.sourceMessageId },
+    select: { queueState: true },
+  });
+  if (message?.queueState !== "edited") return undefined;
+  const run = await prisma.run.findUnique({
+    where: { id: item.runId },
+    select: { task: { select: { prompt: true } } },
+  });
+  const brief = run?.task?.prompt ? queueBriefText(run.task.prompt).trim() : "";
+  return brief || undefined;
+}
+
+/** Fork (FORK.md 1.54): he removed this message from the chat queue (1.48). */
+async function removedFromQueue(
+  prisma: PrismaClient | Prisma.TransactionClient,
+  messageId: string | null | undefined,
+): Promise<boolean> {
+  if (!messageId) return false;
+  const row = await prisma.message
+    .findUnique({ where: { id: messageId }, select: { queueState: true } })
+    .catch(() => null);
+  return row?.queueState === "removed";
 }
 
 /** The run of the asking agent that a delegated run (a helper, a request) works for. */

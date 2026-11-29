@@ -826,7 +826,11 @@ describePostgres("decision rights and the owner's inbox under PostgreSQL (fork 1
           data: { state: "working", stalledAt: null },
         }),
       );
-      expect(await ingest()).toMatchObject({ created: 0, closed: 1, open: 3 });
+      // Fork (FORK.md 1.54): closed with the work's change itself (the trigger), before any pass.
+      expect(
+        (await runAsTenant(tenant, () => store.getItem(space.id, linked.inboxItemId!)))?.state,
+      ).toBe("retired");
+      expect(await ingest()).toMatchObject({ created: 0, closed: 0, open: 3 });
       // The cards' refresh leaves the attention items alone (they have no card to follow).
       await runAsTenant(tenant, () => reconcileSpaceInbox(inbox, tenant));
       expect(

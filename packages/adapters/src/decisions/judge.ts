@@ -338,19 +338,30 @@ async function judgeSame(
 
 /** Which of the open items one answer would settle together with a new question. */
 export function judgeSameQuestion(
-  fresh: { question: string; options: readonly string[] },
-  candidates: ReadonlyArray<{ id: string; question: string; options: readonly string[] }>,
+  fresh: { question: string; options: readonly string[]; askedBy?: string | undefined },
+  candidates: ReadonlyArray<{
+    id: string;
+    question: string;
+    options: readonly string[];
+    /** Fork (FORK.md 1.54): who asks it (a question about an agent itself is that agent's). */
+    askedBy?: string | undefined;
+  }>,
   options: DecisionJudgeOptions = {},
 ) {
   return judgeSame(
     "inbox.dedupe_judge",
     INBOX_SAME_QUESTION_INSTRUCTIONS,
     {
-      new: { question: fresh.question.slice(0, 500), options: fresh.options.slice(0, 6) },
+      new: {
+        question: fresh.question.slice(0, 500),
+        options: fresh.options.slice(0, 6),
+        ...(fresh.askedBy ? { asked_by: fresh.askedBy.slice(0, 80) } : {}),
+      },
       open: candidates.map((candidate) => ({
         id: candidate.id,
         question: candidate.question.slice(0, 500),
         options: candidate.options.slice(0, 6),
+        ...(candidate.askedBy ? { asked_by: candidate.askedBy.slice(0, 80) } : {}),
       })),
     },
     candidates,
