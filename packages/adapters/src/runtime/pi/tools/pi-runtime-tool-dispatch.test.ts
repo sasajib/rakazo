@@ -768,6 +768,103 @@ describe("Pi connector tool dispatch", () => {
     ]);
   });
 
+  // Fork (FORK.md 1.43): a message a talk run already answered is not acknowledged again.
+  it("passes on that a talk run already answered the message, so it is not acknowledged twice", async () => {
+    fakeAgentState.mode = "empty";
+    let claimCount = 0;
+    const claimSteering = vi.fn(async () => {
+      claimCount += 1;
+      return claimCount === 1
+        ? []
+        : [
+            {
+              id: "steering-1",
+              messageId: "message-1",
+              text: "also include a summary file at the end",
+              origin: "user" as const,
+              answeredBeside: true,
+            },
+          ];
+    });
+    const runtime = new PiAgentRuntime();
+    for await (const _event of runtime.run(
+      {
+        botId: "b",
+        threadId: "t",
+        runId: "r",
+        prompt: "prepare the report",
+        instructions: "Follow the user's instructions.",
+        history: [],
+        tools: [builtinAgentTools.find((tool) => tool.name === "message_user")!],
+        model: { provider: "test", id: "dispatch-test-model" },
+        claimSteering,
+      },
+      { signal: new AbortController().signal },
+    )) {
+      // Exhaust the runtime event stream.
+    }
+    expect(fakeAgentState.preparedMessages).toEqual([
+      expect.objectContaining({
+        content: midTaskMessagePrompt("also include a summary file at the end", true, true),
+      }),
+    ]);
+  });
+
+  // Fork (FORK.md 1.43b): a message taken mid-run carries the chat's state when it changed.
+  it("adds the chat's progress block after claimed steering, and nothing when it is unchanged", async () => {
+    fakeAgentState.mode = "empty";
+    let claimCount = 0;
+    const claimSteering = vi.fn(async () => {
+      claimCount += 1;
+      return claimCount === 1
+        ? []
+        : [
+            {
+              id: "steering-1",
+              messageId: "message-1",
+              text: "Still working?",
+              origin: "user" as const,
+            },
+          ];
+    });
+    const block =
+      '<chat_progress>\nThe chat\'s state now\n- asked "x" -> answered "y"\n</chat_progress>';
+    const chatProgress = vi.fn(async () => block);
+    const run = async (progress: (when: "resume" | "steering") => Promise<string | undefined>) => {
+      claimCount = 0;
+      fakeAgentState.preparedMessages = [];
+      fakeAgentState.steeredMessages = [];
+      for await (const _event of new PiAgentRuntime().run(
+        {
+          botId: "b",
+          threadId: "t",
+          runId: "r",
+          prompt: "prepare the report",
+          instructions: "Follow the user's instructions.",
+          history: [],
+          tools: [],
+          model: { provider: "test", id: "dispatch-test-model" },
+          claimSteering,
+          chatProgress: progress,
+        },
+        { signal: new AbortController().signal },
+      )) {
+        // Exhaust the runtime event stream.
+      }
+    };
+    await run(chatProgress);
+    expect(chatProgress).toHaveBeenCalledWith("steering");
+    expect(fakeAgentState.preparedMessages).toEqual([
+      expect.objectContaining({ content: midTaskMessagePrompt("Still working?", false) }),
+      expect.objectContaining({ role: "user", content: block }),
+    ]);
+    const unchanged = vi.fn(async () => undefined);
+    await run(unchanged);
+    expect(fakeAgentState.preparedMessages).toEqual([
+      expect.objectContaining({ content: midTaskMessagePrompt("Still working?", false) }),
+    ]);
+  });
+
   it("ends the run when the model answers the person in text and stops", async () => {
     fakeAgentState.mode = "answer-then-stop";
     let claimCount = 0;

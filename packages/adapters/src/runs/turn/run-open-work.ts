@@ -25,8 +25,12 @@ import {
   PAUSED_FOR_PERSON_EVENT_TYPES,
   pendingWakers,
   promisedWork,
+  RESULT_REPORT_TRIGGERS,
+  ROUTED_ITEM_JUDGE_INSTRUCTIONS,
+  ROUTED_ITEM_NOTE_TAG,
   replyClosing,
   replyIsTheWork,
+  routedItemOf,
   runIsFollowedForOpenWork,
   stalledNotice,
 } from "@rakazo/core";
@@ -49,6 +53,7 @@ import type { RunContext } from "../assembly/run-context.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { delegationOriginId } from "../lifecycle/run-origin.js";
+import { routingConfig } from "../routing/routing-config.js";
 import { wakeRun } from "../wakeups/wake-run.js";
 import { noteAutoContinuation } from "./run-audit.js";
 
@@ -223,6 +228,138 @@ export async function judgeOpenWorkPromise(
   }
 }
 
+const SettledAnswer = z.object({ settled: z.boolean() });
+
+/**
+ * Fork (FORK.md 1.43): did a final reply settle a person's addition the run took but did no step
+ * after? The open-work judge's model. Unknown (off, no endpoint, error, timeout) = "unknown": the
+ * item then stays open, as before, so an addition is never dropped on a guess.
+ */
+export async function judgeRoutedItemSettled(
+  addition: string,
+  reply: string,
+  config: Pick<ContinuityConfig, "judge" | "judgeTimeoutMs">,
+  options: { fetchImpl?: FetchLike; env?: Record<string, string | undefined> } = {},
+): Promise<"settled" | "open" | "unknown"> {
+  if (!config.judge) return "unknown";
+  const endpoint = envModelEndpoint(ledgerConfig(options.env ?? process.env).model);
+  if (!endpoint) return "unknown";
+  try {
+    const answer = await chatWithBudget({
+      fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
+      url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+      endpoint,
+      messages: [
+        { role: "system", content: ROUTED_ITEM_JUDGE_INSTRUCTIONS },
+        {
+          role: "user",
+          content: JSON.stringify({
+            addition: addition.slice(0, 600),
+            final_reply: reply.trim().slice(-2_000),
+          }),
+        },
+      ],
+      maxTokens: 2_000,
+      timeoutMs: config.judgeTimeoutMs,
+      budgetMs: config.judgeTimeoutMs,
+      retries: 0,
+      retryEvent: "run.routed_item_judge_retry",
+    });
+    if (!answer.ok || typeof answer.content !== "string") return "unknown";
+    const parsed = parseModelJson(answer.content, SettledAnswer);
+    return parsed ? (parsed.settled ? "settled" : "open") : "unknown";
+  } catch (error) {
+    getLogger().info("run.routed_item_judge_unavailable", { error: String(error) });
+    return "unknown";
+  }
+}
+
+/**
+ * Fork (FORK.md 1.43): close the open items routing made for additions this run took and dealt
+ * with. Facts first: the run claimed the item's steering message (its `run.steering.claimed`
+ * event), completed, and took at least one step after the claim, and its reply does not promise
+ * more work. A run that took the message but did no step after it is put to the judge with its
+ * final reply. An item the run never took is left alone (the next run that takes it decides).
+ * Returns the ids closed.
+ */
+export async function closeAddressedRoutedItems(
+  prisma: PrismaClient,
+  run: Pick<EndedRun, "id" | "spaceId" | "botId" | "threadId">,
+  input: {
+    replyText: string;
+    judge?: (addition: string, reply: string) => Promise<"settled" | "open" | "unknown">;
+    config?: ContinuityConfig;
+  },
+): Promise<string[]> {
+  const items = await prisma.scratchpadItem.findMany({
+    where: {
+      spaceId: run.spaceId,
+      botId: run.botId,
+      threadId: run.threadId,
+      status: "open",
+      notes: { contains: ROUTED_ITEM_NOTE_TAG },
+    },
+    select: { id: true, title: true, notes: true },
+  });
+  if (!items.length) return [];
+  const claims = await prisma.event.findMany({
+    where: { runId: run.id, type: "run.steering.claimed" },
+    orderBy: { seq: "asc" },
+    select: { payload: true, createdAt: true },
+  });
+  const claimedAt = new Map<string, Date>();
+  for (const claim of claims) {
+    const ids = (claim.payload as { steeringIds?: unknown } | null)?.steeringIds;
+    if (!Array.isArray(ids)) continue;
+    for (const id of ids)
+      if (typeof id === "string" && !claimedAt.has(id)) claimedAt.set(id, claim.createdAt);
+  }
+  const promises = declaresFurtherWork(input.replyText) === "promise";
+  const config = input.config ?? continuityConfig();
+  const closed: string[] = [];
+  for (const item of items) {
+    const routed = routedItemOf(item.notes);
+    const at = routed ? claimedAt.get(routed.steeringId) : undefined;
+    if (!routed || !at) continue;
+    const stepsAfter = await prisma.event.count({
+      where: { runId: run.id, type: "agent.tool.called", createdAt: { gte: at } },
+    });
+    let basis: "steps_after_claim" | "judge" | undefined;
+    if (stepsAfter > 0 && !promises) basis = "steps_after_claim";
+    else {
+      const verdict = await (
+        input.judge ?? ((addition, reply) => judgeRoutedItemSettled(addition, reply, config))
+      )(item.title, input.replyText);
+      if (verdict === "settled") basis = "judge";
+      getLogger().info("run.routed_item_judged", {
+        "run.id": run.id,
+        "item.id": item.id,
+        "routed_item.verdict": verdict,
+        "routed_item.steps_after": stepsAfter,
+      });
+    }
+    if (!basis) continue;
+    const done = await prisma.scratchpadItem.updateMany({
+      where: { id: item.id, status: "open" },
+      data: {
+        status: "done",
+        notes: `${item.notes} Closed: the run that took the message completed it (${basis}).`,
+      },
+    });
+    if (done.count === 0) continue;
+    closed.push(item.id);
+    getLogger().info("run.routed_item_closed", {
+      "run.id": run.id,
+      "bot.id": run.botId,
+      "thread.id": run.threadId,
+      "item.id": item.id,
+      "routed_item.basis": basis,
+      "routed_item.steps_after": stepsAfter,
+    });
+  }
+  return closed;
+}
+
 /** The agent's items for this chat, and the stall this chat was last told about. */
 async function loadItems(prisma: PrismaClient, run: EndedRun) {
   const since = run.startedAt ?? run.createdAt;
@@ -292,6 +429,8 @@ export async function followOpenWork(
     request?: string;
     config?: ContinuityConfig;
     judge?: (reply: string) => Promise<"promise" | "none">;
+    /** Fork (1.43): the judge of a routed addition the run took but did no step after. */
+    routedItemJudge?: (addition: string, reply: string) => Promise<"settled" | "open" | "unknown">;
     decide?: typeof decideOpenWork;
   },
 ): Promise<OpenWorkOutcome> {
@@ -305,6 +444,14 @@ export async function followOpenWork(
     select: { status: true },
   });
   if (current?.status !== "completed") return none("not_completed");
+  // Fork (1.43): an addition the run took and did is closed before the items are counted, so it
+  // starts no continuation that would only say "done" again.
+  if (routingConfig().routedItemClose)
+    await closeAddressedRoutedItems(deps.prisma, run, {
+      replyText: input.replyText,
+      judge: input.routedItemJudge,
+      config,
+    }).catch((error) => getLogger().error("routed item close", error));
 
   const task = await taskSoFar(deps.prisma, run);
   const soFar = task.continuations;
@@ -317,7 +464,11 @@ export async function followOpenWork(
   // kept item already says work is open.
   let promise: "promise" | "none" = "none";
   if (pendingWakers(wakers).length === 0 && items.open.length === 0) {
-    const read = declaresFurtherWork(input.replyText);
+    // Fork (live test 1128f R4): a reply relaying results reports finished work; only its last
+    // sentence can promise more, and anything less clear goes to the judge.
+    const read = declaresFurtherWork(input.replyText, {
+      resultReport: RESULT_REPORT_TRIGGERS.has(run.trigger),
+    });
     // Asked only to reply, and it replied: wording that might be a promise is not put to the
     // model ("I'll answer with that and nothing more"). A clear promise still counts.
     const replied =

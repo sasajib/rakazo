@@ -1,5 +1,9 @@
 import type { RouteJudgeAnswer, RouteJudgeFailure } from "@rakazo/core";
-import { parseRouteJudgeAnswer, ROUTING_JUDGE_INSTRUCTIONS } from "@rakazo/core";
+import {
+  parseRouteJudgeAnswer,
+  ROUTING_JUDGE_BRIEF,
+  ROUTING_JUDGE_INSTRUCTIONS,
+} from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { ledgerConfig } from "../../memory-ledger/config.js";
 import type { FetchLike } from "../../memory-ledger/embeddings.js";
@@ -29,45 +33,115 @@ export function routingJudgeEndpoint(
  * Ask the judge what a message means. Never throws and never takes longer than the timeout:
  * a missing endpoint, an error, an unreadable answer or the timeout is reported as such and the
  * caller falls back to an addition.
+ *
+ * Fork (FORK.md 1.43): a call still unanswered after `judgeHedgeMs` gets a second call beside it
+ * (a hedged request, its body one newline longer so the endpoint does not fold it into the first);
+ * the first readable answer wins and the other is aborted. A shared
+ * endpoint's slow tail (the owner's busy chats hit the 8 s cap) then costs one extra small call
+ * instead of a fallback. A first call that fails early is repeated by the hedge as well.
  */
 export async function judgeMessageRoute(
   judgeInput: string,
   config: Pick<
     RoutingConfig,
     "judge" | "judgeTimeoutMs" | "judgeModel" | "judgeUrl" | "judgeApiKey"
-  >,
+  > &
+    Partial<Pick<RoutingConfig, "judgeHedgeMs" | "judgeBrief">>,
   options: {
     fetchImpl?: FetchLike;
     env?: Record<string, string | undefined>;
     signal?: AbortSignal;
   } = {},
-): Promise<{ answer: RouteJudgeAnswer | RouteJudgeFailure; ms: number; model?: string }> {
+): Promise<{
+  answer: RouteJudgeAnswer | RouteJudgeFailure;
+  ms: number;
+  model?: string;
+  hedged?: boolean;
+}> {
   const started = Date.now();
-  const done = (answer: RouteJudgeAnswer | RouteJudgeFailure, model?: string) => ({
+  const done = (
+    answer: RouteJudgeAnswer | RouteJudgeFailure,
+    model?: string,
+    hedged?: boolean,
+  ) => ({
     answer,
     ms: Date.now() - started,
     ...(model ? { model } : {}),
+    ...(hedged ? { hedged } : {}),
   });
   if (!config.judge) return done("off");
   const endpoint = routingJudgeEndpoint(config, options.env ?? process.env);
   if (!endpoint) return done("off");
   const deadline = AbortSignal.timeout(config.judgeTimeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
-  try {
-    const call = chatWithBudget({
+  const hedgeMs = config.judgeHedgeMs ?? 0;
+  const hedging = hedgeMs > 0 && hedgeMs < config.judgeTimeoutMs;
+  const aborts: AbortController[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  type Got = Awaited<ReturnType<typeof chatWithBudget>>;
+  // The hedge's body differs by one trailing newline: the shared endpoint answers identical
+  // in-flight requests with the same (slow) call, so an identical hedge would only wait beside it.
+  const launch = (hedge = false): Promise<Got> => {
+    const own = new AbortController();
+    aborts.push(own);
+    return chatWithBudget({
       fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
       url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
       endpoint,
       messages: [
-        { role: "system", content: ROUTING_JUDGE_INSTRUCTIONS },
-        { role: "user", content: judgeInput },
+        {
+          role: "system",
+          content:
+            config.judgeBrief === false
+              ? ROUTING_JUDGE_INSTRUCTIONS
+              : `${ROUTING_JUDGE_INSTRUCTIONS}${ROUTING_JUDGE_BRIEF}`,
+        },
+        { role: "user", content: hedge ? `${judgeInput}\n` : judgeInput },
       ],
       maxTokens: 1_500,
       timeoutMs: config.judgeTimeoutMs,
       budgetMs: config.judgeTimeoutMs,
       retries: 0,
-      signal,
+      signal: AbortSignal.any([signal, own.signal]),
       retryEvent: "message.route_judge_retry",
+    });
+  };
+  try {
+    // The first readable answer of the calls made; or, when every call made has failed (and no
+    // hedge is still to come), the last failure.
+    const call = new Promise<{ got: Got; hedged: boolean } | "failed">((resolve) => {
+      let pending = 0;
+      let settled = false;
+      let hedgeFired = !hedging;
+      let lastFailure: { got: Got; hedged: boolean } | undefined;
+      const finish = (value: { got: Got; hedged: boolean } | "failed") => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(value);
+      };
+      const watch = (attempt: Promise<Got>, hedged: boolean) => {
+        pending += 1;
+        attempt.then(
+          (got) => {
+            pending -= 1;
+            if (got.ok && parseRouteJudgeAnswer(got.content)) return finish({ got, hedged });
+            lastFailure = { got, hedged };
+            if (pending === 0 && hedgeFired) finish(lastFailure);
+          },
+          () => {
+            pending -= 1;
+            if (pending === 0 && hedgeFired) finish(lastFailure ?? "failed");
+          },
+        );
+      };
+      watch(launch(), false);
+      if (hedging)
+        timer = setTimeout(() => {
+          hedgeFired = true;
+          if (settled) return;
+          watch(launch(true), true);
+        }, hedgeMs);
     });
     // The deadline also ends a call that ignores its own signal.
     const timedOut = new Promise<"timeout">((resolve) => {
@@ -76,11 +150,23 @@ export async function judgeMessageRoute(
     });
     const answer = await Promise.race([call, timedOut]);
     if (answer === "timeout") return done(deadline.aborted ? "timeout" : "error", endpoint.model);
-    if (!answer.ok) return done("error", endpoint.model);
-    return done(parseRouteJudgeAnswer(answer.content) ?? "invalid", endpoint.model);
+    if (answer === "failed") {
+      if (deadline.aborted) return done("timeout", endpoint.model);
+      return done("error", endpoint.model);
+    }
+    if (!answer.got.ok) return done("error", endpoint.model, answer.hedged);
+    return done(
+      parseRouteJudgeAnswer(answer.got.content) ?? "invalid",
+      endpoint.model,
+      answer.hedged,
+    );
   } catch (error) {
     if (deadline.aborted) return done("timeout", endpoint.model);
     getLogger().info("message.route_judge_unavailable", { error: String(error).slice(0, 200) });
     return done("error", endpoint.model);
+  } finally {
+    if (timer) clearTimeout(timer);
+    // The call that lost (or every call, on the deadline) is not left running.
+    for (const own of aborts) own.abort();
   }
 }

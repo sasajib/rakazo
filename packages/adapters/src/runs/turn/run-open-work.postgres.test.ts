@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { BackgroundJob } from "@rakazo/adapter-kit";
-import { ONCE_ROUTINE_CRON, OPEN_WORK_NONCE_PREFIX } from "@rakazo/core";
+import { ONCE_ROUTINE_CRON, OPEN_WORK_NONCE_PREFIX, routedItemNotes } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { createDb, createThreadMessage, runAsSystem } from "@rakazo/db";
+import { appendEventInTransaction, createDb, createThreadMessage, runAsSystem } from "@rakazo/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startBackgroundHelper } from "../../tasks/background-helpers.js";
 import { continuityConfig } from "../../tasks/continuity-config.js";
@@ -233,6 +233,39 @@ describePostgres("open work continuation (PostgreSQL)", () => {
     expect(
       (await follow(done, await endedRun(done), { replyText: "All parts are written." })).decision,
     ).toEqual({ action: "none", reason: "no_open_work" });
+  });
+
+  // Fork (live test 1128f R4): after the last helper result the agent's final report restated
+  // the work and `basis=promise` started a follow_up that only reported again.
+  it("a result run's final report that restates the finished work starts nothing; the judge reads it", async () => {
+    const w = await world();
+    await userRun(w);
+    const judge = vi.fn(async () => "none" as const);
+    const report = await follow(w, await endedRun(w, { trigger: "helper_result" }), {
+      replyText:
+        "Helper 6 finished and wrote zzh/h-6.txt. I'm now writing the final summary: all six files zzh/h-1.txt to zzh/h-6.txt exist and hold their line.",
+      toolCallCount: 0,
+      judge,
+    });
+    expect(judge).toHaveBeenCalledOnce();
+    expect(report.decision).toEqual({ action: "none", reason: "no_open_work" });
+    expect(
+      await runAsSystem("read", () =>
+        prisma.run.count({
+          where: { threadId: w.threadId, clientNonce: { startsWith: OPEN_WORK_NONCE_PREFIX } },
+        }),
+      ),
+    ).toBe(0);
+    // A closing first-person promise of more work still continues, without the judge.
+    const other = await world();
+    await userRun(other);
+    const promiseJudge = vi.fn(async () => "none" as const);
+    const promised = await follow(other, await endedRun(other, { trigger: "helper_result" }), {
+      replyText: "Five of six files are written. I'll write part 6 once its helper returns.",
+      judge: promiseJudge,
+    });
+    expect(promiseJudge).not.toHaveBeenCalled();
+    expect(promised.decision).toEqual({ action: "continue", basis: "promise" });
   });
 
   describe("nothing is started while something else will wake the agent", () => {
@@ -898,6 +931,159 @@ describePostgres("open work continuation (PostgreSQL)", () => {
     expect((await follow(w, await endedRun(w, {}, 1))).decision).toEqual({
       action: "none",
       reason: "no_open_work",
+    });
+  });
+
+  // Fork (FORK.md 1.43, live test 1128e T1 / finding 1): "also include a summary file at the end"
+  // was routed as an addition and kept as an open item; the job run took the message, wrote the
+  // summary and said "Done", but never ticked the item it had not written, so a follow_up run
+  // started only to say "the job is done" a second time.
+  describe("an addition's open item is closed by the run that took it and did it", () => {
+    /** The routed addition: the person's message, its steering row on the run, and the item. */
+    async function routedAddition(w: World, runId: string) {
+      return runAsSystem("addition", async () => {
+        const message = await createThreadMessage(prisma, {
+          threadId: w.threadId,
+          role: "user",
+          authorUserId: w.userId,
+          botId: w.botId,
+          blocks: [{ kind: "text", text: "also include a summary file at the end" }],
+        });
+        const steering = await prisma.steeringMessage.create({
+          data: { messageId: message.id, botId: w.botId, userId: w.userId, runId },
+        });
+        const item = await prisma.scratchpadItem.create({
+          data: {
+            spaceId: w.spaceId,
+            botId: w.botId,
+            userId: w.userId,
+            threadId: w.threadId,
+            title: 'Added to "write 6 files": also include a summary file at the end',
+            notes: routedItemNotes({ messageId: message.id, steeringId: steering.id }),
+            status: "open",
+          },
+        });
+        return { messageId: message.id, steeringId: steering.id, itemId: item.id };
+      });
+    }
+    /** Events of the run, in order, `msAgo` apart, as the executor writes them. */
+    async function runEvents(
+      w: World,
+      runId: string,
+      events: Array<{ type: string; payload: object }>,
+    ) {
+      const base = Date.now() - 60_000;
+      await runAsSystem("events", () =>
+        prisma.$transaction(async (tx) => {
+          let index = 0;
+          for (const event of events) {
+            const row = await appendEventInTransaction(tx, {
+              spaceId: w.spaceId,
+              threadId: w.threadId,
+              botId: w.botId,
+              runId,
+              type: event.type as "agent.tool.called",
+              payload: event.payload as never,
+            });
+            await tx.event.update({
+              where: { id: row.id },
+              data: { createdAt: new Date(base + index++ * 1_000) },
+            });
+          }
+        }),
+      );
+    }
+    const item = (id: string) =>
+      runAsSystem("read", () => prisma.scratchpadItem.findUniqueOrThrow({ where: { id } }));
+    const step = (n: number) => ({
+      type: "agent.tool.called",
+      payload: { name: "shell", executionId: `x:${n}` },
+    });
+
+    it("closes it when the run took the message and worked after it: no continuation (the live sequence)", async () => {
+      const w = await world();
+      const job = await userRun(w);
+      const added = await routedAddition(w, job.id);
+      await runEvents(w, job.id, [
+        step(1),
+        step(2),
+        { type: "run.steering.claimed", payload: { steeringIds: [added.steeringId] } },
+        step(3),
+      ]);
+      enqueued.length = 0;
+      const judge = vi.fn(async () => "open" as const);
+      const outcome = await follow(w, job, {
+        replyText: "Done: parts 1-6 and zza/summary.txt are written.",
+        routedItemJudge: judge,
+      });
+      expect(outcome.continuationRunId).toBeUndefined();
+      expect(outcome.decision.action).toBe("none");
+      expect((await item(added.itemId)).status).toBe("done");
+      expect(judge).not.toHaveBeenCalled();
+      expect(enqueued).toHaveLength(0);
+    });
+
+    it("asks the judge when the run did no step after taking it; only a settled reply closes it", async () => {
+      for (const [verdict, closes] of [
+        ["settled", true],
+        ["open", false],
+        ["unknown", false],
+      ] as const) {
+        const w = await world();
+        const job = await userRun(w);
+        const added = await routedAddition(w, job.id);
+        await runEvents(w, job.id, [
+          step(1),
+          { type: "run.steering.claimed", payload: { steeringIds: [added.steeringId] } },
+        ]);
+        const judge = vi.fn(async () => verdict);
+        const outcome = await follow(w, job, {
+          replyText: "Done. The summary is in the reply above.",
+          routedItemJudge: judge,
+        });
+        expect(judge).toHaveBeenCalledTimes(1);
+        expect((await item(added.itemId)).status).toBe(closes ? "done" : "open");
+        expect(Boolean(outcome.continuationRunId)).toBe(!closes);
+      }
+    });
+
+    it("leaves it open when this run never took the message, or promises the rest", async () => {
+      const w = await world();
+      const job = await userRun(w);
+      const added = await routedAddition(w, job.id);
+      await runEvents(w, job.id, [step(1), step(2)]);
+      const outcome = await follow(w, job, { routedItemJudge: async () => "settled" });
+      expect((await item(added.itemId)).status).toBe("open");
+      expect(outcome.decision).toEqual({ action: "continue", basis: "items" });
+
+      const v = await world();
+      const run = await userRun(v);
+      const promised = await routedAddition(v, run.id);
+      await runEvents(v, run.id, [
+        { type: "run.steering.claimed", payload: { steeringIds: [promised.steeringId] } },
+        step(1),
+      ]);
+      const judge = vi.fn(async () => "open" as const);
+      await follow(v, run, {
+        replyText: "Parts 1-6 are written. Next I will write the summary file.",
+        routedItemJudge: judge,
+      });
+      expect(judge).toHaveBeenCalledTimes(1);
+      expect((await item(promised.itemId)).status).toBe("open");
+    });
+
+    it("MESSAGE_ROUTING_ITEM_CLOSE=0 leaves the item for the agent, as before", async () => {
+      vi.stubEnv("MESSAGE_ROUTING_ITEM_CLOSE", "0");
+      const w = await world();
+      const job = await userRun(w);
+      const added = await routedAddition(w, job.id);
+      await runEvents(w, job.id, [
+        { type: "run.steering.claimed", payload: { steeringIds: [added.steeringId] } },
+        step(1),
+      ]);
+      const outcome = await follow(w, job, { routedItemJudge: async () => "settled" });
+      expect((await item(added.itemId)).status).toBe("open");
+      expect(outcome.decision).toEqual({ action: "continue", basis: "items" });
     });
   });
 });

@@ -1,4 +1,4 @@
-import { humanizeToolName, isBackgroundRunTrigger } from "@rakazo/core";
+import { humanizeToolName, isBackgroundRunTrigger, redactSecrets } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { isToolPauseResult } from "../../approvals/approval-effect.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
@@ -19,6 +19,7 @@ import {
   tryFlushPendingTools,
   withReplyToolOutcomes,
 } from "../lifecycle/run-progress.js";
+import { stepWrites } from "../routing/chat-progress.js";
 import { applyTool } from "../tools/run-tools.js";
 import type { RuntimeEvent } from "./run-turn.js";
 import {
@@ -94,7 +95,12 @@ export async function onToolCalled(ctx: RunContext, event: RuntimeEvent<"tool">)
     botId: bot.id,
     type: "agent.tool.called",
     runId,
-    payload: { name: event.name, executionId: event.executionId },
+    payload: {
+      name: event.name,
+      executionId: event.executionId,
+      // Fork (FORK.md 1.43): the files this step writes, for the chat's progress snapshot.
+      ...writtenBy(event.name, event.args, ctx.secrets),
+    },
   });
   await showNarrationStatus(ctx, heldNote);
   tryFlushPendingTools(reply);
@@ -244,4 +250,10 @@ async function stopStuckToolLoop(ctx: RunContext, toolName: string, refusal?: To
     ).catch((error) => getLogger().error("bot message loop-guard return", error));
   }
   ctx.abortController.abort();
+}
+
+/** Fork (1.43): the `wrote` field of a step's event (paths only, secrets redacted). */
+function writtenBy(name: string, args: unknown, secrets: string[]): { wrote?: string[] } {
+  const files = stepWrites(name, args).map((file) => redactSecrets(file, secrets));
+  return files.length ? { wrote: files } : {};
 }

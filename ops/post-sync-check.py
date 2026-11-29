@@ -169,7 +169,7 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # new tasks run beside others (chatTask), replies quote their task; transient retry; stop audit
             ("holdMessageForRouting(", 2), ("scheduleMessageRoute(", 2), ("ROUTING_JUDGE_INSTRUCTIONS", 2),
             ("decideMessageRoute(", 3), ("routeHeldUntil", 3), ("separateChatTasks(", 2),
-            ("chatTaskBlock(", 2), ("chatTaskReplyTag(", 2), ("chatTasksPromptLine(", 2),
+            ("chatTaskBlock(", 2), ("chatTaskReplyTag(", 2), ("chatProgressPromptLine(", 2),
             ("retryRunAfterTransientFailure(", 2), ("markRunStopped(", 3), ("MESSAGE_ROUTING", 3),
             ("CHAT_CONCURRENT_TASKS", 2), ("RUN_TRANSIENT_RETRY", 2),
             # open-work promise (live test 1128d): an opening sentence narrating the work never promises
@@ -180,7 +180,17 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("knowledge_search", 12), ("appendToNote(", 2), ("knowledge_notes", 3), ("KNOWLEDGE_VAULT_CLAUSE", 3),
             ("knowledgeVaultProcedures", 2), ("KnowledgeVaultSection", 2), ("KNOWLEDGE_VAULT_PATH", 4),
             # the note as a whole is embedded too and blended into the section's score
-            ("noteEmbeddingText(", 2), ("noteSimilarities(", 2), ("KNOWLEDGE_NOTE_WEIGHT", 1)]
+            ("noteEmbeddingText(", 2), ("noteSimilarities(", 2), ("KNOWLEDGE_NOTE_WEIGHT", 1),
+            # routing follow-ups (1.43): a routed addition's item is closed by the run that took and did
+            # it; one acknowledgement per addition; side/concurrent runs see the other tasks' progress
+            # and the answers already given; the judge reads a bounded input, starts early, hedges
+            ("closeAddressedRoutedItems(", 1), ("routedItemNotes(", 3), ("answeredBeside", 5),
+            ("stepWrites(", 2), ("judgeHedgeMs", 2), ("routeTasksFingerprint(", 1),
+            ("MESSAGE_ROUTING_ITEM_CLOSE", 2), ("CHAT_PROGRESS_SNAPSHOT", 2),
+            # resume and progress follow-ups (1.43b): a resumed turn gets the chat's state now; only
+            # finished steps' files count; a result run's report restating its work is no promise
+            ("chatProgressReader(", 2), ("request.chatProgress?.(", 1), ("chatProgressUpdate(", 1),
+            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1)]
 results = []
 
 

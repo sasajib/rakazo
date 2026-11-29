@@ -231,6 +231,16 @@ describe("midTaskMessagePrompt", () => {
     expect(prompt).toContain("continue the task");
     expect(prompt).not.toMatch(/reply|answer/);
   });
+
+  // Fork (FORK.md 1.43, live test 1128e T1): a talk run already acknowledged the addition beside
+  // the job; the job run said "Got it" a second time because it was asked to answer briefly.
+  it("asks for no second acknowledgement when a talk run already answered the person", () => {
+    const prompt = midTaskMessagePrompt("also include a summary file at the end", true, true);
+    expect(prompt).toContain("\n\nalso include a summary file at the end\n\n");
+    expect(prompt).toContain("do not acknowledge it again");
+    expect(prompt).not.toContain("answer briefly with message_user");
+    expect(prompt).toContain("continue the task");
+  });
 });
 
 describe("midTaskMessageFromPrompt", () => {

@@ -35,6 +35,7 @@ import { TALK_RUN_INSTRUCTION } from "../assembly/talk-run.prompt.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { completeRun } from "../lifecycle/run-complete.js";
 import { failRun, handoffEndedTurn, requeueRunAfterDatabaseOutage } from "../lifecycle/run-fail.js";
+import { chatProgressReader } from "../routing/chat-progress.js";
 import { retryRunAfterTransientFailure } from "../routing/transient-retry.js";
 import { searchRunTools } from "../tools/run-tool-search.js";
 import { followUpsOffered, offeredFleetTools } from "../tools/run-tool-selection.js";
@@ -240,6 +241,7 @@ function modelTurnRequest(
     taskPrompt,
     taughtSkillsLine,
     turnCheckpoint,
+    chatProgressLine,
   } = turn.prompt;
   const {
     activeModel,
@@ -482,6 +484,11 @@ function modelTurnRequest(
       );
       return audited;
     },
+    // Fork (FORK.md 1.43b, live test 1128f R2b): a resumed turn keeps the instructions it was saved
+    // with, from before the pause; the chat's state now rides with the resumed turn instead.
+    chatProgress: chatProgressReader(deps.prisma, run, turn.records.task, {
+      instructionsLine: chatProgressLine,
+    }),
     claimSteering: withShellJobSteering(
       deps,
       { runId, trigger: run.trigger, threadId: thread.id, botId: bot.id, secrets: runSecrets },

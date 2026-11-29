@@ -4,8 +4,11 @@ import {
   certainRoute,
   chatTasksInstruction,
   decideMessageRoute,
+  JUDGE_RECENT_TURNS,
   parseRouteJudgeAnswer,
   repliedTask,
+  routedItemNotes,
+  routedItemOf,
   routingJudgeInput,
   taskTitle,
 } from "./message-routing.js";
@@ -154,5 +157,52 @@ describe("message routing (fork 1.42)", () => {
       chatTasksInstruction({ ownTitle: "A", others: [{ title: "B", state: "working" }] }),
     ).toContain('this run serves the task "A"');
     expect(taskTitle("\n  first line\nsecond")).toBe("first line");
+  });
+
+  // Fork (FORK.md 1.43, live test 1128e finding 3): the owner's long chat made the judge read the
+  // full window of eight 300-character turns plus long requests; 2 of 3 calls hit the 8 s cap.
+  it("bounds the judge's input on a long chat: newest turns only, within the byte budget", () => {
+    const long = (label: string) => `${label} ${"the designer validation report ".repeat(40)}`;
+    const turns = Array.from({ length: 40 }, (_, index) => ({
+      role: index % 2 ? ("agent" as const) : ("person" as const),
+      text: long(`turn-${index}`),
+    }));
+    const tasks = [
+      { ...working, request: long("request-a"), progress: long("progress-a") },
+      { ...waiting, request: long("request-b") },
+      {
+        ...working,
+        runId: "run-c",
+        taskId: "task-c",
+        request: long("request-c"),
+        createdAt: at(9),
+      },
+    ];
+    const raw = routingJudgeInput({
+      message: "also check the validator",
+      tasks,
+      recentTurns: turns,
+    });
+    expect(new TextEncoder().encode(raw).length).toBeLessThanOrEqual(3_000);
+    const input = JSON.parse(raw);
+    expect(input.new_message).toBe("also check the validator");
+    expect(input.recent_turns.length).toBeLessThanOrEqual(JUDGE_RECENT_TURNS);
+    expect(input.recent_turns.length).toBeGreaterThanOrEqual(2);
+    // The newest turn is kept; the old history is not sent.
+    expect(input.recent_turns.at(-1).text).toContain("turn-39");
+    expect(raw).not.toContain("turn-0 ");
+    expect(input.tasks).toHaveLength(3);
+    // A small chat is unchanged by the budget.
+    const small = JSON.parse(
+      routingJudgeInput({ message: "hi", tasks: [working], recentTurns: turns.slice(0, 2) }),
+    );
+    expect(small.recent_turns).toHaveLength(2);
+    expect(small.tasks[0].request).toBe(working.request);
+  });
+
+  it("marks an addition's open item with its message and steering row", () => {
+    const notes = routedItemNotes({ messageId: "cmx0cese66qholnqm", steeringId: "cmsteer1" });
+    expect(routedItemOf(notes)).toEqual({ messageId: "cmx0cese66qholnqm", steeringId: "cmsteer1" });
+    expect(routedItemOf("an item the agent wrote itself")).toBeUndefined();
   });
 });

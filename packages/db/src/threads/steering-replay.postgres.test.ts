@@ -622,4 +622,52 @@ describePostgres("steering after a run ends without completing (PostgreSQL)", ()
       ),
     ).toEqual([pending[1]!.id]);
   });
+
+  // Fork (FORK.md 1.43, live test 1128e T1): one addition got two acknowledgements: the talk run
+  // answered beside the job, then the job run, told to "answer briefly with message_user", said
+  // "Got it" again. A message a talk run already answered is handed over marked as such.
+  it("marks a message a talk run already answered beside the run", async () => {
+    const fixture = await runSteeredByMessage("running");
+    const answered = await createThreadMessage(system, {
+      threadId,
+      role: "user",
+      blocks: [{ kind: "text", text: "also include a summary file at the end" }],
+    });
+    const plain = await createThreadMessage(system, {
+      threadId,
+      role: "user",
+      blocks: [{ kind: "text", text: "and use short lines" }],
+    });
+    for (const message of [answered, plain])
+      await system.steeringMessage.create({
+        data: { messageId: message.id, botId, userId, runId: fixture.run.id },
+      });
+    const talkTask = await system.task.create({
+      data: { spaceId, botId, threadId, userId, prompt: "also include…", status: "completed" },
+    });
+    await system.run.create({
+      data: {
+        spaceId,
+        botId,
+        threadId,
+        userId,
+        taskId: talkTask.id,
+        status: "completed",
+        trigger: "talk",
+        sourceMessageId: answered.id,
+      },
+    });
+    const claimed = await asOwner(() =>
+      claimSteering(prisma, {
+        threadId,
+        botId,
+        runId: fixture.run.id,
+        leaseOwner: "worker-1",
+        leaseFence: 1,
+        seenIds: [],
+      }),
+    );
+    expect(claimed.find((item) => item.messageId === answered.id)?.answeredBeside).toBe(true);
+    expect(claimed.find((item) => item.messageId === plain.id)?.answeredBeside).toBeUndefined();
+  });
 });

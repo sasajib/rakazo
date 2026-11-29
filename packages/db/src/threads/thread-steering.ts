@@ -8,6 +8,7 @@ import {
   messagingChannelId,
   QUEUE_HOLDING_RUN_STATUSES,
   STEERING_CONTINUATION_PROMPT,
+  TALK_RUN_TRIGGER,
 } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import {
@@ -38,6 +39,11 @@ export interface ClaimedSteeringMessage {
    * chat, someone else in a connected chat, a webhook, or a scheduled task handed over mid-run.
    */
   origin: "user" | "member" | "messaging" | "webhook" | "routine";
+  /**
+   * Fork (FORK.md 1.43): a talk run already answered the person about this message beside the
+   * run, so the run takes it into account without acknowledging it a second time.
+   */
+  answeredBeside?: boolean;
 }
 
 export async function claimSteering(
@@ -212,9 +218,24 @@ async function claimSteeringOnce(
       // A row that lost entries may have lost its group sender: it is not taken as the owner's.
       return intact && item.userId === run.userId;
     };
+    const answeredBeside = new Set(
+      (
+        await tx.run.findMany({
+          where: {
+            threadId: input.threadId,
+            botId: input.botId,
+            trigger: TALK_RUN_TRIGGER,
+            id: { not: input.runId },
+            sourceMessageId: { in: steering.map((item) => item.messageId) },
+          },
+          select: { sourceMessageId: true },
+        })
+      ).flatMap((talk) => (talk.sourceMessageId ? [talk.sourceMessageId] : [])),
+    );
     return steering.map((item) => {
       const blocks = storedMessageBlocks(item.message);
       return {
+        ...(answeredBeside.has(item.messageId) ? { answeredBeside: true } : {}),
         id: item.id,
         messageId: item.messageId,
         text: blocksToAgentHistoryText(blocks),

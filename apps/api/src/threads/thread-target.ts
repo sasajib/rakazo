@@ -1343,8 +1343,9 @@ export async function sendThreadMessage(
     await stopThreadJobs(deps, target.threadId);
     return sendResult(committed.message, committed.runs);
   }
-  await deps.events.notify(target.threadId, committed.eventSeq);
   const held = "held" in committed ? committed.held : undefined;
+  // Fork (FORK.md 1.43): the route (and its judge call) starts before anything else after the
+  // commit, so the person's message is decided as early as it can be.
   if (held && target.kind === "bot") {
     // Fork (FORK.md 1.42): judged and applied after the commit; the send does not wait for it.
     void scheduleMessageRoute(
@@ -1368,6 +1369,7 @@ export async function sendThreadMessage(
       },
     );
   }
+  await deps.events.notify(target.threadId, committed.eventSeq);
   if (committed.runs.length > 0 || committed.routineRuns.length > 0)
     await deps.events.publishSpaceChange?.(actor.spaceId, "runs");
   if (

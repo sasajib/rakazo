@@ -46,6 +46,13 @@ const set = JSON.parse(readFileSync(join(here, "routing-eval-set.json"), "utf8")
 const args = process.argv.slice(2);
 const repeat = Number(args[args.indexOf("--repeat") + 1]) || 1;
 const jsonOut = args.includes("--json") ? args[args.indexOf("--json") + 1] : undefined;
+// `--fresh`: a random request id rides in the judge input, so a caching proxy cannot answer a
+// repeated prompt from its cache (latency is then the model's, every time).
+const fresh = args.includes("--fresh");
+const withNonce = (input: string) =>
+  fresh
+    ? input.replace(/^\{/, `{"request_id":"${Math.random().toString(36).slice(2, 10)}",`)
+    : input;
 
 function tasksOf(ctx: EvalSet["contexts"][string]): RouteTask[] {
   const base = Date.parse("2026-11-28T08:00:00Z");
@@ -73,7 +80,7 @@ for (let round = 0; round < repeat; round += 1) {
     if (!ctx) throw new Error(`unknown context ${item.ctx}`);
     const tasks = tasksOf(ctx);
     const input = routingJudgeInput({ message: item.text, tasks, recentTurns: ctx.recent });
-    const judged = await judgeMessageRoute(input, config);
+    const judged = await judgeMessageRoute(withNonce(input), config);
     const decision = decideMessageRoute({
       tasks,
       judged: judged.answer,
@@ -106,6 +113,8 @@ for (let round = 0; round < repeat; round += 1) {
       intentOk,
       targetOk,
       ms: judged.ms,
+      inputBytes: Buffer.byteLength(input),
+      hedged: judged.hedged === true,
       model: judged.model,
       reason: decision.reason,
     });
@@ -143,8 +152,11 @@ if (held.length) say(`held-out   ${held.filter((row) => row.ok).length}/${held.l
 const ms = rows.map((row) => Number(row.ms)).sort((a, b) => a - b);
 const pct = (p: number) => ms[Math.min(ms.length - 1, Math.floor((p / 100) * ms.length))];
 say(`latency ms p50 ${pct(50)} p90 ${pct(90)} max ${ms[ms.length - 1]}`);
+const bytes = rows.map((row) => Number(row.inputBytes)).sort((a, b) => a - b);
+say(`judge input bytes p50 ${bytes[Math.floor(bytes.length / 2)]} max ${bytes[bytes.length - 1]}`);
 const fallbacks = rows.filter((row) => String(row.basis) !== "judge").length;
 say(`fallbacks (timeout/error/low confidence) ${fallbacks}`);
+say(`hedged calls (answered by the second call) ${rows.filter((row) => row.hedged).length}`);
 for (const row of rows.filter((row) => !row.ok))
   say(
     `  MISS [${row.ctx}] "${row.text}" expected ${row.expected} got ${row.decided} (${row.raw} ${row.confidence}, ${row.basis}, ${row.ms} ms) ${row.reason ?? ""}`,
