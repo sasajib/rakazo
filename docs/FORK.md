@@ -3326,7 +3326,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `ops/post-sync-check.py`, `decisions/inbox.ts`, `decisions/recheck.ts`, `apps/api/src/work/work-ledger.ts` (+ the
   `inbox` option in `routes/threads.ts`, `routes/memory.ts`), `work-ledger/links.ts`, `work-ledger/ledger.ts`
   (`noteRunEnded`), `apps/api/src/threads/thread-stop.ts` (`stopThreadRuns`).
-- **Migration:** none so far.
+- **Migration:** none (the 1.54 trigger is unchanged; D12 retires in the owner-action path).
 - **Env:** none new.
 - **Guarding tests:** core `decisions.test.ts` ("asks him when the question is which task ..."), `inbox-retire.postgres`
   ("live D12 ...", "live D15 ..."), `work-ledger/ledger.postgres` ("live D13 ..."), api `work-ledger.postgres` ("done from the Work page retires the card ...").
