@@ -57,6 +57,8 @@ describe("the images compose file", () => {
   it("runs postgres, app roles, supervisor, and a published computer image", () => {
     expect(Object.keys(compose.services).sort()).toEqual([
       "api",
+      // Fork 1.47: optional (profile "converter"), office files to PDF for the file preview.
+      "artifact-converter",
       "computer",
       "data-init",
       "migrate",

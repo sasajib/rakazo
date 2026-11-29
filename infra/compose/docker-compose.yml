@@ -765,6 +765,23 @@ services:
   # Opt-in (COMPOSE_PROFILES=tailscale-ingress with INGRESS_PROVIDER=tailscale): a tailnet node of
   # its own that publishes only the API's inbound listener through Funnel. The app keeps its
   # private name; this node's name is public (docs/self-host-webhooks.md).
+  # Fork 1.47: turns office files (docx, xlsx, pptx, odt) into PDF for the file preview. OPTIONAL:
+  # it starts only with `--profile converter`, and the app uses it only when
+  # ARTIFACT_CONVERTER_URL=http://artifact-converter:3000 is set. Without it office files show
+  # their text. No published port.
+  artifact-converter:
+    image: ${ARTIFACT_CONVERTER_IMAGE:-gotenberg/gotenberg:8}
+    profiles: [converter]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - gotenberg
+      - --chromium-disable-routes=true
+      - --api-timeout=120s
+      - --libreoffice-restart-after=10
+    mem_limit: ${ARTIFACT_CONVERTER_MEMORY:-1g}
+
   tailscale-ingress:
     image: ${TAILSCALE_IMAGE:-tailscale/tailscale:v1.94.2@sha256:95e528798bebe75f39b10e74e7051cf51188ee615934f232ba7ad06a3390ffa1}
     profiles: [tailscale-ingress]
