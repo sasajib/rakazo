@@ -953,7 +953,9 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
           "Pitch deck",
         );
 
-        // (h) A brand kit is always his to lock; once locked it is done and covers later work.
+        // (h) A brand kit is always his to lock. Live 1129d (D9): approving it starts its work
+        // (the identity is still to be made); only once produced is it a kit that covers later
+        // work and goes to the vault.
         const kit = await writeBrief(
           w.deps,
           medium,
@@ -967,21 +969,39 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         );
         expect(kit).toMatchObject({ status: "pending" });
         let noted = "";
+        const onBrandKitLocked = async (row: { title: string }) => {
+          noted = row.title;
+        };
         const lockedKit = await applyBriefDecision(
           w.deps,
           (await store.get(String(kit.briefId)))!,
           "approve",
           "click",
           undefined,
-          {
-            onBrandKitLocked: async (row) => {
-              noted = row.title;
-            },
-          },
+          { onBrandKitLocked },
         );
-        expect(lockedKit.row).toMatchObject({ state: "locked_by_owner", stage: "done" });
+        expect(lockedKit.row.state).toBe("locked_by_owner");
+        expect(["options", "production"]).toContain(lockedKit.row.stage);
+        expect(noted).toBe("");
+        expect(briefDecisionMessage(lockedKit.row, "approve")).toContain("Go ahead");
+        const unbuilt = await writeBrief(
+          w.deps,
+          await w.turn("write the welcome email"),
+          { title: "Welcome email", goal: "Greet new clients.", done_when: ["One email"] },
+          { ownerStartedRun: true, config },
+        );
+        expect((await store.get(String(unbuilt.briefId)))!.reliesOn).toEqual([]);
+        // Produced: the results of its work make it the kit, written once to the vault.
+        expect(
+          await writeBrief(
+            w.deps,
+            medium,
+            { id: String(kit.briefId), results: [{ point: 1, met: true }] },
+            { ownerStartedRun: true, config, onBrandKitLocked },
+          ),
+        ).toMatchObject({ ok: true });
         expect(noted).toBe("Brand kit");
-        expect((await store.covers(w.space.id))[0]).toMatchObject({ kind: "brand" });
+        expect((await store.covers(w.space.id))[0]).toMatchObject({ kind: "brand", stage: "done" });
         // A later brief shows what it relies on.
         const post = await writeBrief(
           w.deps,

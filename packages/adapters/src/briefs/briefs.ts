@@ -122,6 +122,36 @@ export function messageText(blocks: readonly unknown[]): string {
     .trim();
 }
 
+// --- Brand kits (live fix 1129d, D9) ----------------------------------------------------------
+
+/**
+ * A brand kit is a brief whose deliverable IS the brand identity, approved by him AND produced:
+ * only then does it cover later work and go to the vault. Until then it is a brief like any other.
+ */
+export function isBrandKit(
+  row: Pick<BriefRow, "kind" | "state" | "stage" | "results" | "skipped">,
+): boolean {
+  return (
+    row.kind === "brand" &&
+    row.state === "locked_by_owner" &&
+    !row.skipped &&
+    row.stage === "done" &&
+    row.results.some((result) => result.met)
+  );
+}
+
+async function brandKitDone(
+  row: BriefRow,
+  results: BriefRow["results"],
+  write: ((row: BriefRow) => Promise<void>) | undefined,
+): Promise<void> {
+  const done = { ...row, results, stage: "done" as const };
+  if (!write || !isBrandKit(done)) return;
+  await write(done).catch((error: unknown) => {
+    getLogger().warn("brief.brand_kit_note_failed", { error: String(error) });
+  });
+}
+
 // --- Budget ------------------------------------------------------------------------------------
 
 export interface BudgetState {
@@ -580,7 +610,7 @@ export async function coverCandidates(
     out.briefs.set(key, row);
     out.candidates.push({
       key,
-      kind: row.kind === "brand" ? "brand_kit" : "brief",
+      kind: isBrandKit(row) ? "brand_kit" : "brief",
       title: row.title,
       summary: [
         row.goal,
@@ -1578,6 +1608,7 @@ export async function writeBrief(
     if (!results.length)
       return { error: 'results: one entry per "done means" point: {point, met, note}' };
     await store.update(row.id, { results, stage: "done" });
+    await brandKitDone(row, results, options.onBrandKitLocked);
     await refreshBriefCard(
       deps,
       row.id,
@@ -1632,7 +1663,7 @@ export async function writeBrief(
     .filter(
       (row) =>
         row.id !== revises?.id &&
-        (row.kind === "brand" ||
+        (isBrandKit(row) ||
           named.some((n) => n === row.id || n.toLowerCase() === row.title.toLowerCase())),
     )
     .slice(0, 4)
@@ -1821,17 +1852,17 @@ export async function applyBriefDecision(
     const questions = ((patch.questions as BriefQuestion[] | undefined) ?? row.questions).map(
       (q) => ({ ...q, answer: q.answer ?? q.recommended }),
     );
+    // Live fix 1129d (D9): a brand brief is work too: its deliverable (the identity) is still to
+    // be made, so approving leads to the directions or production, never straight to "done".
     const stage =
-      row.kind === "brand"
-        ? "done"
-        : config.optionsFirst &&
-            row.gate === "owner_brief" &&
-            // A draft built before the lock is the first direction he has already seen.
-            !row.draftBuiltAt &&
-            !row.pickedDirection &&
-            !row.ownerReference
-          ? "options"
-          : "production";
+      config.optionsFirst &&
+      row.gate === "owner_brief" &&
+      // A draft built before the lock is the first direction he has already seen.
+      !row.draftBuiltAt &&
+      !row.pickedDirection &&
+      !row.ownerReference
+        ? "options"
+        : "production";
     changed = await store.update(
       row.id,
       {
@@ -1876,10 +1907,8 @@ export async function applyBriefDecision(
         decision === "approve" ? "approved" : decision === "skip" ? "skipped" : "changes",
       )
     : undefined;
-  if (changed && decision === "approve" && fresh.kind === "brand")
-    await options.onBrandKitLocked?.(fresh).catch((error: unknown) => {
-      getLogger().warn("brief.brand_kit_note_failed", { error: String(error) });
-    });
+  // Live fix 1129d (D9): the brand kit is recorded when its deliverable exists (the results of
+  // the production stage), not at approval (brandKitDone).
   return { changed, row: fresh, block };
 }
 
@@ -2094,10 +2123,7 @@ export function briefDecisionMessage(
   decision: "approve" | "change" | "skip",
   text?: string,
 ): string {
-  if (decision === "approve")
-    return row.kind === "brand"
-      ? `Approved: the brand kit "${row.title}" is locked.`
-      : `Approved the brief "${row.title}". Go ahead.`;
+  if (decision === "approve") return `Approved the brief "${row.title}". Go ahead.`;
   if (decision === "skip") return `Skip the brief for "${row.title}", just build it.`;
   return `Change the brief "${row.title}":\n${text ?? ""}`;
 }
