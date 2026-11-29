@@ -23,14 +23,6 @@ function on(setting: string | undefined): boolean {
   return !(flag === "0" || flag === "false" || flag === "off" || flag === "no");
 }
 
-function intEnv(setting: string | undefined, fallback: number, min: number, max: number): number {
-  const raw = setting?.trim();
-  if (!raw) return fallback;
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.floor(value)));
-}
-
 export function queueConfig(env: Record<string, string | undefined> = process.env): QueueConfig {
   return {
     enabled: on(env.CHAT_QUEUE),

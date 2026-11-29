@@ -347,7 +347,9 @@ export function WorkPage() {
               >
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-border bg-muted/40 px-4 py-2">
                   <h2 className="font-medium text-foreground">{stream.title}</h2>
-                  <span className="text-caption text-muted-foreground">{streamLabel[stream.state]}</span>
+                  <span className="text-caption text-muted-foreground">
+                    {streamLabel[stream.state]}
+                  </span>
                   {stream.waitingOn === "owner" ? (
                     <span className="text-caption text-muted-foreground">
                       <Trans>waiting on you</Trans>
@@ -383,7 +385,9 @@ export function WorkPage() {
                     ) : null}
                   </span>
                   {stream.stateReason ? (
-                    <p className="w-full text-caption text-muted-foreground">{stream.stateReason}</p>
+                    <p className="w-full text-caption text-muted-foreground">
+                      {stream.stateReason}
+                    </p>
                   ) : null}
                 </div>
                 <ul>{(groups.byStream.get(stream.id) ?? []).map(row)}</ul>
