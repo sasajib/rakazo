@@ -34,6 +34,7 @@ import type { Ref } from "react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { ScrollViewInstance, TextInputInstance, ViewStyle } from "react-native";
 import {
+  Alert,
   AppState,
   Pressable,
   ScrollView,
@@ -100,6 +101,11 @@ type ThreadComposerProps = {
   attachActions: MenuAction[];
   attachFrom: (source: string) => void;
   send: () => Promise<void>;
+  /**
+   * Fork (FORK.md 1.48): send the draft as "add to queue" (agent chats). A long press on Send
+   * offers it beside the ordinary send.
+   */
+  sendQueued?: (() => void) | undefined;
   startVoiceCall: () => Promise<void>;
   onSlashAction: (action: SlashActionId) => void;
   /** The composer holds no text: the last of it was deleted or sent. */
@@ -125,6 +131,7 @@ export function ThreadComposer({
   attachActions,
   attachFrom,
   send,
+  sendQueued,
   startVoiceCall,
   onSlashAction,
   onEmptied,
@@ -517,9 +524,21 @@ export function ThreadComposer({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t`Send`}
+      accessibilityHint={sendQueued ? t`Long press to add to the queue instead` : undefined}
       disabled={sendBlocked}
       hitSlop={pillHitSlop}
       onPress={sendOrFinish}
+      delayLongPress={350}
+      onLongPress={
+        sendQueued && !recording
+          ? () =>
+              Alert.alert(t`Send`, t`Add to queue runs it after the current work.`, [
+                { text: t`Add to queue`, onPress: sendQueued },
+                { text: t`Send now`, onPress: sendOrFinish },
+                { text: t`Cancel`, style: "cancel" },
+              ])
+          : undefined
+      }
       style={{ marginBottom: pillInset, opacity: sendBlocked ? 0.5 : 1 }}
     >
       <GlassSurface

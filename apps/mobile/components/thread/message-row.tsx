@@ -20,7 +20,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GestureResponderEvent, LayoutChangeEvent } from "react-native";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import Animated, { useReducedMotion, ZoomIn } from "react-native-reanimated";
 import type { MobileBot, MobileMessage, MobileSnapshot } from "../../lib/api/mobile-types";
 import { blockText } from "../../lib/api/mobile-types";
@@ -483,6 +483,23 @@ export const MessageRow = memo(function MessageRow({
               onJump={actions.jump}
             />
           )}
+          {/* Fork (FORK.md 1.48): what the chat queue did to this message while its task waited. */}
+          {message.role === "user" && message.queueState ? (
+            <Text
+              style={{
+                color: tokens.mutedForeground,
+                fontSize: 12,
+                textAlign: "right",
+                marginBottom: 2,
+              }}
+            >
+              {message.queueState === "edited"
+                ? t`Edited in the queue: the task runs the edited text`
+                : message.queueState === "removed"
+                  ? t`Removed from the queue: this will not run`
+                  : t`Merged with other queued requests into one task`}
+            </Text>
+          ) : null}
           <MessageContextMenu
             actions={menu}
             fullWidth={layout.menuFullWidth}
