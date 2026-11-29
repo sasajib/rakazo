@@ -5623,7 +5623,8 @@ describeJourneys("required product journeys", () => {
             /\] create \| Supplier Payments\n- Created concepts\/supplier-payments\.md \(agent Writer\)/,
           );
           expect(await readFile(path.join(vault, "index.md"), "utf8")).toContain(
-            "- [[concepts/supplier-payments]] - Supplier Payments",
+            // The index's own line is a short link, so the new line is one too.
+            "- [[supplier-payments]] - Supplier Payments",
           );
 
           // 2. The worker's index pass picks it up (the write also indexes it in the background).
