@@ -97,6 +97,14 @@ export function InboxHeader({
               color={activityMode ? tokens.primaryForeground : tokens.foreground}
             />
           </HeaderButton>
+          {/* Fork (FORK.md 1.47): Files sits on the home screen, one tap from the chats. */}
+          <HeaderButton
+            testID="home-files-button"
+            accessibilityLabel={t`Files`}
+            onPress={() => router.push("/files")}
+          >
+            <NativeSymbol ios="folder" android="folder-outline" size={17} />
+          </HeaderButton>
           <HeaderButton
             testID="home-search-button"
             accessibilityLabel={t`Search`}

@@ -2,11 +2,13 @@ import { useLingui } from "@lingui/react/macro";
 import type { MessageBlock } from "@rakazo/contracts";
 import { artifactPreviewKind } from "@rakazo/contracts";
 import { formatFileSize } from "@rakazo/core";
+import { useRouter } from "expo-router";
 import type { ComponentProps } from "react";
 import { Alert, Pressable, Text } from "react-native";
 import { errorText } from "../../lib/api/user-error";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { openMobileArtifact } from "../../lib/artifacts/artifact-open";
+import { opensServerPreview } from "../../lib/files/files";
 
 type FileBlock = Extract<MessageBlock, { kind: "file" }>;
 
@@ -26,12 +28,19 @@ export function AttachmentFile({
   onPreviewFile: (artifactId: string) => void;
 }) {
   const { i18n, t } = useLingui();
+  const router = useRouter();
   const { artifactId, mimeType, name = t`File` } = attachment;
   const size = formatFileSize(attachment.size, i18n.locale);
   const open = () => {
     if (!artifactId) return;
     if (artifactPreviewKind(mimeType ?? "") !== "none") {
       onPreviewFile(artifactId);
+      return;
+    }
+    // Fork (FORK.md 1.47): office files, spreadsheets and SVG open the server preview, the
+    // one the Files screen shows, instead of only being handed to another app.
+    if (opensServerPreview(name, mimeType ?? "")) {
+      router.push({ pathname: "/file-preview", params: { fileId: artifactId, name } });
       return;
     }
     void openMobileArtifact(target, artifactId, name, mimeType ?? "text/plain").catch((error) =>
