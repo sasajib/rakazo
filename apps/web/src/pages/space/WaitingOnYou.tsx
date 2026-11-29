@@ -188,6 +188,14 @@ function InboxCard({ item }: { item: InboxItem }) {
           </button>
         </p>
       ) : null}
+      {item.work?.lastProgressAt ? (
+        // Fork (FORK.md 1.54): where the work stands, so an item that went stale shows as stale.
+        <p data-testid="inbox-item-progress" className="text-caption text-muted-foreground">
+          {item.work.lastProgressNote
+            ? t`Last progress ${formatRelativeTime(item.work.lastProgressAt)}: ${item.work.lastProgressNote}`
+            : t`Last progress ${formatRelativeTime(item.work.lastProgressAt)}`}
+        </p>
+      ) : null}
       {chatOnly ? null : (
         <>
           <div className="flex flex-wrap gap-2">

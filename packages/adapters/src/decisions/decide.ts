@@ -104,7 +104,22 @@ export async function relevantPrecedents(
   };
 }
 
-export async function decidePending(deps: DecideDeps, input: DecideInput): Promise<DecideOutcome> {
+/**
+ * Fork (FORK.md 1.54): the reading and the rule only, nothing written: what `decidePending` would
+ * decide. The inbox re-check uses it for a dry run and before it applies a decision itself.
+ */
+export async function judgeDecision(
+  deps: DecideDeps,
+  input: DecideInput,
+): Promise<
+  | { action: "off" }
+  | {
+      action: "judged";
+      verdict: ResolvedDecision;
+      precedents: Awaited<ReturnType<typeof relevantPrecedents>>;
+      judgeMs: number;
+    }
+> {
   const config = deps.config ?? decisionsConfig();
   if (!config.policy) return { action: "off" };
   const started = Date.now();
@@ -156,7 +171,17 @@ export async function decidePending(deps: DecideDeps, input: DecideInput): Promi
     "bot.id": input.botId,
     "thread.id": input.threadId,
   });
-  if (!verdict.decided) return { action: "ask", verdict };
+  return { action: "judged", verdict, precedents, judgeMs: judged.ms };
+}
+
+/** Write a decision the platform made for the owner (the log row and the digest entry). */
+export async function recordDecision(
+  deps: DecideDeps,
+  input: DecideInput & { source?: string | undefined },
+  verdict: ResolvedDecision,
+  vector: number[] | undefined,
+): Promise<DecisionRow> {
+  const store = createDecisionStore(deps.prisma);
   const decision = await store.insertDecision({
     spaceId: input.spaceId,
     userId: input.userId,
@@ -167,7 +192,7 @@ export async function decidePending(deps: DecideDeps, input: DecideInput): Promi
     decidedBy: "agent",
     class: verdict.class,
     rule: verdict.rule,
-    source: input.pending.source,
+    source: input.source ?? input.pending.source,
     question: input.pending.question,
     choice: verdict.choice,
     reason: verdict.reason,
@@ -176,7 +201,7 @@ export async function decidePending(deps: DecideDeps, input: DecideInput): Promi
     ),
     reversible: verdict.reversible,
     workItemId: input.workItemId,
-    embedding: precedents.vector,
+    embedding: vector,
   });
   if (verdict.rule === "decide_notify")
     await store
@@ -190,5 +215,14 @@ export async function decidePending(deps: DecideDeps, input: DecideInput): Promi
         title: "decided",
       })
       .catch((error) => getLogger().error("decision.digest_entry", error));
+  return decision;
+}
+
+export async function decidePending(deps: DecideDeps, input: DecideInput): Promise<DecideOutcome> {
+  const judged = await judgeDecision(deps, input);
+  if (judged.action === "off") return { action: "off" };
+  const { verdict } = judged;
+  if (!verdict.decided) return { action: "ask", verdict };
+  const decision = await recordDecision(deps, input, verdict, judged.precedents.vector);
   return { action: "decided", verdict, decision, text: decidedForOwnerText(verdict) };
 }

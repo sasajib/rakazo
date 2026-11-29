@@ -479,3 +479,154 @@ export function workstreamIsDone(states: readonly string[]): boolean {
     states.every((state) => state === "done_told" || state === "dropped")
   );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Fork (FORK.md 1.54): an agent's own note that stopped moving, read once before it becomes work
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The ending judge's reading of an agent's note (its scratchpad item) that is parked, or open with
+ * nothing running. Same plumbing and the same `handled` vocabulary as the ending judge; it also
+ * says WHO the work waits on and, when that is the owner, the one concrete thing he must give.
+ */
+export const WORK_NOTE_JUDGE_INSTRUCTIONS = [
+  "An AI agent keeps notes on its own open work. You get ONE note: its title, its text, whether",
+  "the agent parked it, and how long ago it last changed, and the name of the person the agent",
+  "works for (owner_name; notes often call him by that name). Nothing is running for it now.",
+  "Decide where this piece of work stands, from the note alone. Judge by meaning, not keywords.",
+  "",
+  "handled:",
+  '- "done": the note says the work itself is finished or delivered ("Done: ...", "all ... made",',
+  '  "deployed", "sent"), even when it lists optional extras or checks someone MAY want later.',
+  '- "partly": some of it is done and a real part is still to do by the agent or someone else.',
+  '- "not_done": nothing of it is done yet, or the note only plans or describes the task.',
+  '- "waiting_on_person": the work cannot go on until a person gives, decides or does something.',
+  '- "cancelled": the note says the work was withdrawn, replaced or is no longer wanted.',
+  "When unsure between done and anything else, do not say done.",
+  "",
+  "waiting_on: who the work waits on now:",
+  '- "owner": the person the agent works for (the note names him by owner_name, says "waiting on him",',
+  '  "his go-ahead",',
+  '  "his answer", or he is the only one who could give what is missing).',
+  '- "someone_else": another person, another agent, a tool or access that is broken, an outside',
+  "  event or simply time (a report from a colleague, a build, a vendor, two weeks of data).",
+  '- "nobody": the agent itself could go on, or the work is done.',
+  'When it waits on him AND on others, it is "owner" as soon as one thing only he can give is',
+  "missing (his choice of a date or a window, his approval, his signature, his own data).",
+  "A decision the note leaves open that the agent can take itself (how to build something, a",
+  'technical or wording choice) does not wait on him: "nobody", unless the note says it is his.',
+  "",
+  "owner_need: ONLY when waiting_on is owner: the one concrete thing he must give or decide,",
+  'as a short request to him ("Give the VAT number for the invoices", "Pick the launch date").',
+  "Name what, not why. If the note does not say clearly what",
+  'he must give, leave it "": a vague "waiting on him" is not a need.',
+  "",
+  "progress: one line of at most 20 words saying where the work stands, in your own words.",
+  "",
+  'Reply with JSON only: {"handled": "done|partly|not_done|waiting_on_person|cancelled",',
+  '"waiting_on": "owner|someone_else|nobody", "owner_need": "", "confidence": 0.0, "progress": ""}.',
+  "Think in at most three short sentences, then answer.",
+].join("\n");
+
+export const WORK_NOTE_WAITING = ["owner", "someone_else", "nobody"] as const;
+/**
+ * The reason line of a work item that waits on him for one named thing (`waiting_on_owner`); the
+ * owner inbox shows the need itself as the question (ownerAttentionItems, kind owner_need).
+ */
+export const WORK_OWNER_NEED_PREFIX = "waiting on him: ";
+export type WorkNoteWaiting = (typeof WORK_NOTE_WAITING)[number];
+
+export interface WorkNoteAnswer {
+  handled: WorkHandled;
+  waitingOn: WorkNoteWaiting;
+  ownerNeed: string;
+  confidence: number;
+  progress: string;
+}
+
+export function parseWorkNoteAnswer(raw: unknown): WorkNoteAnswer | undefined {
+  const ending = parseWorkEndingAnswer(raw);
+  const record = jsonObject(raw);
+  if (!ending || !record) return undefined;
+  const waiting = String(record.waiting_on ?? record.waitingOn ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const waitingOn = (WORK_NOTE_WAITING as readonly string[]).includes(waiting)
+    ? (waiting as WorkNoteWaiting)
+    : ending.handled === "waiting_on_person"
+      ? "someone_else"
+      : "nobody";
+  return {
+    handled: ending.handled,
+    waitingOn,
+    ownerNeed: oneLine(record.owner_need ?? record.ownerNeed, 240),
+    confidence: ending.confidence,
+    progress: ending.progress,
+  };
+}
+
+/** The note judge's user message, bounded. */
+export function workNoteInput(input: {
+  title: string;
+  notes: string;
+  status: string;
+  idleMinutes: number;
+  /** The person the agent works for, as notes name him. */
+  ownerName?: string | undefined;
+}): string {
+  return JSON.stringify({
+    ...(input.ownerName ? { owner_name: oneLine(input.ownerName, 80) } : {}),
+    note: {
+      title: oneLine(input.title, 200),
+      text: oneLine(input.notes, 1_600),
+      parked_by_the_agent: input.status === "parked",
+      last_changed_minutes_ago: Math.max(0, Math.round(input.idleMinutes)),
+    },
+  });
+}
+
+export interface WorkNoteDecision {
+  /** The work item's state, or undefined = no reading (keep it out of the inbox, ask again). */
+  state: WorkItemState | undefined;
+  reason: string;
+  progress?: string | undefined;
+  /** The concrete thing he must give (only with state waiting_on_owner). */
+  ownerNeed?: string | undefined;
+}
+
+/**
+ * What the reading of a note makes of it. Deterministic; the judge only reads. Safe default:
+ * nothing waits on him unless the judge names what he must give; nothing is done unless the
+ * judge says so with confidence.
+ */
+export function decideWorkNote(input: {
+  judged: WorkNoteAnswer | WorkJudgeFailure;
+  status: string;
+  notes: string;
+  doneMinConfidence?: number | undefined;
+}): WorkNoteDecision {
+  const minimum = input.doneMinConfidence ?? DEFAULT_WORK_DONE_MIN_CONFIDENCE;
+  const parked = input.status === "parked";
+  const said = oneLine(input.notes.replace(/\[routed [^\]]*\]/g, ""), 200);
+  const leftAs = parked
+    ? `parked by the agent${said ? `: ${said}` : ""}`
+    : "left open by the agent with nothing moving";
+  const judged = typeof input.judged === "string" ? undefined : input.judged;
+  if (!judged) return { state: undefined, reason: leftAs };
+  const progress = judged.progress || undefined;
+  if (judged.handled === "done" && judged.confidence >= minimum)
+    return { state: "done_untold", reason: "the agent's note says it is done", progress };
+  if (judged.handled === "cancelled" && judged.confidence >= minimum)
+    return { state: "dropped", reason: "the agent's note says it is no longer wanted", progress };
+  if (judged.waitingOn === "owner" && judged.ownerNeed && judged.confidence >= minimum)
+    return {
+      state: "waiting_on_owner",
+      reason: `${WORK_OWNER_NEED_PREFIX}${judged.ownerNeed}`,
+      progress,
+      ownerNeed: judged.ownerNeed,
+    };
+  if (judged.waitingOn === "someone_else" || judged.waitingOn === "owner")
+    return { state: "waiting_on_agent", reason: leftAs, progress };
+  return { state: "open", reason: leftAs, progress };
+}

@@ -43,6 +43,7 @@ import {
   reorderedQueue,
   TALK_RUN_TRIGGER,
   taskTitle,
+  WORK_ITEM_LIVE_STATES,
 } from "@rakazo/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
@@ -781,6 +782,17 @@ export async function editQueueItem(
       await tx.message.updateMany({
         where: { id: { in: ids }, threadId: target.threadId },
         data: { queueState: "edited" },
+      });
+    // Fork (FORK.md 1.54, live D5): the work kept for the task says his new words, and is still
+    // waiting to be worked on (the ending judge reads the edited brief, not his first message).
+    if (workLedgerConfig().enabled)
+      await tx.workItem.updateMany({
+        where: {
+          spaceId: actor.spaceId,
+          state: { in: [...WORK_ITEM_LIVE_STATES] },
+          OR: [{ runId: run.id }, ...(ids.length ? [{ sourceMessageId: { in: ids } }] : [])],
+        },
+        data: { title: taskTitle(text).slice(0, 140) },
       });
     const event = await queueChanged(tx, { spaceId: actor.spaceId, ...target });
     return { result: { ok: true }, eventSeq: event.seq };

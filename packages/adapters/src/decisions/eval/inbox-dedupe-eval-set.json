@@ -737,6 +737,166 @@
           "cls": "same_words_other_object"
         }
       ]
+    },
+    {
+      "new": {
+        "q": "What do you want me for? Tell me what my job is.",
+        "by": "Writer"
+      },
+      "open": [
+        {
+          "q": "What do you want me for? Tell me what my job is.",
+          "by": "Designer",
+          "same": false,
+          "cls": "about_the_asker"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "What would you like me to help you with first?",
+        "by": "Client Ops"
+      },
+      "open": [
+        {
+          "q": "What would you like me to help you with first?",
+          "by": "SEO Specialist",
+          "same": false,
+          "cls": "about_the_asker"
+        },
+        {
+          "q": "Hi! What should I focus on as your new assistant?",
+          "by": "Web Developer",
+          "same": false,
+          "cls": "about_the_asker"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "What name should I go by?",
+        "by": "Chief"
+      },
+      "open": [
+        {
+          "q": "What should I call myself?",
+          "by": "Researcher",
+          "same": false,
+          "cls": "about_the_asker"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "Which hours should I work for you each day?",
+        "by": "Assistant A"
+      },
+      "open": [
+        {
+          "q": "What working hours do you want for me?",
+          "by": "Assistant B",
+          "same": false,
+          "cls": "about_the_asker"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "Can I get access to your Google Drive to do my work?",
+        "by": "Researcher"
+      },
+      "open": [
+        {
+          "q": "Will you give me access to your Google Drive?",
+          "by": "Copywriter",
+          "same": false,
+          "cls": "about_the_asker"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "What do you want me for?",
+        "by": "Writer"
+      },
+      "open": [
+        {
+          "q": "What do you want me for?",
+          "by": "Writer",
+          "same": true,
+          "cls": "same_agent_repeat"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "Should the launch post go out on Monday or Wednesday?",
+        "by": "Copywriter",
+        "opts": ["Monday", "Wednesday"]
+      },
+      "open": [
+        {
+          "q": "Launch post: Monday or Wednesday?",
+          "by": "Social Manager",
+          "opts": ["Monday", "Wednesday"],
+          "same": true,
+          "cls": "same_other_agent"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "Do you approve paying $48 to renew the studio domain?",
+        "by": "Client Ops",
+        "opts": ["Pay", "Do not pay"]
+      },
+      "open": [
+        {
+          "q": "The studio domain renewal is $48. Shall I pay it?",
+          "by": "Web Developer",
+          "opts": ["Yes", "No"],
+          "same": true,
+          "cls": "same_other_agent"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "Which of the two logo directions do you prefer?",
+        "by": "Designer"
+      },
+      "open": [
+        {
+          "q": "Which of the two logo directions do you prefer?",
+          "by": "Brand Lead",
+          "same": true,
+          "cls": "same_other_agent"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "Should I start with the SEO audit or the article plan?",
+        "by": "SEO Specialist"
+      },
+      "open": [
+        {
+          "q": "Should I start with the SEO audit or the article plan?",
+          "by": "Copywriter",
+          "same": false,
+          "cls": "about_the_asker"
+        }
+      ],
+      "note": "1.54 (live N2): who asks"
     }
   ]
 }

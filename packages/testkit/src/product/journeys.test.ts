@@ -19,6 +19,7 @@ import {
   listPiCatalog,
   loadRunOrigin,
   organizeBot,
+  recheckSpaceInbox,
   returnHelperOutcome,
   runWorkLedgerPass,
   startBackgroundHelper,
@@ -3580,7 +3581,14 @@ describeJourneys("required product journeys", () => {
         const { cookie, bot, chat } = await newChief("Queue Edit");
         const first = await send(cookie, bot.id, "work for 3 seconds on the q4 base");
         await waitStatus(first.runId, ["running"]);
-        const a = await enqueue(cookie, bot.id, "fail this run with a rejected key q4-old");
+        // zz-lost: the journeys' intake judge tracks it as work.
+        const a = await enqueue(cookie, bot.id, "zz-lost fail this run with a rejected key q4-old");
+        // Fork (FORK.md 1.54, live D5): the work kept for the task follows his edit.
+        const workOf = async () =>
+          prisma.workItem.findUnique({
+            where: { sourceMessageId: (await messageOf(chat.id, "q4-old")).id },
+          });
+        await waitForDatabase(async () => Boolean(await workOf()));
         const edited = await change(cookie, "edit", {
           itemId: item(a),
           text: "run the shell command echo q4-new",
@@ -3598,6 +3606,7 @@ describeJourneys("required product journeys", () => {
         // The person's message is still what they wrote; only the task changed.
         expect(JSON.stringify(message.blocks)).toContain("rejected key q4-old");
         expect(message.queueState).toBe("edited");
+        expect((await workOf())!.title).toBe("run the shell command echo q4-new");
         // The original text fails a run; the edited one completes: the edited text is what ran.
         await ended(a, ["completed", "failed"]);
         expect((await runRow(a)).status).toBe("completed");
@@ -4106,29 +4115,46 @@ describeJourneys("required product journeys", () => {
                     confidence: 0.95,
                   }
                 : input.reply !== undefined
-                  ? input.reply.includes("zz-prose")
+                  ? // 46i (FORK.md 1.54): the re-check sweep (no request) reads a later reply that
+                    // reports the work done; the run's own reading at its end does not settle it.
+                    input.reply.includes("zz-donelater") &&
+                    (input as { request?: string }).request === undefined
                     ? {
-                        kind: "asks",
-                        carries_result: false,
-                        closes_work: false,
-                        question: "Use the blue header?",
-                        options: ["Yes", "No"],
-                        recommended: "Yes",
-                        blocked: "the header",
-                        settled: [],
-                        confidence: 0.95,
-                      }
-                    : {
                         kind: "result",
                         carries_result: true,
-                        closes_work: false,
+                        closes_work: true,
                         question: "",
                         options: [],
                         recommended: "",
                         blocked: "",
-                        settled: [],
+                        settled: (
+                          (input as { open_questions?: Array<{ id: string }> }).open_questions ?? []
+                        ).map((entry) => entry.id),
                         confidence: 0.95,
                       }
+                    : input.reply.includes("zz-prose")
+                      ? {
+                          kind: "asks",
+                          carries_result: false,
+                          closes_work: false,
+                          question: "Use the blue header?",
+                          options: ["Yes", "No"],
+                          recommended: "Yes",
+                          blocked: "the header",
+                          settled: [],
+                          confidence: 0.95,
+                        }
+                      : {
+                          kind: "result",
+                          carries_result: true,
+                          closes_work: false,
+                          question: "",
+                          options: [],
+                          recommended: "",
+                          blocked: "",
+                          settled: [],
+                          confidence: 0.95,
+                        }
                   : { same: [] };
           const respond = () => {
             if (slowReply) slowReplies.answered += 1;
@@ -4508,6 +4534,58 @@ describeJourneys("required product journeys", () => {
 
     // Integration 1129: the reply never waits for the reading of it, and the "finished"
     // notification waits for it only REPLY_JUDGE_PUSH_WAIT_MS, then goes out by the earlier rule.
+    it("46i: the agent asks, he does not answer, the agent later reports it done in the same chat: the item is retired without him", async () => {
+      const { cookie, bot, chat } = await newChief("Inbox Done Later");
+      const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-prose polish the footer",
+      });
+      expect((await finished(runId)).status).toBe("completed");
+      let open: Item[] = [];
+      await waitForDatabase(async () => {
+        open = await items(cookie);
+        return open.length === 1;
+      });
+      // He does not answer. Later, in the same chat, the agent reports it done; that run's own
+      // reading at its end does not name the question as settled.
+      const later = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-donelater the footer went out with the blue header",
+      });
+      expect((await finished(later.runId)).status).toBe("completed");
+      expect((await items(cookie)).map((item) => item.id)).toEqual([open[0]!.id]);
+      const pushesBefore = pushed.filter((push) => push.threadId === chat.id).length;
+      const linesBefore = await prisma.message.count({ where: { threadId: chat.id } });
+      // Two hours on, the worker's re-check sweep reads the item against the later activity.
+      await prisma.$executeRawUnsafe(
+        `UPDATE "owner_inbox_items" SET "createdAt" = "createdAt" - interval '3 hours' WHERE "id" = $1`,
+        open[0]!.id,
+      );
+      const { spaceId } = await prisma.bot.findUniqueOrThrow({
+        where: { id: bot.id },
+        select: { spaceId: true },
+      });
+      await runAsSystem("inbox recheck journey", () =>
+        recheckSpaceInbox(
+          {
+            prisma: appPrisma,
+            jobs,
+            events: { answerRunInput: async () => false, notify: async () => undefined },
+            slotFree: () => true,
+          },
+          { spaceId, apply: true },
+        ),
+      );
+      await waitForDatabase(async () => (await items(cookie)).length === 0);
+      const closed = (await items(cookie, "closed")).find((item) => item.id === open[0]!.id);
+      expect(closed).toMatchObject({ state: "retired" });
+      expect(closed?.retiredReason).toContain("later messages");
+      // Quiet: no push and no chat line for it, and he never touched it.
+      expect(pushed.filter((push) => push.threadId === chat.id)).toHaveLength(pushesBefore);
+      expect(await prisma.message.count({ where: { threadId: chat.id } })).toBe(linesBefore);
+      expect(closed?.answer ?? null).toBeNull();
+    });
+
     it("46f: a slow reply judge delays neither the reply nor, past its wait, the one finish notice", async () => {
       const before = process.env.REPLY_JUDGE_PUSH_WAIT_MS;
       process.env.REPLY_JUDGE_PUSH_WAIT_MS = "600";

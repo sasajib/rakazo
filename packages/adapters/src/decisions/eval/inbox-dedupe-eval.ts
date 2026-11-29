@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
 import { decisionsConfig } from "../config.js";
 import { judgeSameQuestion } from "../judge.js";
 
-type Pair = { q: string; opts?: string[]; same: boolean; cls: string };
-type EvalCase = { new: { q: string; opts?: string[] }; open: Pair[]; note?: string };
+type Pair = { q: string; opts?: string[]; same: boolean; cls: string; by?: string };
+type EvalCase = { new: { q: string; opts?: string[]; by?: string }; open: Pair[]; note?: string };
 type Row = {
   index: number;
   cls: string;
@@ -80,9 +80,10 @@ const rows = (
       id: `q${at + 1}`,
       question: pair.q,
       options: pair.opts ?? [],
+      askedBy: pair.by,
     }));
     const judged = await judgeSameQuestion(
-      { question: item.new.q, options: item.new.opts ?? [] },
+      { question: item.new.q, options: item.new.opts ?? [], askedBy: item.new.by },
       candidates,
       { config },
     );

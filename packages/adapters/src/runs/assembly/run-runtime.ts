@@ -409,6 +409,8 @@ export function createRunReconciler(
     cloudAgent: NonNullable<ExecutorDeps["cloudAgent"]> | null;
     userCloudAgents?: ExecutorDeps["userCloudAgents"];
     paymentWallet: NonNullable<ExecutorDeps["paymentWallet"]> | null;
+    /** Fork (FORK.md 1.54): his standing orders, for the inbox re-check's decision judge. */
+    memory?: ExecutorDeps["memory"] | undefined;
   },
   workerOnly: Pick<
     JobReconcilerDeps,
@@ -438,6 +440,8 @@ export function createRunReconciler(
       jobs,
       events: deps.events,
       notifications: deps.notifications,
+      // Fork (FORK.md 1.54): the re-check sweep reads his standing orders before deciding.
+      memory: deps.memory,
     }),
     reconcileModelCredits: createModelCreditReconciler({
       prisma,

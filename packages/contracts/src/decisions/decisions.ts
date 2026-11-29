@@ -126,7 +126,17 @@ export const InboxItemSchema = z.object({
   costOfDelay: z.enum(["low", "medium", "high"]),
   askers: z.array(InboxAskerSchema),
   /** Integration 1129: the tracked work (FORK.md 1.45) that waits for this answer. */
-  work: z.object({ id: z.string(), title: z.string(), state: z.string() }).nullable().optional(),
+  work: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      state: z.string(),
+      /** Fork (FORK.md 1.54): where the work stands, so a stale item shows as stale. */
+      lastProgressAt: z.string().nullable().optional(),
+      lastProgressNote: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   answer: z.string().nullable(),
   answeredAt: z.string().nullable(),
   retiredReason: z.string().nullable(),
@@ -229,4 +239,37 @@ export const inboxProcedures = {
   retire: oc
     .input(z.object({ id: Id, reason: z.string().trim().max(300).optional() }))
     .output(InboxItemSchema),
+  /**
+   * Fork (FORK.md 1.54): read every open question, prose ask and work card of his once more
+   * against what happened after it (the worker's sweep, at once): settled ones are retired, a
+   * question filed on a judge timeout is put to the decision judge again. `apply` false (the
+   * default) writes nothing; the judges are still asked.
+   */
+  recheck: oc
+    .input(
+      z
+        .object({
+          apply: z.boolean().optional(),
+          limit: z.number().int().min(1).max(100).optional(),
+          /** Only this item (a request per item keeps each request short). */
+          id: Id.optional(),
+        })
+        .optional(),
+    )
+    .output(
+      z.object({
+        items: z.array(
+          z.object({
+            id: z.string(),
+            kind: z.string(),
+            question: z.string(),
+            createdAt: z.string(),
+            action: z.enum(["keep", "retire", "decided"]),
+            basis: z.string(),
+            reason: z.string(),
+            judged: z.boolean(),
+          }),
+        ),
+      }),
+    ),
 };

@@ -87,6 +87,20 @@ export function attentionCard(
         ],
         recommended: "apply",
       };
+    case "owner_need":
+      // Fork (FORK.md 1.54): the need itself is the question; one tap tells the agent to go on.
+      return {
+        kind: "work",
+        blockKind: "owner_need",
+        refId: `${item.key}:${item.since}`,
+        question: item.reason.replace(/\s+/g, " ").trim().slice(0, 400) || `"${title}" needs you.`,
+        options: [
+          { id: "reopen", label: "I gave it: tell the agent to go on" },
+          { id: "done", label: "It is done" },
+          { id: "drop", label: "Drop it" },
+        ],
+        recommended: null,
+      };
     case "parked_workstream":
       return {
         kind: "work",

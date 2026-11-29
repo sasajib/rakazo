@@ -5,12 +5,19 @@
  * default (intake: keep the item; ending: never close it). The log lines carry the verdict and the
  * milliseconds, never text.
  */
-import type { WorkEndingAnswer, WorkIntakeAnswer, WorkJudgeFailure } from "@rakazo/core";
+import type {
+  WorkEndingAnswer,
+  WorkIntakeAnswer,
+  WorkJudgeFailure,
+  WorkNoteAnswer,
+} from "@rakazo/core";
 import {
   parseWorkEndingAnswer,
   parseWorkIntakeAnswer,
+  parseWorkNoteAnswer,
   WORK_ENDING_JUDGE_INSTRUCTIONS,
   WORK_INTAKE_JUDGE_INSTRUCTIONS,
+  WORK_NOTE_JUDGE_INSTRUCTIONS,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { scheduleJudge } from "../judges/scheduler.js";
@@ -143,5 +150,39 @@ export async function judgeWorkEnding(
     "work.confidence": typeof judged.answer === "string" ? undefined : judged.answer.confidence,
     "work.judge_ms": judged.ms,
   });
+  return judged;
+}
+
+/**
+ * Fork (FORK.md 1.54): the ending judge's reading of an agent's own note that stopped moving
+ * (parked, or open with nothing running): done, waiting on him for a named thing, or neither.
+ * p2 like every ending; `WORK_NOTE_JUDGE=0` turns only this reading off (then no note becomes an
+ * inbox item and none is closed by its text).
+ */
+export async function judgeWorkNote(
+  input: string,
+  config: JudgeConfig & { noteJudge?: boolean | undefined },
+  options: WorkJudgeOptions = {},
+): Promise<{ answer: WorkNoteAnswer | WorkJudgeFailure; ms: number }> {
+  const judged =
+    config.noteJudge === false
+      ? { answer: "off" as const, ms: 0 }
+      : await ask(
+          "work_note",
+          WORK_NOTE_JUDGE_INSTRUCTIONS,
+          input,
+          parseWorkNoteAnswer,
+          config,
+          options,
+        );
+  if (judged.answer !== "off")
+    getLogger().info("work.note_judged", {
+      "work.verdict": typeof judged.answer === "string" ? judged.answer : judged.answer.handled,
+      "work.waiting_on": typeof judged.answer === "string" ? undefined : judged.answer.waitingOn,
+      "work.owner_need":
+        typeof judged.answer === "string" ? undefined : Boolean(judged.answer.ownerNeed),
+      "work.confidence": typeof judged.answer === "string" ? undefined : judged.answer.confidence,
+      "work.judge_ms": judged.ms,
+    });
   return judged;
 }

@@ -3,13 +3,17 @@ import type { WorkEndingAnswer, WorkIntakeAnswer } from "./work-ledger.js";
 import {
   decideWorkEnding,
   decideWorkIntake,
+  decideWorkNote,
   decideWorkstream,
   parkedNotice,
   parseWorkEndingAnswer,
   parseWorkIntakeAnswer,
+  parseWorkNoteAnswer,
   stalledDigestLine,
+  WORK_NOTE_JUDGE_INSTRUCTIONS,
   workEndingInput,
   workIntakeInput,
+  workNoteInput,
   workNudgePrompt,
   workstreamIsDone,
   workstreamToPark,
@@ -250,5 +254,85 @@ describe("stall watch and workstream cap (fork 1.45)", () => {
     expect(workstreamIsDone(["done_told", "stalled"])).toBe(false);
     expect(workstreamIsDone(["dropped"])).toBe(false);
     expect(workstreamIsDone([])).toBe(false);
+  });
+});
+
+// Fork (FORK.md 1.54): an agent's note read before it becomes work.
+describe("work note judgement", () => {
+  const read = (raw: unknown) => parseWorkNoteAnswer(JSON.stringify(raw));
+  it("parses the ending vocabulary plus who it waits on and the need", () => {
+    expect(
+      read({
+        handled: "waiting on person",
+        waiting_on: "owner",
+        owner_need: "  Name the send window ",
+        confidence: 0.8,
+        progress: "drafts ready",
+      }),
+    ).toEqual({
+      handled: "waiting_on_person",
+      waitingOn: "owner",
+      ownerNeed: "Name the send window",
+      confidence: 0.8,
+      progress: "drafts ready",
+    });
+    // An unknown waiting_on falls back by what handled says; an unknown handled is no answer.
+    expect(read({ handled: "waiting_on_person", waiting_on: "?" })?.waitingOn).toBe("someone_else");
+    expect(read({ handled: "done", waiting_on: "" })?.waitingOn).toBe("nobody");
+    expect(read({ handled: "finished" })).toBeUndefined();
+    expect(parseWorkNoteAnswer("no json")).toBeUndefined();
+  });
+  it("decides: done is done_untold, a named need waits on him, a vague wait does not", () => {
+    const base = { status: "parked", notes: "Waiting on him [routed m1]" };
+    const answer = (extra: object) => ({
+      handled: "waiting_on_person" as const,
+      waitingOn: "owner" as const,
+      ownerNeed: "",
+      confidence: 0.9,
+      progress: "",
+      ...extra,
+    });
+    expect(decideWorkNote({ ...base, judged: answer({ handled: "done" }) }).state).toBe(
+      "done_untold",
+    );
+    expect(
+      decideWorkNote({ ...base, judged: answer({ handled: "done", confidence: 0.5 }) }).state,
+    ).toBe("waiting_on_agent");
+    expect(decideWorkNote({ ...base, judged: answer({ handled: "cancelled" }) }).state).toBe(
+      "dropped",
+    );
+    expect(
+      decideWorkNote({ ...base, judged: answer({ ownerNeed: "Give the prices" }) }),
+    ).toMatchObject({
+      state: "waiting_on_owner",
+      reason: "waiting on him: Give the prices",
+      ownerNeed: "Give the prices",
+    });
+    // Waiting on him with nothing named is not a card for him.
+    expect(decideWorkNote({ ...base, judged: answer({}) })).toMatchObject({
+      state: "waiting_on_agent",
+      reason: "parked by the agent: Waiting on him",
+    });
+    expect(decideWorkNote({ ...base, judged: answer({ waitingOn: "someone_else" }) }).state).toBe(
+      "waiting_on_agent",
+    );
+    expect(
+      decideWorkNote({
+        status: "open",
+        notes: "",
+        judged: answer({ handled: "partly", waitingOn: "nobody" }),
+      }).state,
+    ).toBe("open");
+    // No reading: no state (the caller keeps it out of the inbox and reads it again).
+    expect(decideWorkNote({ ...base, judged: "timeout" }).state).toBeUndefined();
+  });
+  it("bounds its input and names the fields it asks for", () => {
+    const input = JSON.parse(
+      workNoteInput({ title: "t", notes: "x".repeat(5_000), status: "parked", idleMinutes: 90.4 }),
+    ) as { note: { text: string; parked_by_the_agent: boolean; last_changed_minutes_ago: number } };
+    expect(input.note.text.length).toBeLessThanOrEqual(1_600);
+    expect(input.note).toMatchObject({ parked_by_the_agent: true, last_changed_minutes_ago: 90 });
+    expect(WORK_NOTE_JUDGE_INSTRUCTIONS).toContain("owner_need");
+    expect(WORK_NOTE_JUDGE_INSTRUCTIONS).toContain("a vague");
   });
 });
