@@ -72,8 +72,10 @@ export interface GateThresholds {
 }
 
 export const DEFAULT_GATE_THRESHOLDS: GateThresholds = {
-  minConfidence: 0.6,
-  largeNeedsOwner: true,
+  // Live fix 1129d (D2): his brief is asked for only on a sure reading (a 0.6 reading sent a
+  // scripted 8-file job to him); below it the agent writes its own brief.
+  minConfidence: 0.75,
+  largeNeedsOwner: false,
   tasteNeedsOwner: true,
   reuse: true,
 };
@@ -291,6 +293,9 @@ export function decideBriefGate(input: {
       : undefined;
   if (coveredBy)
     return { verdict: "none", basis: "covered", soft: false, coveredBy, answer: judged };
+  // Live fix 1129d (D2): size alone never makes it his. Large work needs his brief when its taste
+  // dependence is explicit (taste above none) or it goes out to others; large mechanical work
+  // (scripted, bulk, no taste) gets the agent's own brief, unless BRIEF_GATE_LARGE_NEEDS_OWNER=1.
   const owner =
     judged.effort === "large"
       ? judged.taste !== "none" || judged.outward || t.largeNeedsOwner

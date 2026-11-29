@@ -3253,6 +3253,48 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   appear for items older than 2 h; `python3 ops/inbox-recheck.py` prints one line per open item.
 - **Likely upstream conflicts:** none (fork-only files); merge with `fix/decision-latency-1129` touches
   `decisions/judge.ts` (one option, one line) and the compose files / FORK.md / post-sync-check (append-only).
+### 1.55 Live fixes 2026-11-29 (d): brief budget from the lock, the gate holds every producing call, brand kits only once built, a resumed ask keeps its answer, quieter workstreams (no new env key)
+- **Why:** the live test of `main-1129d` (`LIVE-TEST-1129d.md`, D1-D9, N1/N3/N6). The brief lock failed end to end
+  (D3 budget spent before the work, D8 a page built after the one refused call, D9 a logo + page brief closed as a
+  brand kit, D2 a scripted job sent to him), an inbox answer was lost when other tasks ran in the chat (D1), "I built
+  nothing" closed work as done (D4), one-line tasks each opened a workstream and parked others with four lines (D7).
+- **What:** (D3) `briefs."budgetFrom"` (set at the lock, his skip, his pick): `store.spent(runIds, since)` counts only
+  runs that started from it, `budgetSince`; "continue" adds one step on top of what is spent (`continuedExtra`), so
+  the continuing run fits. (D8) `gateHold`: a run whose own verdict asks for a brief (late verdict or the stored
+  `brief_gates` row) has every non-reporting tool call refused until the brief exists, and for `owner_brief` while
+  it is a draft (`BRIEF_WAITS_OWNER_BUILD_NOTE`); a soft verdict holds nothing. (D9) approving a `brand` brief goes
+  to options / production like any brief; `isBrandKit` (locked by him, done, a met result) gates the kit coverage and
+  the vault note, which is written from the results call. (D2) `decideBriefGate`: size alone is not his: large work
+  needs explicit taste or outward reach (`BRIEF_GATE_LARGE_NEEDS_OWNER` now defaults off); `BRIEF_GATE_MIN_CONFIDENCE`
+  default 0.75 (was 0.6); +7 mechanical cases in `gate-eval-set.json`. (D1) `runs/assembly/resume-other-tasks.ts`: a
+  resumed turn leaves out the history messages other runs took up meanwhile (they were replayed after the answer as
+  the newest request) and is told so in its answer; `pi-runtime-history.ts`: a replayed `ask_user` /
+  `request_takeover` step gives the card's "Answer: ..." instead of "Done.". (D4) the ending judge's "done" no longer
+  covers "could not this time / nothing built / waiting"; +12 cases in `work-eval-set.json`. (D7) a task the intake
+  judge places with low confidence (or not at all) goes into the agent's general workstream "Smaller tasks" (not
+  counted against the cap, never parked); a parking line is posted only in the chat of the agent whose topic it is,
+  at most once per agent per 10 minutes. (N1) money / outward inbox items carry no recommended default. (N3) the
+  preview CSP names only the `x-forwarded-host`. (N6) `judge.call` says `outcome=timeout` for a call that returned
+  the judges' timeout failure.
+- **Files/seams:** `briefs/briefs.ts`, `briefs/store.ts`, `briefs/config.ts`, `core/runs/brief-gate.ts`,
+  `core/runs/work-ledger.ts` (ending prompt), `work-ledger/ledger.ts`, `runs/assembly/run-assembly-context.ts`,
+  `runs/assembly/resume-other-tasks.ts` (new), `runtime/pi/pi-runtime-history.ts`, `runtime/scripted-runtime.ts`
+  (`zz-build`), `decisions/inbox.ts` (`recommendedFor`), `judges/scheduler.ts`, `apps/api/src/files/file-http.ts`.
+- **Migration:** `20270209090000_brief_budget_from` (`ALTER TABLE "briefs" ADD COLUMN IF NOT EXISTS "budgetFrom"`).
+  Rows from before keep NULL: the lock time is used, a draft counts nothing.
+- **Env:** none new. Changed defaults: `BRIEF_GATE_MIN_CONFIDENCE` 0.75, `BRIEF_GATE_LARGE_NEEDS_OWNER` off when unset.
+- **Guarding tests:** `briefs.postgres` (D3 case, D8 parallel/draft/approve holds, brand case (h)), journeys `14B-g`
+  (nothing built before approval, directions on a one-run budget) and `14B-c` (count from the lock),
+  `pi-runtime-checkpoint` (resume with side tasks), `resume-other-tasks.test.ts`, `pi-runtime-history` (replayed
+  question), `brief-gate.test.ts`, `ledger.postgres` (general stream, batched parking), `scheduler.test.ts`.
+- **Live verify:** (1) a large taste-bound request whose agent writes a brief and builds in the same step: no file
+  appears before Approve; after Approve a directions card with 3 options and no budget card. (2) Ask a money question,
+  send two unrelated tasks in the same chat, answer from "Waiting on you": the resumed reply names the choice.
+  (3) A scripted 8-file job: `brief.gate` gives `self_brief` (or none). (4) Three one-line tasks within a minute: at
+  most one "parked" line.
+- **Likely upstream conflicts:** none upstream (all fork files); siblings `fix/inbox-retire-1129` (`inbox.ts`,
+  `ledger.ts`, `work-ledger.ts`, journeys, migration `20270208090000_inbox_retire`) and `fix/decision-latency-1129`
+  (`work-eval.ts`, `briefs/judge.ts`, journeys).
 
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:

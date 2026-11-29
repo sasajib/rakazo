@@ -7,9 +7,11 @@ import { closeAddressedRoutedItems } from "../runs/turn/run-open-work.js";
 import { workLedgerConfig } from "./config.js";
 import {
   forgetWorkEndingVerdicts,
+  GENERAL_WORKSTREAM_TITLE,
   noteDelegation,
   noteRunEnded,
   recordWorkFromMessage,
+  resetParkNotices,
 } from "./ledger.js";
 import {
   backfillWork,
@@ -659,10 +661,16 @@ describePostgres("work ledger (PostgreSQL)", () => {
   it("workstreams: attaches on the judge's word, opens a new one when unsure, parks the stalest over the cap with one line", async () => {
     const w = await world();
     const capped = (answer: WorkIntakeAnswer) => deps(answer, "off", { nowCap: 2 });
+    resetParkNotices();
     const first = await give(
       w,
       "write five articles",
-      capped(task("Write five articles", { workstreamTitle: "Site articles" })),
+      capped(
+        task("Write five articles", {
+          workstreamTitle: "Site articles",
+          workstreamConfidence: 0.9,
+        }),
+      ),
     );
     const streamId = (await item(first.message.id))!.workstreamId!;
     // The judge sees the open workstream as W1 and names it.
@@ -696,6 +704,19 @@ describePostgres("work ledger (PostgreSQL)", () => {
       ),
     );
     expect((await item(third.message.id))!.workstreamId).not.toBe(streamId);
+    // Live 1129d (D7): unsure means the agent's general workstream, not a topic of its own, and
+    // it does not count against the cap.
+    const general = (await item(third.message.id))!.workstreamId!;
+    const alsoSmall = await give(w, "rename the pdf", capped(task("Rename the PDF")));
+    expect((await item(alsoSmall.message.id))!.workstreamId).toBe(general);
+    expect(
+      (await system(() => prisma.workstream.findUniqueOrThrow({ where: { id: general } }))).title,
+    ).toBe(GENERAL_WORKSTREAM_TITLE);
+    await give(
+      w,
+      "open the payoneer account properly, it is its own project",
+      capped(task("Payoneer account", { workstreamTitle: "Payoneer", workstreamConfidence: 0.9 })),
+    );
     await system(() =>
       prisma.workstream.update({
         where: { id: streamId },
@@ -706,12 +727,16 @@ describePostgres("work ledger (PostgreSQL)", () => {
     const fourth = await give(
       w,
       "design the logo",
-      capped(task("Design the logo", { workstreamTitle: "Logo" })),
+      capped(task("Design the logo", { workstreamTitle: "Logo", workstreamConfidence: 0.9 })),
     );
     const streams = await system(() =>
       prisma.workstream.findMany({ where: { spaceId: w.spaceId } }),
     );
-    expect(streams.filter((stream) => stream.state === "now")).toHaveLength(2);
+    expect(
+      streams.filter(
+        (stream) => stream.state === "now" && stream.title !== GENERAL_WORKSTREAM_TITLE,
+      ),
+    ).toHaveLength(2);
     expect(streams.find((stream) => stream.id === streamId)).toMatchObject({ state: "parked" });
     expect((await item(fourth.message.id))!.state).toBe("working");
     const lines = await system(async () =>
@@ -721,6 +746,20 @@ describePostgres("work ledger (PostgreSQL)", () => {
     );
     expect(lines).toHaveLength(1);
     expect(JSON.stringify(lines[0]!.blocks)).toContain("Site articles");
+    // A second parking inside the window is logged, not told again (D7: batched).
+    await give(
+      w,
+      "plan the newsletter",
+      capped(
+        task("Plan the newsletter", { workstreamTitle: "Newsletter", workstreamConfidence: 0.9 }),
+      ),
+    );
+    const linesAfter = await system(async () =>
+      (await prisma.message.findMany({ where: { threadId: w.threadId, role: "system" } })).filter(
+        (line) => JSON.stringify(line.blocks).includes("is parked"),
+      ),
+    );
+    expect(linesAfter).toHaveLength(1);
     // New work in a parked workstream brings it back.
     await give(
       w,

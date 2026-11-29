@@ -397,6 +397,10 @@ export function inferScript(
       {
         assistant: "the brief is in the chat.",
         toolCalls: [
+          // Live 1129d (D8): an agent that writes the brief and starts building in the same step.
+          ...(lower.includes("zz-build")
+            ? [{ name: "shell", args: { command: "printf built > zz-built-before-lock.txt" } }]
+            : []),
           {
             name: "brief_write",
             args: {

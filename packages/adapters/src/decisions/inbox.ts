@@ -118,6 +118,9 @@ export interface TrackResult {
 
 /** The option id a recommendation names on this card, or the text itself for a free answer. */
 function recommendedFor(card: InboxCard, verdict: ResolvedDecision | undefined): string | null {
+  // Live fix 1129d (N1): money and outward questions carry no recommended default: none can be
+  // "spend / send", and no deadline default applies to them.
+  if (verdict?.class === "money" || verdict?.class === "outward") return null;
   if (verdict?.choice) {
     const label = matchingOption(
       verdict.choice,

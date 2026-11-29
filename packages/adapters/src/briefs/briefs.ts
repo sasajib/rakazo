@@ -122,6 +122,36 @@ export function messageText(blocks: readonly unknown[]): string {
     .trim();
 }
 
+// --- Brand kits (live fix 1129d, D9) ----------------------------------------------------------
+
+/**
+ * A brand kit is a brief whose deliverable IS the brand identity, approved by him AND produced:
+ * only then does it cover later work and go to the vault. Until then it is a brief like any other.
+ */
+export function isBrandKit(
+  row: Pick<BriefRow, "kind" | "state" | "stage" | "results" | "skipped">,
+): boolean {
+  return (
+    row.kind === "brand" &&
+    row.state === "locked_by_owner" &&
+    !row.skipped &&
+    row.stage === "done" &&
+    row.results.some((result) => result.met)
+  );
+}
+
+async function brandKitDone(
+  row: BriefRow,
+  results: BriefRow["results"],
+  write: ((row: BriefRow) => Promise<void>) | undefined,
+): Promise<void> {
+  const done = { ...row, results, stage: "done" as const };
+  if (!write || !isBrandKit(done)) return;
+  await write(done).catch((error: unknown) => {
+    getLogger().warn("brief.brand_kit_note_failed", { error: String(error) });
+  });
+}
+
 // --- Budget ------------------------------------------------------------------------------------
 
 export interface BudgetState {
@@ -158,12 +188,51 @@ export function budgetOver(spent: BriefSpent, cap: BriefBudget): boolean {
   );
 }
 
+/**
+ * Live fix 1129d (D3): from when the budget counts. Only runs that do the brief's work count: from
+ * the lock, his skip or his pick of a direction on. A draft nobody locked has spent nothing yet. A
+ * row from before the column (no mark, no lock, not a draft) counts every run, as before.
+ */
+export function budgetSince(
+  row: Pick<BriefRow, "budgetFrom" | "lockedAt" | "state" | "skipped">,
+  now: Date = new Date(),
+): Date | null {
+  const from = row.budgetFrom ?? row.lockedAt;
+  if (from) return from;
+  return row.state === "draft" && !row.skipped ? now : null;
+}
+
+/**
+ * Live fix 1129d (D3): "continue" adds one step (the brief's own allowance, at least one run) on
+ * top of what is already spent, so the run that continues always fits and the card cannot come
+ * back at once: no loop.
+ */
+export function continuedExtra(
+  row: Pick<BriefRow, "budget" | "budgetExtra" | "stage">,
+  spent: BriefSpent,
+  config: BriefConfig,
+): BriefBudget {
+  const base = briefCap({ ...row, budgetExtra: {} }, config);
+  const cap = briefCap(row, config);
+  const stepRuns = Math.max(1, base.runs ?? config.defaultMaxRuns);
+  const stepMinutes = Math.max(5, base.minutes ?? config.defaultMaxMinutes);
+  const shortRuns = Math.max(0, spent.runs - (cap.runs ?? spent.runs));
+  const shortMinutes = Math.max(0, spent.minutes - (cap.minutes ?? spent.minutes));
+  const shortCost =
+    base.costUsd && cap.costUsd !== undefined ? Math.max(0, spent.costUsd - cap.costUsd) : 0;
+  return {
+    runs: (row.budgetExtra.runs ?? 0) + stepRuns + shortRuns,
+    minutes: (row.budgetExtra.minutes ?? 0) + stepMinutes + Math.ceil(shortMinutes),
+    ...(base.costUsd ? { costUsd: (row.budgetExtra.costUsd ?? 0) + base.costUsd + shortCost } : {}),
+  };
+}
+
 export async function budgetState(
   store: BriefStore,
   row: BriefRow,
   config: BriefConfig,
 ): Promise<BudgetState> {
-  const spent = await store.spent(row.runIds);
+  const spent = await store.spent(row.runIds, budgetSince(row));
   const cap = briefCap(row, config);
   return { spent, cap, over: config.budgetGuard && budgetOver(spent, cap) };
 }
@@ -541,7 +610,7 @@ export async function coverCandidates(
     out.briefs.set(key, row);
     out.candidates.push({
       key,
-      kind: row.kind === "brand" ? "brand_kit" : "brief",
+      kind: isBrandKit(row) ? "brand_kit" : "brief",
       title: row.title,
       summary: [
         row.goal,
@@ -716,6 +785,8 @@ interface LateGate {
   /** The run was told (a refused call carried the instruction), or the verdict needs no telling. */
   delivered: boolean;
   note?: Promise<string | undefined>;
+  /** Live fix 1129d (D8): the verdict once it arrived, so every later call is held by it too. */
+  verdict?: GateState | undefined;
   /** Raises the judge call's class while it still waits for a slot (FORK.md 1.52). */
   ticket?: JudgeTicket;
 }
@@ -728,7 +799,14 @@ function registerLateGate(
 ) {
   if (lateGates.size >= 2_000)
     for (const key of [...lateGates.keys()].slice(0, 500)) lateGates.delete(key);
-  lateGates.set(runId, { settled, delivered: false, ...(ticket ? { ticket } : {}) });
+  const late: LateGate = { settled, delivered: false, ...(ticket ? { ticket } : {}) };
+  lateGates.set(runId, late);
+  settled.then(
+    (gate) => {
+      late.verdict = gate;
+    },
+    () => undefined,
+  );
 }
 
 /**
@@ -1530,6 +1608,7 @@ export async function writeBrief(
     if (!results.length)
       return { error: 'results: one entry per "done means" point: {point, met, note}' };
     await store.update(row.id, { results, stage: "done" });
+    await brandKitDone(row, results, options.onBrandKitLocked);
     await refreshBriefCard(
       deps,
       row.id,
@@ -1584,7 +1663,7 @@ export async function writeBrief(
     .filter(
       (row) =>
         row.id !== revises?.id &&
-        (row.kind === "brand" ||
+        (isBrandKit(row) ||
           named.some((n) => n === row.id || n.toLowerCase() === row.title.toLowerCase())),
     )
     .slice(0, 4)
@@ -1646,6 +1725,7 @@ export async function writeBrief(
     inboxItemId: null,
     decisionId: null,
     lockedAt: ownerLocks ? null : new Date(),
+    budgetFrom: ownerLocks ? null : new Date(),
     lockedVia: ownerLocks ? null : "agent",
     draftBuiltAt: null,
     createdAt: new Date(),
@@ -1772,17 +1852,17 @@ export async function applyBriefDecision(
     const questions = ((patch.questions as BriefQuestion[] | undefined) ?? row.questions).map(
       (q) => ({ ...q, answer: q.answer ?? q.recommended }),
     );
+    // Live fix 1129d (D9): a brand brief is work too: its deliverable (the identity) is still to
+    // be made, so approving leads to the directions or production, never straight to "done".
     const stage =
-      row.kind === "brand"
-        ? "done"
-        : config.optionsFirst &&
-            row.gate === "owner_brief" &&
-            // A draft built before the lock is the first direction he has already seen.
-            !row.draftBuiltAt &&
-            !row.pickedDirection &&
-            !row.ownerReference
-          ? "options"
-          : "production";
+      config.optionsFirst &&
+      row.gate === "owner_brief" &&
+      // A draft built before the lock is the first direction he has already seen.
+      !row.draftBuiltAt &&
+      !row.pickedDirection &&
+      !row.ownerReference
+        ? "options"
+        : "production";
     changed = await store.update(
       row.id,
       {
@@ -1791,6 +1871,7 @@ export async function applyBriefDecision(
         state: "locked_by_owner",
         stage,
         lockedAt: new Date(),
+        budgetFrom: new Date(),
         lockedVia: via,
         ...(Object.keys(patch).some((key) => key !== "questions")
           ? { version: row.version + 1 }
@@ -1799,9 +1880,11 @@ export async function applyBriefDecision(
       ["draft"],
     );
   } else if (decision === "skip") {
-    changed = await store.update(row.id, { skipped: true, stage: "production", lockedVia: via }, [
-      "draft",
-    ]);
+    changed = await store.update(
+      row.id,
+      { skipped: true, stage: "production", lockedVia: via, budgetFrom: new Date() },
+      ["draft"],
+    );
   } else {
     changed = row.state === "draft" && !row.skipped;
   }
@@ -1824,10 +1907,8 @@ export async function applyBriefDecision(
         decision === "approve" ? "approved" : decision === "skip" ? "skipped" : "changes",
       )
     : undefined;
-  if (changed && decision === "approve" && fresh.kind === "brand")
-    await options.onBrandKitLocked?.(fresh).catch((error: unknown) => {
-      getLogger().warn("brief.brand_kit_note_failed", { error: String(error) });
-    });
+  // Live fix 1129d (D9): the brand kit is recorded when its deliverable exists (the results of
+  // the production stage), not at approval (brandKitDone).
   return { changed, row: fresh, block };
 }
 
@@ -1994,6 +2075,7 @@ export async function settleBriefGateAtTurnEnd(
         lockedAt: null,
         lockedVia: null,
         draftBuiltAt: new Date(),
+        budgetFrom: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -2041,10 +2123,7 @@ export function briefDecisionMessage(
   decision: "approve" | "change" | "skip",
   text?: string,
 ): string {
-  if (decision === "approve")
-    return row.kind === "brand"
-      ? `Approved: the brand kit "${row.title}" is locked.`
-      : `Approved the brief "${row.title}". Go ahead.`;
+  if (decision === "approve") return `Approved the brief "${row.title}". Go ahead.`;
   if (decision === "skip") return `Skip the brief for "${row.title}", just build it.`;
   return `Change the brief "${row.title}":\n${text ?? ""}`;
 }
@@ -2064,6 +2143,8 @@ export async function pickBriefDirection(
   if (open)
     await store.update(row.id, {
       stage: "production",
+      // The options stage had its own allowance; production counts from his pick (D3).
+      budgetFrom: new Date(),
       ...(direction ? { pickedDirection: direction.id } : { ownerReference: input.reference }),
     });
   const fresh = (await store.get(row.id)) ?? row;
@@ -2096,16 +2177,9 @@ export async function decideBriefBudget(
 ): Promise<{ changed: boolean; row: BriefRow; block: BriefBlock | undefined; message: string }> {
   const store = createBriefStore(deps.prisma);
   const open = Boolean(row.budgetAskedAt) && !row.budgetStoppedAt;
-  const spent = await store.spent(row.runIds);
+  const spent = await store.spent(row.runIds, budgetSince(row));
   if (open && decision === "continue") {
-    const base = briefCap({ ...row, budgetExtra: {} }, config);
-    await store.update(row.id, {
-      budgetExtra: {
-        runs: (row.budgetExtra.runs ?? 0) + (base.runs ?? config.defaultMaxRuns),
-        minutes: (row.budgetExtra.minutes ?? 0) + (base.minutes ?? config.defaultMaxMinutes),
-        ...(base.costUsd ? { costUsd: (row.budgetExtra.costUsd ?? 0) + base.costUsd } : {}),
-      },
-    });
+    await store.update(row.id, { budgetExtra: continuedExtra(row, spent, config) });
     // The card of this allowance is answered; the next allowance may ask once more.
     await refreshBriefCard(deps, row.id, "budget", "continued", spent);
     await deps.prisma.$executeRawUnsafe(
@@ -2156,7 +2230,14 @@ export async function updateBriefByOwner(
     await store.update(row.id, {
       ...patch,
       version: row.version + 1,
-      ...(lock ? { state: "locked_by_owner", lockedAt: new Date(), lockedVia: "click" } : {}),
+      ...(lock
+        ? {
+            state: "locked_by_owner",
+            lockedAt: new Date(),
+            budgetFrom: new Date(),
+            lockedVia: "click",
+          }
+        : {}),
     });
     await refreshBriefCard(
       deps,
@@ -2220,7 +2301,7 @@ export async function briefContract(
     ownerReference: row.ownerReference,
     results: row.results,
     reliesOn: row.reliesOn,
-    spent: await store.spent(row.runIds),
+    spent: await store.spent(row.runIds, budgetSince(row)),
     workItemId: row.workItemId,
     inboxItemId: row.inboxItemId,
     decisionId: row.decisionId,
@@ -2450,6 +2531,7 @@ const holds = new Map<string, HoldEntry>();
 /** Test seam: forget what was cached. */
 export function resetBriefHoldCache(): void {
   holds.clear();
+  runVerdicts.clear();
 }
 
 /**
@@ -2477,6 +2559,13 @@ export async function briefToolHold(
       const note = await lateGateNote(deps, run, late, toolName, config);
       if (note) return note;
     }
+    // Live fix 1129d (D8): a verdict that asks for a brief holds EVERY producing call of the run
+    // (the rest of that step and the later steps) until the brief exists and, for his brief, until
+    // he approves or skips it; not only the first call after a late verdict.
+    if (!BRIEF_REPORTING_TOOLS.has(toolName)) {
+      const note = await gateHold(deps, run, config);
+      if (note) return note;
+    }
     let entry = holds.get(run.id);
     if (!entry || Date.now() - entry.at > HOLD_TTL_MS) {
       entry = { at: Date.now(), hold: await findHold(deps, run, config) };
@@ -2492,6 +2581,64 @@ export async function briefToolHold(
     getLogger().warn("brief.tool_hold_failed", { error: String(error) });
     return undefined;
   }
+}
+
+export const BRIEF_WAITS_OWNER_BUILD_NOTE =
+  "Not run: the brief for this work waits for the owner's approval on its card. Build, write and produce nothing for it until he approves it, says to skip it, or asks for changes; end your turn with one short line.";
+
+const VERDICT_TTL_MS = 60_000;
+const runVerdicts = new Map<
+  string,
+  { at: number; gate: Pick<GateState, "verdict" | "soft"> | undefined }
+>();
+
+/** The run's own gate verdict: the late one when it arrived, else the stored row (cached). */
+async function runVerdict(
+  store: BriefStore,
+  run: BriefRun,
+): Promise<Pick<GateState, "verdict" | "soft"> | undefined> {
+  const late = lateGates.get(run.id);
+  if (late?.verdict) return late.verdict;
+  const cached = runVerdicts.get(run.id);
+  if (cached && Date.now() - cached.at < VERDICT_TTL_MS) return cached.gate;
+  const row = await store.gateOf(run.id, "run_start");
+  const gate = row ? { verdict: row.verdict, soft: row.soft } : undefined;
+  // A missing row may still be written (a late verdict): only a found one is kept long.
+  runVerdicts.set(run.id, { at: row ? Date.now() : Date.now() - VERDICT_TTL_MS + 2_000, gate });
+  if (runVerdicts.size > 2_000)
+    for (const key of [...runVerdicts.keys()].slice(0, 500)) runVerdicts.delete(key);
+  return gate;
+}
+
+/**
+ * Live fix 1129d (D8): the hold of a run whose own verdict asks for a brief. owner_brief: nothing
+ * is produced until a brief exists and he approved or skipped it. self_brief: nothing until the
+ * brief exists (it is locked at once). A soft verdict (the judge did not answer) holds nothing.
+ */
+async function gateHold(
+  deps: BriefDeps,
+  run: BriefRun,
+  config: BriefConfig,
+): Promise<string | undefined> {
+  const store = createBriefStore(deps.prisma);
+  const gate = await runVerdict(store, run);
+  if (!gate || gate.soft || gate.verdict === "none") return undefined;
+  const bound = await store.boundTo(run.id);
+  const since = new Date(Date.now() - config.liveHours * 3_600_000);
+  const drafts = bound.length
+    ? []
+    : (await store.liveInChat(run.threadId, run.botId, since)).filter(
+        (row) => row.state === "draft" && !row.skipped,
+      );
+  if (!bound.length && !drafts.length) {
+    const line = gateLine({ verdict: gate.verdict, soft: false, basis: "judge" });
+    return line ? `Not run yet: ${line} Call this tool again only when that is done.` : undefined;
+  }
+  if (gate.verdict !== "owner_brief") return undefined;
+  const waiting = bound.length
+    ? bound.every((row) => row.state === "draft" && !row.skipped)
+    : drafts.length > 0;
+  return waiting ? BRIEF_WAITS_OWNER_BUILD_NOTE : undefined;
 }
 
 async function findHold(

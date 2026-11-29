@@ -44,6 +44,7 @@ import { missingTurnImagesInstruction } from "../turn/run-turn-images.prompt.js"
 import { checkpointAnswerHistory } from "./checkpoint-answer-history.js";
 import { formatCurrentTimeInstruction } from "./current-time.prompt.js";
 import { loadReplyContext, messageToAgentHistoryText } from "./reply-context.js";
+import { otherTasksMessageIds, resumeOtherTasksNote } from "./resume-other-tasks.js";
 import type {
   ComputerInstructions,
   PreparedRunComputer,
@@ -598,6 +599,13 @@ export async function buildTurnPrompt(
       )
     : undefined;
   const replayHistory = resumeHistory?.history ?? history;
+  // Live fix 1129d (D1): the messages other tasks took up while this turn waited are theirs; the
+  // resumed turn does not replay them after its answer (they read as the newest request).
+  const otherTasks = resumeHistory
+    ? await otherTasksMessageIds(deps.prisma, run, replayHistory).catch(() => [])
+    : [];
+  if (resumeHistory && otherTasks.length) resumeHistory.representedMessageIds.push(...otherTasks);
+  const resumeNote = resumeOtherTasksNote(otherTasks.length);
   const modelImageBudget =
     resolved.maxImagesPerPrompt === undefined
       ? undefined
@@ -628,7 +636,7 @@ export async function buildTurnPrompt(
     agentSkillsLine,
     skillAutoload,
     pinnedSkills,
-    taskPrompt,
+    taskPrompt: resumeNote ? `${taskPrompt}\n\n${resumeNote}` : taskPrompt,
     prompt,
     hasHistoricalContext: historicalContext.length + recalledContext.length > 0,
     runtimeHistory,

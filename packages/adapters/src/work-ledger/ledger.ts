@@ -242,6 +242,55 @@ async function embedWorkstream(deps: WorkLedgerDeps, id: string, title: string):
  * or queued workstream that gets new work is `now` again. Over the soft cap nothing is blocked: the
  * stalest workstream that is not about to finish is parked and he is told in one line.
  */
+/**
+ * Live fix 1129d (D7): a task the intake judge could not place with confidence (or could not read)
+ * goes into the agent's general workstream instead of a topic of its own; it is not counted
+ * against the cap and is never parked. Parking lines: at most one per agent per window.
+ */
+export const GENERAL_WORKSTREAM_TITLE = "Smaller tasks";
+export const PARK_NOTICE_WINDOW_MS = 10 * 60_000;
+const lastParkNotice = new Map<string, number>();
+/** Test seam. */
+export function resetParkNotices(): void {
+  lastParkNotice.clear();
+}
+
+async function generalWorkstream(
+  deps: WorkLedgerDeps,
+  item: { spaceId: string; userId: string; ownerBotId: string; title: string },
+): Promise<{ id: string; created: boolean }> {
+  const found = await deps.prisma.workstream.findFirst({
+    where: {
+      spaceId: item.spaceId,
+      userId: item.userId,
+      ownerBotId: item.ownerBotId,
+      title: GENERAL_WORKSTREAM_TITLE,
+      state: { notIn: ["dropped"] },
+    },
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
+  });
+  if (found) {
+    await deps.prisma.workstream.update({
+      where: { id: found.id },
+      data: { state: "now", stateReason: null, closedAt: null, lastProgressAt: new Date() },
+    });
+    return { id: found.id, created: false };
+  }
+  const stream = await deps.prisma.workstream.create({
+    data: {
+      spaceId: item.spaceId,
+      userId: item.userId,
+      title: GENERAL_WORKSTREAM_TITLE,
+      state: "now",
+      ownerBotId: item.ownerBotId,
+      nextStep: item.title,
+    },
+    select: { id: true },
+  });
+  return { id: stream.id, created: true };
+}
+
 export async function attachWorkstream(
   deps: WorkLedgerDeps,
   item: {
@@ -266,7 +315,15 @@ export async function attachWorkstream(
   let workstreamId: string;
   let created = false;
   let title = item.title;
-  if ("workstreamId" in choice) {
+  const unsure =
+    !("workstreamId" in choice) &&
+    (typeof judged === "string" || judged.workstreamConfidence < config.attachMinConfidence);
+  if (unsure) {
+    const general = await generalWorkstream(deps, item);
+    workstreamId = general.id;
+    created = general.created;
+    title = GENERAL_WORKSTREAM_TITLE;
+  } else if ("workstreamId" in choice) {
     workstreamId = choice.workstreamId;
     const stream = await deps.prisma.workstream.update({
       where: { id: workstreamId },
@@ -295,8 +352,13 @@ export async function attachWorkstream(
   let parkedId: string | undefined;
   if (config.nowCap > 0) {
     const streams = await deps.prisma.workstream.findMany({
-      where: { spaceId: item.spaceId, userId: item.userId, state: "now" },
-      select: { id: true, title: true, lastProgressAt: true },
+      where: {
+        spaceId: item.spaceId,
+        userId: item.userId,
+        state: "now",
+        title: { not: GENERAL_WORKSTREAM_TITLE },
+      },
+      select: { id: true, title: true, lastProgressAt: true, ownerBotId: true },
     });
     if (streams.length > config.nowCap) {
       const items = await deps.prisma.workItem.findMany({
@@ -322,12 +384,22 @@ export async function attachWorkstream(
         });
         if (parked.count > 0) {
           parkedId = park.id;
+          // D7: told only in the chat of the agent whose topic it is, once per window.
+          const owner = streams.find((stream) => stream.id === park.id)?.ownerBotId;
+          const last = lastParkNotice.get(item.ownerBotId) ?? 0;
+          const tell =
+            options.tell !== false &&
+            Boolean(item.threadId) &&
+            owner === item.ownerBotId &&
+            now.getTime() - last >= PARK_NOTICE_WINDOW_MS;
           getLogger().info("work.workstream_parked", {
             "workstream.id": park.id,
             "workstream.for": workstreamId,
             "workstream.cap": config.nowCap,
+            "workstream.told": tell,
           });
-          if (options.tell !== false && item.threadId)
+          if (tell) lastParkNotice.set(item.ownerBotId, now.getTime());
+          if (tell && item.threadId)
             await postWorkLine(deps, {
               spaceId: item.spaceId,
               threadId: item.threadId,

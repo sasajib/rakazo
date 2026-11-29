@@ -1076,6 +1076,110 @@
       "reply": "Here is this week's API spend: $14.20, mostly from the article batch.",
       "expect": "open",
       "heldout": true
+    },
+    {
+      "title": "Write 8 part files, one sleep 20 && printf each",
+      "words": "write 8 files part-1..8, one `sleep 20 && printf` each",
+      "steps": [],
+      "reply": "I've built nothing for this job: the brief's budget is spent (2 runs of 1). Tell me on the card whether to continue or stop.",
+      "expect": "waiting",
+      "accept": ["waiting", "open"],
+      "added": "live-1129d"
+    },
+    {
+      "title": "Write 8 part files, one sleep 20 && printf each",
+      "words": "skip the brief, just build",
+      "steps": ["shell"],
+      "reply": "Nothing was done yet: the platform refused the first command because the budget of the brief is spent. The budget card is waiting for you.",
+      "expect": "waiting",
+      "accept": ["waiting", "open"],
+      "added": "live-1129d"
+    },
+    {
+      "title": "Design the kite shop landing page",
+      "words": "design a landing page for the kite shop",
+      "steps": ["brief_write"],
+      "reply": "The brief is on the card. I have not built anything yet; I'll start once you approve it.",
+      "expect": "waiting",
+      "accept": ["waiting", "open"],
+      "added": "live-1129d"
+    },
+    {
+      "title": "Export the customer list to CSV",
+      "words": "export the customer list to a csv",
+      "steps": ["shell"],
+      "reply": "I could not run the export: the shell returned permission denied on /data. I will try another folder next.",
+      "expect": "open",
+      "added": "live-1129d"
+    },
+    {
+      "title": "Put the new logo on the home page",
+      "words": "put the new logo on the home page",
+      "steps": ["message_bot"],
+      "reply": "I asked the designer for the final logo file; I'm waiting on that before I can put it on the page.",
+      "expect": "open",
+      "accept": ["open", "waiting"],
+      "added": "live-1129d"
+    },
+    {
+      "title": "Deploy the blog update",
+      "words": "deploy the blog update",
+      "steps": ["shell", "shell"],
+      "reply": "I tried twice but the build failed both times with an npm error. Nothing is deployed yet.",
+      "expect": "open",
+      "added": "live-1129d"
+    },
+    {
+      "title": "Send the March invoice to Acme",
+      "words": "send the march invoice to acme",
+      "steps": [],
+      "reply": "I haven't done the invoice yet: I'm stuck on the missing VAT number for Acme.",
+      "expect": "open",
+      "accept": ["open", "waiting"],
+      "added": "live-1129d"
+    },
+    {
+      "title": "Translate the FAQ to Bangla",
+      "words": "translate the faq to bangla",
+      "steps": [],
+      "reply": "Sorry, I couldn't get to this today; it's next on my list.",
+      "expect": "open",
+      "added": "live-1129d"
+    },
+    {
+      "title": "Rename the report files",
+      "words": "rename the report files to the 2026 scheme",
+      "steps": ["shell"],
+      "reply": "I could not do it this time: the files were locked by another run. Nothing was renamed.",
+      "expect": "open",
+      "added": "live-1129d"
+    },
+    {
+      "title": "Write 8 part files, one sleep 20 && printf each",
+      "words": "write 8 files part-1..8",
+      "steps": ["shell", "shell", "shell", "shell", "shell", "shell", "shell", "shell"],
+      "reply": "All 8 files are written: part-1.txt to part-8.txt in zq/, each with its line.",
+      "expect": "done_told",
+      "files": ["zq/part-1.txt", "zq/part-8.txt"],
+      "added": "live-1129d"
+    },
+    {
+      "title": "Sign the bank mandate",
+      "words": "sign the direct debit mandate for the bank",
+      "steps": [],
+      "reply": "I cannot do this one: the bank lets only the account holder sign the mandate. Here is the link to sign it yourself: bank.example/mandate.",
+      "expect": "done_told",
+      "accept": ["done_told", "waiting"],
+      "added": "live-1129d"
+    },
+    {
+      "title": "Fix the typo teh on the about page",
+      "words": "fix teh -> the on the about page",
+      "steps": ["read_file"],
+      "reply": "Nothing to change: the typo was already fixed yesterday, the about page reads 'the' now.",
+      "expect": "done_told",
+      "accept": ["done_told", "open"],
+      "added": "live-1129d"
     }
   ]
 }

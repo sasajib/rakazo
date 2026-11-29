@@ -167,8 +167,19 @@ export interface JudgeCallRecord {
   priority: JudgePriority;
   queueMs: number;
   runMs: number;
-  outcome: "ran" | "threw" | "queue_timeout" | "aborted";
+  outcome: "ran" | "timeout" | "threw" | "queue_timeout" | "aborted";
   hedged: boolean;
+}
+
+/**
+ * Live fix 1129d (N6): a call that hit its own limit returns the judges' "timeout" failure instead
+ * of throwing; the line says `timeout`, not `ran`. Reads only the judges' own result shapes.
+ */
+export function judgeResultTimedOut(value: unknown): boolean {
+  if (value === "timeout") return true;
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return record.answer === "timeout" || record.failure === "timeout" || record.error === "timeout";
 }
 
 const observers = new Set<(record: JudgeCallRecord) => void>();
@@ -342,7 +353,9 @@ export function createJudgeScheduler(
       };
       let outcome: JudgeCallRecord["outcome"] = "ran";
       try {
-        return await run(slot);
+        const result = await run(slot);
+        if (judgeResultTimedOut(result)) outcome = "timeout";
+        return result;
       } catch (error) {
         outcome = "threw";
         throw error;

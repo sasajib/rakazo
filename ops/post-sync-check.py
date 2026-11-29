@@ -278,7 +278,16 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("autoAttachRunFiles(", 2), ("noteRunShellCommand(", 2), ("noteRunWrotePath(", 2),
             ("NAMED_FILES_INSTRUCTION", 1), ("secretLookingPath(", 3), ("mountFileRoutes(", 2),
             ("filesRoutes(", 2), ("readComputerFileChunks(", 2), ("artifact.auto_attached", 1),
-            ("backfillReplyFiles(", 2)]
+            ("backfillReplyFiles(", 2),
+            # live fixes 1129d (1.55): brief budget from the lock, every producing call held by a
+            # gate verdict, brand kit only once produced, resumed ask without other tasks' messages,
+            # replayed question carries its answer, general workstream + batched parking lines,
+            # judge timeout logged as timeout
+            ("budgetSince(", 1), ("continuedExtra(", 2), ("gateHold(", 1),
+            ("BRIEF_WAITS_OWNER_BUILD_NOTE", 2), ("isBrandKit(", 1),
+            ("otherTasksMessageIds(", 2), ("ASKED_ON_A_CARD", 1),
+            ("GENERAL_WORKSTREAM_TITLE", 2), ("PARK_NOTICE_WINDOW_MS", 1),
+            ("judgeResultTimedOut(", 2)]
 results = []
 
 
@@ -335,6 +344,7 @@ def migrations():
     check("open work migration on disk", os.path.isdir(mdir + "/20270130090000_open_work"))
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
     check("briefs migration on disk (1.49)", os.path.isdir(mdir + "/20270207090000_briefs"))
+    check("briefs carry the budget-from mark (1.55)", psql("select count(*) from information_schema.columns where table_name = 'briefs' and column_name = 'budgetFrom'") == "1")
     check("briefs carry the built-before-lock mark (1.50)", psql("select count(*) from information_schema.columns where table_name = 'briefs' and column_name = 'draftBuiltAt'") == "1")
     check("brief tables exist with row security (1.49)", psql("select count(*) from pg_class where relname in ('briefs','brief_gates','direction_changes') and relrowsecurity") == "3")
     check("artifacts library migration on disk (1.47)", os.path.isdir(mdir + "/20270205090000_artifacts_library"))

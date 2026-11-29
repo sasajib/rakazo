@@ -181,8 +181,9 @@ export function parseRange(
 }
 
 function selfSources(c: Context, deps: FileServiceDeps): string {
-  const host =
-    (c.req.header("x-forwarded-host") ?? c.req.header("host") ?? "").split(",")[0]?.trim() ?? "";
+  // Live fix 1129d (N3): only the public host a proxy forwarded is named; the raw Host header
+  // behind the proxy is the internal hop (api:3100), which 'self' already covers.
+  const host = (c.req.header("x-forwarded-host") ?? "").split(",")[0]?.trim() ?? "";
   const sources = ["'self'"];
   if (/^[a-z0-9.-]+(:\d+)?$/i.test(host)) sources.push(`https://${host}`, `http://${host}`);
   if (deps.config.previewOrigin) sources.push(deps.config.previewOrigin);
