@@ -107,8 +107,10 @@ describe("built-in tool bridge", () => {
     // 49_983). Fork 1.49: brief_write is pinned (the brief gate tells a run to write a brief; +1_175,
     // measured 51_158; kept small so the set still fits a 32k window). Integration 1129 (1.45 +
     // 1.48 + 1.49 on main 80cea0130): find_tool's name index gains work_list and work_update
-    // (+24, measured 51_182).
-    expect(definitionBytes(listed)).toBeLessThanOrEqual(51_230);
+    // (+24, measured 51_182). Integration 1129 part 2 (all five branches: 1.45-1.49): measured
+    // 51_047 (1.46 shortened ask_user's and other descriptions, -135); nothing new is pinned, the
+    // two work tools stay behind find_tool. Cap = measured + 53.
+    expect(definitionBytes(listed)).toBeLessThanOrEqual(51_100);
     expect(deferred.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(["render_plot", "create_space", "generate_secret"]),
     );
