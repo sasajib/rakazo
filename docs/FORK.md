@@ -1969,6 +1969,14 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `nothing_else_in_chat` | `unreadable`). Nothing is logged for steering with an unchanged state or with the
   snapshot off. The line is written where the block is returned to the runtime; Pi appends it to the turn in the
   next statement (`pi-runtime.ts`, unchanged).
+- **P3 log and bound (live test 1129a N3; `run-open-work.ts` `judgeWithinBound`, `OPEN_WORK_JUDGE_GRACE_MS`):** every
+  time the open-work judge is asked (any trigger), `followOpenWork` logs `run.open_work_judged` with
+  `open_work.verdict` (promise|none), `open_work.judge_ms`, `open_work.judge_outcome` (answered|timeout|failed),
+  `open_work.judge_timeout_ms` and the run/bot/thread ids; never the reply. A bound already existed (the model call's
+  own timeout and budget = `OPEN_WORK_JUDGE_TIMEOUT_MS`, 12000, 500..60000, in the three compose anchors since 1.33);
+  on top of it the call is now raced against a wall clock of that timeout + 1 s, so a client that ignores the abort,
+  a body that never ends or a judge that throws ends as "none" (not a promise, nothing started). No new env key: a
+  finished run can wait for the judge at most `OPEN_WORK_JUDGE_TIMEOUT_MS` + 1 s; lower the key to shorten that.
 - **Env:** none new. `CHAT_PROGRESS_SNAPSHOT=0` also turns P1 off. No migration.
 - **Tests:** `testkit/src/runtime/resume-progress.postgres.test.ts` (the live R2b sequence through the real executor,
   the Pi runtime, its saved turn and the routing judge fixture: ask_user -> a routed side task answers -> answer ->

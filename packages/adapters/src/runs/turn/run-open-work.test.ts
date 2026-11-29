@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { holdsFinishNotice, judgeOpenWorkPromise, settleFinishNotice } from "./run-open-work.js";
+import {
+  holdsFinishNotice,
+  judgeOpenWorkPromise,
+  judgeWithinBound,
+  OPEN_WORK_JUDGE_GRACE_MS,
+  settleFinishNotice,
+} from "./run-open-work.js";
 
 /** Fork (FORK.md 1.33, A3): the small model settles an unclear closing, with a safe default. */
 describe("the judge of an unclear closing", () => {
@@ -50,6 +56,53 @@ describe("the judge of an unclear closing", () => {
       ),
     ).toBe("none");
     expect(never).not.toHaveBeenCalled();
+  });
+});
+
+/** Fork (live test 1129a N3): the judge can never hold a finished run past its bound. */
+describe("the judge's wall-clock bound", () => {
+  it("returns the verdict with its duration", async () => {
+    let clock = 1_000;
+    const judged = await judgeWithinBound(
+      async () => {
+        clock += 340;
+        return "promise";
+      },
+      "I'll have the rest in a while.",
+      5_000,
+      () => clock,
+    );
+    expect(judged).toEqual({ verdict: "promise", ms: 340, outcome: "answered" });
+  });
+
+  it("answers none when the judge never answers, at the timeout plus the grace", async () => {
+    vi.useFakeTimers();
+    try {
+      const never = vi.fn(() => new Promise<"promise">(() => undefined));
+      const pending = judgeWithinBound(never, "I'll have the rest in a while.", 2_000);
+      let settled = false;
+      void pending.then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(2_000 + OPEN_WORK_JUDGE_GRACE_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toMatchObject({ verdict: "none", outcome: "timeout" });
+      expect(never).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers none when the judge throws", async () => {
+    const judged = await judgeWithinBound(
+      async () => {
+        throw new Error("model down");
+      },
+      "I'll have the rest in a while.",
+      1_000,
+    );
+    expect(judged).toMatchObject({ verdict: "none", outcome: "failed" });
   });
 });
 
