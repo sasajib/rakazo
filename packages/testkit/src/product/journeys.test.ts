@@ -2767,7 +2767,11 @@ describeJourneys("required product journeys", () => {
           const system = sent.messages[0]!.content;
           if (system.startsWith("A person runs a team of AI agents"))
             return reply({
-              kind: input.new_message.includes("zz-lost") ? "task" : "chat",
+              // zz-filework (14l): work too, and done by any run (see the ending judge below).
+              kind:
+                input.new_message.includes("zz-lost") || input.new_message.includes("zz-filework")
+                  ? "task"
+                  : "chat",
               confidence: 0.95,
               title: input.new_message.slice(0, 60),
               workstream: "new",
@@ -3032,6 +3036,77 @@ describeJourneys("required product journeys", () => {
     // Fork (FORK.md 1.45, audit H1): three requests typed within minutes into a chat whose run
     // waits on a card were each answered "noted" and lost: two got no item (the route was a
     // fallback), the third was closed by a tool call made for other work.
+    // Integration 1129 (FORK.md 1.51): the files (1.47), the push policy (1.46) and the work ledger
+    // (1.45) on one reply: the file the reply names is attached to it without the run waiting,
+    // the owner hears of the finished work once, and the tracked item ends told, with the file.
+    it("14l: a reply that names a file the run wrote: one finish notice, the file on the reply, the work item told and holding the file", async () => {
+      const { cookie, bot, chat } = await newChief("Work File");
+      await runWithoutAsking(cookie);
+      await prisma.bot.update({ where: { id: bot.id }, data: { notifyOnFinish: true } });
+      const snap = await sendAndWait(
+        app,
+        cookie,
+        bot.id,
+        "zz-filework make the file out/report.md",
+      );
+      type FileBlock = { kind: string; artifactId?: string; name?: string };
+      const files = async () =>
+        (
+          await prisma.message.findMany({
+            where: { runId: snap.run.id, role: "bot" },
+            orderBy: { seq: "asc" },
+          })
+        )
+          .flatMap((row) => row.blocks as FileBlock[])
+          .filter((block) => block.kind === "file" || block.kind === "image");
+      await waitForDatabase(async () => (await files()).length === 1);
+      const [block] = await files();
+      expect(block).toMatchObject({ kind: "file", name: "report.md" });
+      // The tracked item of his message ends told, by this run's reply.
+      const item = () => prisma.workItem.findFirst({ where: { threadId: chat.id } });
+      await waitForDatabase(async () => (await item())?.state === "done_told");
+      const reply = await prisma.message.findFirstOrThrow({
+        where: { runId: snap.run.id, role: "bot" },
+        orderBy: { seq: "desc" },
+      });
+      // The file is linked both ways, whichever of the two (the attach, the ending) came first.
+      await waitForDatabase(
+        async () => (await item())?.resultArtifactIds.includes(block!.artifactId!) === true,
+      );
+      expect(await item()).toMatchObject({
+        state: "done_told",
+        resultMessageId: reply.id,
+        resultArtifactIds: [block!.artifactId],
+      });
+      await waitForDatabase(
+        async () =>
+          (await prisma.artifact.findUniqueOrThrow({ where: { id: block!.artifactId! } }))
+            .workItemId === (await item())!.id,
+      );
+      // The Work page's read names the file.
+      const shown = await rpc<{ item: { files?: Array<{ id: string; name: string }> } }>(
+        app,
+        cookie,
+        "work/get",
+        { id: (await item())!.id },
+      );
+      expect(shown.item.files).toEqual([{ id: block!.artifactId, name: "report.md" }]);
+      // One finish notice for the run, and it stays one.
+      const notices = () =>
+        pushed.filter(
+          (message) =>
+            message.threadId === chat.id &&
+            message.runId === snap.run.id &&
+            message.title.endsWith(" finished"),
+        );
+      await vi.waitFor(() => expect(notices()).toHaveLength(1), { timeout: 5_000 });
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(notices()).toHaveLength(1);
+      expect(pushed.filter((message) => message.threadId === chat.id)).toHaveLength(1);
+      // Nothing was started again for work that is done.
+      expect(await prisma.run.count({ where: { threadId: chat.id } })).toBe(1);
+    });
+
     it("14j: three requests sent while the run waits on a card are each tracked, survive an unrelated ending, and are done by a continuation", async () => {
       const { cookie, bot, chat } = await newChief("Lost Work");
       // The card's words sit on the second line, so the task's title (its first line), which the
