@@ -3017,8 +3017,8 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Purpose (general):**
   1. *One scheduler* (`packages/adapters/src/judges/scheduler.ts`, `scheduleJudge`): every judge of the codebase runs
      through the process's one limiter. At most `JUDGE_MAX_CONCURRENT` calls at once per process (api and worker are
-     two processes: the endpoint sees at most the sum, 6 at the default; in practice the api runs only routing, work
-     intake, the inbox's dedupe/settled readings and the queue's merge writer). Three classes: **p0** a person or a
+     two processes: the endpoint sees at most the sum, 4 at the default, which is where the curve keeps its latency; the
+     api runs routing, work intake, the inbox's dedupe/settled readings and the queue's merge writer, the worker the rest). Three classes: **p0** a person or a
      run waits now (routing, decision judge, the brief gate from the moment a tool call or hand-off waits on it:
      `judgeTicket().promote("p0")` in `briefs.ts` `lateGateWaitMs`), **p1** interactive (brief gate at run start,
      reply judge, inbox dedupe, open-work judge, queue merge writer), **p2** recording (work intake + workstream, work
@@ -3028,7 +3028,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   2. *Limit from the start of the call.* A judge's own time limit starts when its call starts; the wait for a slot is
      bounded apart per class (`JUDGE_QUEUE_WAIT_P0_MS` 8 s, `_P1_MS` 20 s, `_P2_MS` 10 min) and ends in the judge's own
      safe default (logged `judge.outcome=queue_timeout`). Per-judge waits where something waits or nothing is durable
-     yet: decision judge 30 s (an agent's tool call waits, not a person), work intake at message time and work ending
+     yet: decision judge and brief gate 30 s (an agent's tool call waits, not a person), work intake at message time and work ending
      at run end 45 s (then the worker's pass asks again with the long wait), deliverable 60 s, direction change 120 s,
      routed-item settled 20 s, settled-by-answer 10 s, standing review 30 s. Outer bounds that wrapped a judge now add
      the queue wait (`message-routing.ts` hold, `lateGateOf` / `lateGateNote`, `judgeWithinBound` of the open-work judge).
@@ -3060,16 +3060,18 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   8. *Evals measure the model, not the cache.* `uncachedFetch` ends each request with a few spaces and tabs that
      differ per call; `decision-eval.ts`, `brief-eval.ts`, `inbox-settled-eval.ts`, `judges/eval/capacity.ts` and
      `judges/eval/mixed-load.ts` use it. The other eval scripts do not yet (their re-runs are cache-flattered).
-- **Env (name = default; all three compose files):** `JUDGE_MAX_CONCURRENT` = 3 (per process; 0 = no limit, the
+- **Env (name = default; all three compose files):** `JUDGE_MAX_CONCURRENT` = 2 (per process; 0 = no limit, the
   behaviour before 1.52), `JUDGE_P2_MAX_CONCURRENT` = one less than the limit, `JUDGE_QUEUE_WAIT_P0_MS` = 8000,
   `JUDGE_QUEUE_WAIT_P1_MS` = 20000, `JUDGE_QUEUE_WAIT_P2_MS` = 600000. Changed defaults: `JUDGE_BUDGET_BLOCKING_MS`
   10000 -> 20000 (so `DECISION_JUDGE_TIMEOUT_MS`, `BRIEF_GATE_JUDGE_TIMEOUT_MS`, `DIRECTION_CHANGE_JUDGE_TIMEOUT_MS`),
   `DECISION_JUDGE_HEDGE_MS` and `BRIEF_GATE_JUDGE_HEDGE_MS` 3000 -> 8000.
 - **Migration:** none.
 - **Measured after (real endpoint, every request new, through the scheduler at the defaults):** see the table in
-  `INTEGRATE-1129.md` part 3. Decision eval (213 cases): no verdict @@DEC@@; dangerous 0 of 56 at every level. Brief
-  gate 4 at once: 108/110, 0 calls lost (was 9 to 12 of 110), over-gating 2/59, dangerous 0/30. Direction change 4 at
-  once: 68/68, 0 lost (was 7 to 9 of 68), dangerous 0/43. Settled judges: dangerous 0/41 and 0/21 (was 1 and 1).
+  `INTEGRATE-1129.md` part 3. Decision eval (213 cases): no verdict 1 of 213
+  one at a time, 1 of 213 three at once, 3 of 213 six at once (before: 115 of 207 three at once); dangerous 0 of 56 at every level. Brief
+  gate 4 at once: 0 calls lost in two runs (was 9 to 12 of 110); verdicts 108/110 and 105/110, over-gating 2/59 both,
+  dangerous 0/30 and 1/30 (one large taste-bound request read as small in the second run: new requests vary where
+  the cached re-runs did not). Direction change 4 at once: 68/68 twice, 0 lost (was 7 to 9 of 68), dangerous 0/43. Settled judges: dangerous 0/41 and 0/21 (was 1 and 1).
 - **Guarding tests:** `judges/scheduler.test.ts` (8: limit and class order, p2 never holds the last slot, queue wait
   apart from the run with the safe default and the log line, hedge only into a free slot and never for p2, promote
   and cancel, the routing judge first within p0, `judge.saturated` once a minute, env and the off switch);
@@ -3084,10 +3086,14 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Limits:** the limit is per process, not per endpoint (two processes, and the live system's other users of the
   gateway, are not coordinated); the memory ledger's extraction and the skill curator call the same endpoint outside
   the scheduler (they are not judges; long calls with their own retry budget); six owner messages at once are still
-  24 judge calls on an endpoint that serves one every two seconds: recording verdicts then arrive 30 to 45 s after the
-  message (measured), and 2 of 6 routing calls fell back when api and worker judges shared one process's three slots.
+  24 judge calls on an endpoint that serves one every two seconds: in that burst (two runs, api and worker as two
+  processes at the default) routing verdicts came after p50 7 to 8 s and 2 of 12 routing calls got no slot within 8 s
+  (the message is then an addition, the routing fallback), decisions after 15 to 23 s, work intake after 18 to 24 s,
+  direction-change verdicts after 38 to 45 s; nothing was dropped.
   The combined "work intake + workstream + direction change" call (one call instead of two per message) was NOT
-  built; it is the next lever. A waiting hold on a tool call can now last the gate's 20 s + 8 s + 2 s.
+  built; it is the next lever. A tool call that waits on a late gate verdict can now be held up to the gate's 20 s + 30 s for a slot + 2 s
+  (before: 12 s); in the measured burst (six messages and four questions within 2 s, two processes) the gate's verdict came after 20 to
+  28 s at the median.
 - **Conflicts:** every judge file (`runs/routing/routing-judge.ts`, `decisions/judge.ts`, `briefs/judge.ts`,
   `work-ledger/judges.ts`, `files/deliverable-judge.ts`, `runs/turn/run-open-work.ts`, `runs/routing/queue-merge.ts`):
   the body of each call moved into `scheduleJudge(...)`; `core/runs/judge-budget.ts` (defaults).

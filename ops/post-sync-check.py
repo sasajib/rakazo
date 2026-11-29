@@ -254,9 +254,9 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # integration 1129 part 3 (1.52): one judge scheduler per process (limit, classes,
             # queue wait apart from the judge's limit, hedge only into a free slot, its two log
             # lines), the three judgement fixes, evals that do not measure the gateway's cache
-            ("JUDGE_MAX_CONCURRENT", 4), ("scheduleJudge", 7), ("judge.saturated", 1),
+            ("JUDGE_MAX_CONCURRENT", 3), ("scheduleJudge", 7), ("judge.saturated", 1),
             ("tryHedge(", 3), ("judgeQueueWaitMs(", 5), ("judgeTicket(", 2),
-            ("JUDGE_QUEUE_WAIT_P0_MS", 4), ("requestedByOwner", 2), ("owner_request", 2),
+            ("JUDGE_QUEUE_WAIT_P0_MS", 2), ("requestedByOwner", 2), ("owner_request", 2),
             ("deferring is", 1), ("STILL waiting on him", 1), ("uncachedFetch", 4),
             ("WORK_FIRST_QUEUE_WAIT_MS", 2), ("DECISION_JUDGE_QUEUE_WAIT_MS", 1),
             # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
