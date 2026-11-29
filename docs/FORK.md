@@ -2897,6 +2897,91 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `chatTaskBlock`, `cancelThreadRuns`, `chatTaskReplyTag`, `chatProgressPromptLine` (sibling branch
   `fix/vault-followups-1129` edits the same file: keep both the queue facts and its changes), web composer files.
 
+### 1.51 Integration 2026-11-29, part 2: no judge holds a reply; decisions, briefs, work, files and the inbox wired together (`BRIEF_GATE_FIRST_CALL_WAIT_MS`, `REPLY_JUDGE_PUSH_WAIT_MS`)
+- **Why:** after the five merges every owner message waited for two judges before the run's first model call
+  (measured p50 4.5 s, p90 6.3 s on the deployment's endpoint), and every reply's "finished" notification, and all the
+  run did after its reply, waited for the reply judge (up to 10 s).
+- **Purpose (general; times, ids and tool kinds only):**
+  1. *Latency.* (a) `run-complete.ts`: `settleFinalReply` is started and never awaited by the run. Only the
+     "finished" notification waits for it, at most `REPLY_JUDGE_PUSH_WAIT_MS`; past that it goes out by the earlier
+     rule (log `push.reply_judge_late`) and the late verdict neither sends a second one nor files the reply as "not
+     pushed" (`finishNoticeSent`). A reply no model reads (`finalReplyIsRead`) is notified at once, as before.
+     (b) `briefPromptState`: the brief gate and the direction-change judge are started together and the first model
+     call waits for them `BRIEF_GATE_FIRST_CALL_WAIT_MS` (0 = not at all). A verdict in time goes into the prompt as
+     before. A late gate verdict is applied when it arrives: the run's first call of a tool that is not a reporting
+     one (`BRIEF_REPORTING_TOOLS`) waits for it, at most the judge's limit, and is refused ONCE with the instruction
+     the prompt would have carried (`lateGateNote`, refusal reason `brief_hold`, log `brief.gate_late`); a hand-off
+     (`briefGateForHandoff`) and `brief_write` wait for it too; a run that ended before anything waited for an
+     `owner_brief` verdict is started once more with the instruction (`briefgate:<runId>` continuation, the gate row
+     copied to it with basis `late_verdict`, log `brief.gate_late_continued`). The safe default of a judge that did not
+     answer is unchanged (the soft self brief). The direction-change judge only records (its card, STANDING.md) and
+     finishes beside the run. `run.judge_overhead_ms` gains `judge.deferred`. Judges that only record were already
+     off the path: work intake and workstream attach (`scheduleWorkIntake`, after the send), deliverable picking
+     (`autoAttachRunFiles`, not awaited), the work ending judge (after the reply).
+  2. *Decision fallback.* A reading of the decision, reply and inbox judges (`decisions/judge.ts` `ask`) is at most
+     two calls inside its one limit: a failed or unreadable call is asked once more at once, a call unanswered after
+     `DECISION_JUDGE_HEDGE_MS` gets the second beside it (decision judge only), the first readable answer wins. The
+     limits come from the shared budget: decision judge = blocking (10 s, was 12 s), reply judge = background (30 s,
+     was 10 s; nobody waits for it since item 1). No verdict still asks the owner (`resolveDecision`), now logged
+     once as `decision.judge_fallback` (warn; `decision.reason` = timeout / error / invalid, calls, ms, source).
+  3. *Plan / concept approval.* The decision judge is given what the brief gate knows about the work
+     (`briefContextForDecision`: `work_brief.size_check` = the run's firm gate verdict or `unknown`, and
+     `locked_brief` = the brief the run, or the run it works for, is bound to once it is locked or skipped by him) and
+     answers two more facts: `approves_work` (the question asks him to approve or choose the plan, concept, brief or
+     direction of the work as a whole) and `substantial`. `resolveDecision` step 3b, deterministic: such an approval
+     is `must_ask` (basis `owner_brief`) when the gate rated the work `owner_brief`, or when nobody sized it and the
+     judge reads it as substantial or taste-bound; when the judge names the locked brief's key in `covered_by` (the
+     brief covers what is asked) the agent decides (`decide_notify`, basis `covered`). The owner facts (money,
+     outward, account, irreversible, only he knows) still win over a covering brief.
+  4. *One inbox for everything that waits on him; the features name each other.* `decisions/attention.ts`
+     `ingestOwnerAttention` turns the work ledger's one read (`ownerAttentionItems`, 1.50) into inbox items of three
+     new kinds: `brief` (approval: Approve / Skip the brief; directions: one option per direction, free text = his
+     own reference; budget: Continue / Stop), `direction` (Apply as recommended / Not a change of direction), `work`
+     (stalled: send again / done / drop; a workstream the cap parked: now / drop). An item is recognised by its
+     asker's `refId`, carries the row to act on (`targetId`), the work item (`workItemId`) and what is blocked; the
+     brief, the direction change and the work item get its id (`inboxItemId`). A thing that no longer waits closes
+     its item. Fed by the worker's work-ledger pass (`onOwnerAttention` in `apps/worker/src/index.ts`) and by
+     `inbox/list` itself, so the list is current. One tap is the feature's own procedure
+     (`InboxAnswerHooks.attention` in `apps/api/src/bots/decisions.ts`: `briefs.decide` / `pick` / `budget` /
+     `decideDirectionChange`, `work.update`, `workstreams.update`); an answer the feature refuses leaves the item
+     open. Brief and direction cards are no longer also chat-only items (`inboxCardOf` returns nothing for them).
+     Decisions and question items carry `workItemId` when the asking run carries a work item (`workItemIdOfRun`);
+     files attached to a reply name the work item and are listed by it (`linkRunArtifactsToWork`, and the ending
+     judge's write unions files attached after it read the reply). `work/*` returns `files` (id, name);
+     `inbox/*` returns `work` (id, title, state). Web: the Work page lists an item's files by name and links
+     "Waiting on you" to its inbox item; the inbox item names the work that waits.
+  5. *A first start is quiet.* A Space's first inbox scan (it reads the waiting cards of the last
+     `OWNER_INBOX_BACKFILL_DAYS` and retires those whose run has ended) runs as a backfill
+     (`reconcileSpaceInbox`, `InboxDeps.quiet`): no push and no chat line per item (old cards are closed where they
+     stand), no log line per item, no digest entry, no dedupe-judge call per old card; one line `inbox.backfill`
+     (found, retired, answered, open, days). The attention ingest is quiet the same way: one line
+     `inbox.attention_ingested` and one digest entry per pass that made items, whatever their number.
+- **Env (name = default):** `DECISION_JUDGE_HEDGE_MS` = 3000; `BRIEF_GATE_FIRST_CALL_WAIT_MS` = 0 (a value of the judge's limit or more restores "always
+  wait for the verdict"), `REPLY_JUDGE_PUSH_WAIT_MS` = 6000.
+- **Measured (20 real calls, glm endpoint of the deployment, load 3-5):** first model call waits for the two judges
+  p50 2 ms, p90 9 ms, max 40 ms (before: p50 4493, p90 6298, max 8046 ms). Both verdicts are there after p50 4.1 s,
+  p90 7.6 s: that is what a first producing tool call or hand-off can wait at most. Script:
+  `packages/adapters/src/briefs/eval/first-call-wait.ts`.
+- **Guarding tests:** journey `46h` (brief -> inbox item through `inbox/list`, links both ways, one tap approves
+  through the briefs procedure, the decision log); `decisions.postgres.test.ts` "the first scan of a Space and the attention ingest say nothing per item"
+  (5 old cards retired + 1 open: 1 summary line, 0 per-item lines, 0 new messages, 0 digest entries, 0 judge calls;
+  4 stalled items: 1 line, 1 digest entry, idempotent, closes what moved on, an unapplied answer stays open); `decisions/judge.test.ts` (7: budget classes, one call, retry on failure / unreadable, two
+  failures = fallback + log line without content, hedge, limit); `core decisions.test.ts` (plan approval: 12 cases of
+  step 3b; the judge's input and the two parsed facts); journey `46g`; `briefs.postgres.test.ts` "a slow gate judge does not hold the first model call" (1.5 s fake
+  judge: assembly returns in under 1.2 s with no verdict, reporting tool not held, first producing call refused once,
+  hand-off waits, small = nothing refused, silent judge = soft note once, ended run = one continuation); journeys
+  `14B-f` and `46f` (3.5 s fake judges).
+- **Live verify:** `run.judge_overhead_ms` shows `judge.overhead_ms` near 0 and `judge.deferred=brief_gate,direction_change`;
+  `brief.gate_late` once per run that used a producing tool; `push.reply_judge_late` only when the reply judge took
+  longer than 6 s.
+- **Limits:** with a late verdict a run under "small work while one brief is carried out" is bound to that brief after
+  its first model call, so that run's prompt does not quote the brief (hand-offs still carry it, the budget still
+  counts it); "covered by what he approved" is no longer said in the prompt when the verdict is late; a late
+  direction-change verdict is not in that run's prompt (the card and STANDING.md are written as before). The other
+  journeys run with `BRIEF_GATE_FIRST_CALL_WAIT_MS=30000` (they read the verdict the run's start saw). A finish
+  notification that is waiting for the reply judge when the worker stops is lost (at most 6 s window).
+- **Conflicts:** `run-complete.ts` (the notification block), `briefs.ts` (`briefPromptState`, `briefInstruction`).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

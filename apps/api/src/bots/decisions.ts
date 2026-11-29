@@ -11,7 +11,9 @@ import {
   decisionsConfig,
   InboxError,
   inboxProseAnswerText,
+  ingestOwnerAttention,
   judgeStandingReview,
+  ownerAttentionItems,
   readStandingEntries,
   reconcileSpaceInbox,
   recordReversalStanding,
@@ -56,6 +58,32 @@ type Services = {
     actor: Actor,
     input: { proposalId: string; decision: "keep" | "discard" },
   ): Promise<unknown>;
+  /** Integration 1129: the procedures an inbox item of the attention kinds is answered through. */
+  briefs?: {
+    decide(
+      actor: Actor,
+      input: { briefId: string; decision: "approve" | "change" | "skip"; text?: string },
+    ): Promise<unknown>;
+    pick(
+      actor: Actor,
+      input: { briefId: string; directionId?: string; reference?: string },
+    ): Promise<unknown>;
+    budget(
+      actor: Actor,
+      input: { briefId: string; decision: "continue" | "stop" },
+    ): Promise<unknown>;
+    decideDirectionChange(
+      actor: Actor,
+      input: { changeId: string; undo?: boolean },
+    ): Promise<unknown>;
+  };
+  work?: {
+    update(
+      actor: Actor,
+      input: { id: string; action: "reopen" | "done" | "drop" },
+    ): Promise<{ item: unknown }>;
+    updateWorkstream(actor: Actor, input: { id: string; state: string }): Promise<{ ok: boolean }>;
+  };
 };
 
 /** How long a list request waits for the inbox to catch up with the chats before answering. */
@@ -106,7 +134,25 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
     workItemId: row.workItemId,
   });
 
-  const itemView = (row: InboxItemRow, names: Map<string, string>): InboxItem => ({
+  /** The tracked work an item waits for, by id (integration 1129). */
+  async function workOf(spaceId: string, rows: readonly InboxItemRow[]) {
+    const ids = [...new Set(rows.flatMap((row) => (row.workItemId ? [row.workItemId] : [])))];
+    if (!ids.length) return new Map<string, { id: string; title: string; state: string }>();
+    const items = await deps.prisma.workItem
+      .findMany({
+        where: { spaceId, id: { in: ids } },
+        select: { id: true, title: true, state: true },
+      })
+      .catch(() => []);
+    return new Map(items.map((item) => [item.id, item]));
+  }
+
+  const itemView = (
+    row: InboxItemRow,
+    names: Map<string, string>,
+    works: Map<string, { id: string; title: string; state: string }> = new Map(),
+  ): InboxItem => ({
+    work: (row.workItemId && works.get(row.workItemId)) || null,
     id: row.id,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -147,6 +193,7 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
         row.spaceId,
         row.askers.map((asker) => asker.botId),
       ),
+      await workOf(row.spaceId, [row]),
     );
   }
 
@@ -188,6 +235,47 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
         proposalId: asker.refId,
         decision: optionId === "discard" ? "discard" : "keep",
       });
+    },
+    // Integration 1129: one tap in the inbox is the feature's own procedure, as its card calls it.
+    async attention(asker, item, answer) {
+      const id = asker.targetId;
+      if (!id) return false;
+      const text = answer.text?.trim() || undefined;
+      const option = answer.optionId;
+      if (item.kind === "brief") {
+        if (!services.briefs) return false;
+        if (item.blockKind === "brief_directions") {
+          if (!option && !text) return false;
+          await services.briefs.pick(actor, {
+            briefId: id,
+            ...(option ? { directionId: option } : { reference: text }),
+          });
+        } else if (item.blockKind === "brief_budget") {
+          if (option !== "continue" && option !== "stop") return false;
+          await services.briefs.budget(actor, { briefId: id, decision: option });
+        } else if (option === "approve" || option === "skip") {
+          await services.briefs.decide(actor, { briefId: id, decision: option });
+        } else if (text) {
+          // His own words on a brief say what to change.
+          await services.briefs.decide(actor, { briefId: id, decision: "change", text });
+        } else return false;
+        return true;
+      }
+      if (item.kind === "direction") {
+        if (!services.briefs || (option !== "apply" && option !== "not_a_change")) return false;
+        await services.briefs.decideDirectionChange(actor, {
+          changeId: id,
+          ...(option === "not_a_change" ? { undo: true } : {}),
+        });
+        return true;
+      }
+      if (!services.work) return false;
+      if (item.blockKind === "parked_workstream") {
+        if (option !== "now" && option !== "dropped") return false;
+        return (await services.work.updateWorkstream(actor, { id, state: option })).ok;
+      }
+      if (option !== "reopen" && option !== "done" && option !== "drop") return false;
+      return Boolean((await services.work.update(actor, { id, action: option })).item);
     },
   });
 
@@ -387,9 +475,16 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
         // Catch up with the chats first, for a moment only: the worker's pass does the rest.
         if (decisionsConfig().inbox && (input.state ?? "open") !== "closed")
           await Promise.race([
-            reconcileSpaceInbox(inboxDeps, actor, hooks(actor)).catch((error) =>
-              getLogger().error("inbox.reconcile_failed", error),
-            ),
+            Promise.all([
+              reconcileSpaceInbox(inboxDeps, actor, hooks(actor)).catch((error) =>
+                getLogger().error("inbox.reconcile_failed", error),
+              ),
+              // Integration 1129: what waits on him outside a question card (stalled work,
+              // parked workstreams, briefs, changes of direction), as the worker's pass does.
+              ownerAttentionItems(deps.prisma, actor)
+                .then((items) => ingestOwnerAttention(inboxDeps, actor.spaceId, items, actor))
+                .catch((error) => getLogger().error("inbox.attention_failed", error)),
+            ]),
             new Promise((resolve) => setTimeout(resolve, LIST_RECONCILE_BUDGET_MS)),
           ]);
         const rows = await store.listItems(actor.spaceId, {
@@ -401,7 +496,8 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
           actor.spaceId,
           rows.flatMap((row) => row.askers.map((asker) => asker.botId)),
         );
-        const views = rows.map((row) => itemView(row, names));
+        const works = await workOf(actor.spaceId, rows);
+        const views = rows.map((row) => itemView(row, names, works));
         return (input.state ?? "open") === "open" ? views.sort(compareInboxItems) : views;
       },
       async count(actor: Actor): Promise<{ open: number }> {

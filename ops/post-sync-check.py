@@ -242,6 +242,14 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("run.judge_overhead_ms", 1), ("settleBriefGateAtTurnEnd(", 2),
             ("brief.gate_bypassed", 1), ("builtBeforeLock", 4), ("CHAT_TASK_WAITS_ON_PERSON", 2),
             ("mergedTurnBlocks(", 2), ("JUDGE_BUDGET_BLOCKING_MS", 1),
+            # integration 1129 part 2 (1.51): no judge holds a reply (the gate's late verdict, the
+            # finish notice's bounded wait)
+            ("lateGateNote(", 2), ("BRIEF_GATE_FIRST_CALL_WAIT_MS", 2), ("finalReplyIsRead(", 2),
+            ("REPLY_JUDGE_PUSH_WAIT_MS", 2), ("push.reply_judge_late", 1),
+            ("decision.judge_fallback", 1), ("DECISION_JUDGE_HEDGE_MS", 2),
+            ("briefContextForDecision(", 2), ("approvesWork", 3), ("work_brief", 2),
+            ("ingestOwnerAttention(", 3), ("ATTENTION_INBOX_KINDS", 3), ("workItemIdOfRun(", 3),
+            ("linkRunArtifactsToWork(", 2), ("inbox.backfill", 1), ("inbox.attention_ingested", 1),
             # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
             # the prompt sentence, the deny rule), signed preview/download routes, the Files RPC,
             # streaming a large file from a computer

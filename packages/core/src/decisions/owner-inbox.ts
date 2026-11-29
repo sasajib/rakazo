@@ -22,9 +22,34 @@ export type InboxState = (typeof INBOX_STATES)[number];
  *   - skill:    keep / discard of a learned skill;
  *   - prose:    a question written in a reply; the answer goes into that chat as his message;
  *   - memory:   the day's batch of memory checks;
- *   - chat:     only in the chat itself (a masked secret, a takeover, a connection, a call).
+ *   - chat:     only in the chat itself (a masked secret, a takeover, a connection, a call);
+ *   - brief:    (integration 1129) a brief that waits for him: its approval, the pick of a
+ *               direction, or the spent budget; answered through the briefs procedures;
+ *   - direction: a change of direction that waits for his choice: apply as recommended, or "not
+ *               a change";
+ *   - work:     work that stalled, or a workstream the platform parked: the work ledger's own
+ *               actions.
+ * The last three have no card of their own in the scan: they come from the one read of what
+ * waits on him (`ownerAttentionItems`, FORK.md 1.50) and are recognised by their asker's `refId`.
  */
-export const INBOX_KINDS = ["ask", "approval", "plan", "skill", "prose", "memory", "chat"] as const;
+export const INBOX_KINDS = [
+  "ask",
+  "approval",
+  "plan",
+  "skill",
+  "prose",
+  "memory",
+  "chat",
+  "brief",
+  "direction",
+  "work",
+] as const;
+/** Kinds fed by the attention read, not by a card found in a chat. */
+export const ATTENTION_INBOX_KINDS: ReadonlySet<InboxKind> = new Set([
+  "brief",
+  "direction",
+  "work",
+]);
 export type InboxKind = (typeof INBOX_KINDS)[number];
 
 export interface InboxOption {
@@ -41,6 +66,8 @@ export interface InboxAsker {
   messageId?: string | undefined;
   /** The card's own id where it has one (a plan, a learned-skill proposal). */
   refId?: string | undefined;
+  /** The row an answer acts on, for the attention kinds (a brief, a change, a work item). */
+  targetId?: string | undefined;
   state: "waiting" | "answered" | "retired";
   askedAt: string;
 }
@@ -56,6 +83,8 @@ export interface InboxCard {
   /** The option a tap on "recommended" takes, when the card itself names one. */
   recommended?: string | undefined;
   refId?: string | undefined;
+  /** The tracked work item the card belongs to, when the card names one. */
+  workItemId?: string | undefined;
   /**
    * The platform's own classes say this is the owner's and no model may decide it: an approval of
    * a consequential action, a secret, a takeover, a connection.
@@ -167,6 +196,10 @@ export function inboxCardOf(block: MessageBlock): InboxCard | undefined {
       };
     case "call_request":
       // A ringing call is over in a minute; it is not something that waits in a list.
+      return undefined;
+    case "brief":
+    case "direction_change":
+      // Integration 1129: these reach the inbox through the attention read, with their answers.
       return undefined;
     default:
       return {

@@ -13,7 +13,8 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { resolveBotWorkspacePath } from "../../computers/screens/computer-support.js";
-import { settleFinalReply } from "../../decisions/run-hooks.js";
+import { decisionsConfig } from "../../decisions/config.js";
+import { finalReplyIsRead, settleFinalReply } from "../../decisions/run-hooks.js";
 import {
   answeredSteeringMessageIds,
   retainsConversationTurn,
@@ -205,17 +206,52 @@ export async function completeRun(
   // Fork (FORK.md 1.46): the reply is read once. A question it ends on is decided for the owner
   // (the agent is started again with the decision) or tracked in his inbox, and the phone hears
   // only of a reply that carries a result or needs him.
-  const settled = completed.continuationRunId ? undefined : await settleFinalReply(ctx, text);
+  // Integration 1129: the reading is started here and never awaited by the run: the reply is
+  // saved, and what follows (retention, the continuation checks, the chat's next run) goes on.
+  // Only the "finished" notification waits for it, at most REPLY_JUDGE_PUSH_WAIT_MS; past that it
+  // goes out by the earlier rule.
+  const pushWaitMs = decisionsConfig().replyJudgePushWaitMs;
+  const settleDeadline = Date.now() + pushWaitMs;
+  let sentBeforeVerdict = false;
+  const settling =
+    completed.continuationRunId || !finalReplyIsRead(ctx, text)
+      ? undefined
+      : settleFinalReply(ctx, text, { finishNoticeSent: () => sentBeforeVerdict }).catch(
+          (error): undefined => {
+            getLogger().error("reply.settle_seam", error);
+            return undefined;
+          },
+        );
   // Agent-to-agent work the chat stays read for is not news to the user either.
   if (
     runSendsFinishNotification(run.trigger) &&
     marksUnread &&
     notifyBody &&
-    !completed.continuationRunId &&
-    settled?.push !== false
+    !completed.continuationRunId
   ) {
-    const sendFinishNotice = () =>
-      notifyRun(deps, run, {
+    const sendFinishNotice = async () => {
+      if (settling) {
+        const late = Symbol("late");
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const settled = await Promise.race([
+          settling,
+          new Promise<typeof late>((resolve) => {
+            timer = setTimeout(() => resolve(late), Math.max(0, settleDeadline - Date.now()));
+          }),
+        ]);
+        clearTimeout(timer);
+        if (settled === late) {
+          sentBeforeVerdict = true;
+          // Times only, never content.
+          getLogger().info("push.reply_judge_late", {
+            "run.id": run.id,
+            "push.wait_ms": pushWaitMs,
+            "bot.id": bot.id,
+            "thread.id": thread.id,
+          });
+        } else if (settled?.push === false) return;
+      }
+      await notifyRun(deps, run, {
         kind: "completion",
         title: `${displayName(bot.name, "Bot")} finished`,
         body: notifyBody,
@@ -223,10 +259,12 @@ export async function completeRun(
         threadId: thread.id,
         runId: run.id,
       });
+    };
     // Fork (1.33): one part of a continued job is not news by itself; the caller sends this
     // when the chain ends here, and drops it when the job goes on or the stalled notice went out.
     if (options.holdFinishNotice) heldFinishNotice = sendFinishNotice;
-    else await sendFinishNotice();
+    else if (!settling) await sendFinishNotice();
+    else void sendFinishNotice().catch((error) => getLogger().error("finish notification", error));
   }
   try {
     // Fork (1.21): a delegated or background run that leaves a card waiting on the person says so.

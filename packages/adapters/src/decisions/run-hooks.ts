@@ -26,11 +26,13 @@ import {
   TALK_RUN_TRIGGER,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import { briefContextForDecision } from "../briefs/briefs.js";
 import { STANDING_ORDERS_PATH } from "../memory/standing-orders.js";
 import { isStrategicInitiativeRun } from "../routines/strategic-initiative.js";
 import type { RunContext } from "../runs/assembly/run-context.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { notifyRun } from "../runs/lifecycle/run-notifications.js";
+import { workItemIdOfRun } from "../work-ledger/links.js";
 import { decisionsConfig } from "./config.js";
 import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.js";
 import { decidePending } from "./decide.js";
@@ -52,6 +54,13 @@ const personStarted = (ctx: RunContext): boolean =>
 const readStandingOf = (ctx: RunContext) => async () =>
   (await ctx.deps.memory.read({ scope: "user", path: STANDING_ORDERS_PATH }, ctx.context))
     .documents[0]?.content ?? "";
+
+/** Integration 1129: the brief gate's verdict and the locked brief of the work this run does. */
+const workBriefOf = (ctx: RunContext) => () =>
+  briefContextForDecision(
+    { prisma: ctx.deps.prisma },
+    { id: ctx.runId, delegatedFromRunId: ctx.run.delegatedFromRunId ?? null },
+  );
 
 const inboxDeps = (ctx: RunContext) => ({
   prisma: ctx.deps.prisma,
@@ -86,13 +95,14 @@ export async function decideAskForOwner(
     return undefined;
   try {
     const outcome = await decidePending(
-      { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx) },
+      { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx), workBrief: workBriefOf(ctx) },
       {
         spaceId: run.spaceId,
         userId: run.userId,
         botId: ctx.bot.id,
         threadId: ctx.thread.id,
         runId: ctx.runId,
+        workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
         pending: {
           source: "ask_tool",
           question: redactSecrets(ask.question, ctx.secrets),
@@ -143,6 +153,7 @@ export async function afterAskPosted(ctx: RunContext): Promise<{ push: boolean }
         runId: ctx.runId,
         messageId: message.id,
         card,
+        workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
         verdict,
         askedAt: message.createdAt,
       });
@@ -184,20 +195,40 @@ export interface FinalReplyOutcome {
 
 const SETTLED_MIN_CONFIDENCE = 0.8;
 
-/** The completion seam. Called once per completed run, after its reply was saved. */
-export async function settleFinalReply(ctx: RunContext, text: string): Promise<FinalReplyOutcome> {
-  const config = decisionsConfig();
+/** Whether a model reads this run's final reply at all (known without waiting for anything). */
+export function finalReplyIsRead(
+  ctx: RunContext,
+  text: string,
+  config: ReturnType<typeof decisionsConfig> = decisionsConfig(),
+): boolean {
   const { run } = ctx;
-  const untouched: FinalReplyOutcome = { push: true, reason: "policy_off" };
-  if (
+  return !(
     !config.replyJudge ||
     !text.trim() ||
     run.trigger === "created" ||
     run.trigger === BACKGROUND_HELPER_TRIGGER ||
     isBackgroundRunTrigger(run.trigger) ||
     isStrategicInitiativeRun(run)
-  )
-    return untouched;
+  );
+}
+
+/** The completion seam. Called once per completed run, after its reply was saved. */
+export async function settleFinalReply(
+  ctx: RunContext,
+  text: string,
+  options: {
+    /**
+     * Integration 1129: the "finished" notification no longer waits for this function past
+     * `REPLY_JUDGE_PUSH_WAIT_MS`. True once it went out without the verdict: the phone was told,
+     * so nothing here tells it again or files the reply under "not pushed".
+     */
+    finishNoticeSent?: (() => boolean) | undefined;
+  } = {},
+): Promise<FinalReplyOutcome> {
+  const config = decisionsConfig();
+  const { run } = ctx;
+  const untouched: FinalReplyOutcome = { push: true, reason: "policy_off" };
+  if (!finalReplyIsRead(ctx, text, config)) return untouched;
   try {
     const store = createDecisionStore(ctx.deps.prisma);
     const reader = ctx.source.peerMessage?.repliesToRequest === true ? "agent" : "owner";
@@ -255,7 +286,11 @@ export async function settleFinalReply(ctx: RunContext, text: string): Promise<F
         const outcome =
           config.policy && config.finalReply && runIsFollowedForOpenWork(run.trigger)
             ? await decidePending(
-                { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx) },
+                {
+                  prisma: ctx.deps.prisma,
+                  readStanding: readStandingOf(ctx),
+                  workBrief: workBriefOf(ctx),
+                },
                 {
                   spaceId: run.spaceId,
                   userId: run.userId,
@@ -263,6 +298,7 @@ export async function settleFinalReply(ctx: RunContext, text: string): Promise<F
                   threadId: run.threadId,
                   runId: ctx.runId,
                   messageId: last.id,
+                  workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
                   pending: {
                     source: "final_reply",
                     question: answer.question,
@@ -316,6 +352,7 @@ export async function settleFinalReply(ctx: RunContext, text: string): Promise<F
             threadId: run.threadId,
             runId: ctx.runId,
             messageId: last.id,
+            workItemId: await workItemIdOfRun(ctx.deps.prisma, ctx.runId),
             card: {
               kind: "prose",
               blockKind: "prose",
@@ -347,6 +384,7 @@ export async function settleFinalReply(ctx: RunContext, text: string): Promise<F
       minConfidence: config.replyJudgeMinConfidence,
     });
     if (verdict.push) return { push: true, reason: verdict.reason };
+    if (options.finishNoticeSent?.()) return { push: true, reason: "sent_before_verdict" };
     // A question from a run nobody watches: the inbox rule decides (must-ask and costly = now).
     if (verdict.reason === "ask_tracked" && tracked && tracked.outcome !== "merged") {
       if (inboxItemPushesNow(tracked.item)) {

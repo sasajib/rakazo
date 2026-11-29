@@ -14,6 +14,7 @@ import {
   applyBriefDecision,
   BRIEF_DIRECTIONS_PENDING_NOTE,
   BRIEF_PENDING_NOTE,
+  briefContextForDecision,
   briefContract,
   briefDecisionMessage,
   briefGateForHandoff,
@@ -25,7 +26,9 @@ import {
   pickBriefDirection,
   recordBriefRun,
   resetBriefHoldCache,
+  resetLateBriefGates,
   SELF_BRIEF_FIRST_NOTE,
+  settleBriefGateAtTurnEnd,
   supersedeBrief,
   withBriefAttached,
   writeBrief,
@@ -226,7 +229,8 @@ const BRIEF_ARGS = {
 describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
   it("gate, owner's brief card, directions first, pick, production carries the brief, reuse", async () => {
     const w = await world("Briefs");
-    const config = briefConfig({});
+    // These tests read the verdict from the prompt state: the first model call waits for it.
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
     try {
       await runAsTenant(w.actor, async () => {
         const store = createBriefStore(w.db.prisma);
@@ -512,7 +516,8 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
 
   it("self brief is a notice, a silent judge never blocks, typed answers, skip, the budget guard", async () => {
     const w = await world("Briefs budget");
-    const config = briefConfig({});
+    // These tests read the verdict from the prompt state: the first model call waits for it.
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
     try {
       await runAsTenant(w.actor, async () => {
         const store = createBriefStore(w.db.prisma);
@@ -905,7 +910,8 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
 
   it("a change of direction: recorded, affected work held, one card, nothing cancelled, undo", async () => {
     const w = await world("Briefs pivot");
-    const config = briefConfig({});
+    // These tests read the verdict from the prompt state: the first model call waits for it.
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
     try {
       await runAsTenant(w.actor, async () => {
         const store = createBriefStore(w.db.prisma);
@@ -1198,4 +1204,154 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
       await w.cleanup();
     }
   }, 120_000);
+
+  // Integration 1129 (part 2): the gate no longer holds the run's first model call.
+  it("a slow gate judge does not hold the first model call; its verdict reaches the first call that needs it", async () => {
+    const w = await world("Late gate");
+    const SLOW_MS = 1_500;
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "100" });
+    const slow =
+      (answer: GateJudgeAnswer | JudgeFailure) =>
+      async (): Promise<{ answer: GateJudgeAnswer | JudgeFailure; ms: number; model: string }> => {
+        await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+        return { answer, ms: SLOW_MS, model: "test" };
+      };
+    const owner = { ownerStartedRun: true, botName: "Chief", config };
+    const jobs = { enqueue: async () => undefined } as never;
+    try {
+      resetLateBriefGates();
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        // (a) owner_brief arrives late: the prompt is ready at once and says nothing of the gate.
+        const big = await w.turn("design the website for our agency");
+        const overheads: Array<{ waitMs: number; deferred?: string[] | undefined }> = [];
+        let started = Date.now();
+        const state = await briefPromptState(w.deps, big, {
+          ...owner,
+          gateJudge: slow(LARGE_TASTE),
+          onJudged: (overhead) => overheads.push(overhead),
+        });
+        const assembled = Date.now() - started;
+        expect(assembled).toBeLessThan(SLOW_MS - 300);
+        expect(state?.gate).toBeUndefined();
+        expect(briefInstruction(state)).toBeUndefined();
+        expect(overheads).toHaveLength(1);
+        expect(overheads[0]?.deferred).toEqual(["brief_gate"]);
+        expect(overheads[0]!.waitMs).toBeLessThan(SLOW_MS - 300);
+        // A reporting tool never waits for the verdict.
+        started = Date.now();
+        expect(
+          await briefToolHold(w.deps, big, "read_file", { consequential: false }, config),
+        ).toBeUndefined();
+        expect(Date.now() - started).toBeLessThan(SLOW_MS - 300);
+        // The first producing call waits for it and is refused once, with the instruction.
+        const refused = await briefToolHold(w.deps, big, "shell", { consequential: false }, config);
+        expect(refused).toContain("Do NOT start building");
+        expect(refused).toContain("brief_write");
+        expect(await store.gateOf(big.id, "run_start")).toMatchObject({ verdict: "owner_brief" });
+        expect(
+          await briefToolHold(w.deps, big, "shell", { consequential: false }, config),
+        ).toBeUndefined();
+        // The hand-off gate reads the same stored verdict.
+        expect(
+          (await briefGateForHandoff(w.deps, big, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toBe(OWNER_BRIEF_REQUIRED_NOTE);
+
+        // (b) a hand-off that comes before the verdict waits for it.
+        const big2 = await w.turn("design the brochure for our agency", {
+          bot: w.designer,
+          thread: w.designerThread,
+        });
+        await briefPromptState(w.deps, big2, { ...owner, gateJudge: slow(LARGE_TASTE) });
+        started = Date.now();
+        expect(
+          (await briefGateForHandoff(w.deps, big2, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toBe(OWNER_BRIEF_REQUIRED_NOTE);
+        expect(Date.now() - started).toBeGreaterThan(SLOW_MS / 2);
+
+        // (c) a small request: the late verdict refuses nothing.
+        resetBriefHoldCache();
+        const small = await w.turn("fix the typo in the footer");
+        const smallState = await briefPromptState(w.deps, small, {
+          ...owner,
+          gateJudge: slow(SMALL),
+        });
+        expect(smallState?.gate).toBeUndefined();
+        expect(
+          await briefToolHold(w.deps, small, "shell", { consequential: false }, config),
+        ).toBeUndefined();
+        expect(await store.gateOf(small.id, "run_start")).toMatchObject({ verdict: "none" });
+
+        // (d) a judge that fails late: the safe default (the soft self brief) is told once.
+        const silent = await w.turn("make the quarterly report");
+        await briefPromptState(w.deps, silent, { ...owner, gateJudge: slow("timeout") });
+        const soft = await briefToolHold(w.deps, silent, "shell", { consequential: false }, config);
+        expect(soft).toContain("the size check did not answer");
+        expect(
+          await briefToolHold(w.deps, silent, "shell", { consequential: false }, config),
+        ).toBeUndefined();
+
+        // The decision judge is told the same verdict; no brief is locked for this work yet.
+        expect(await briefContextForDecision(w.deps, big, config)).toEqual({ gate: "owner_brief" });
+        // A soft verdict (the judge did not answer) is "not sized"; a small one is "none".
+        expect(await briefContextForDecision(w.deps, silent, config)).toEqual({});
+        expect(await briefContextForDecision(w.deps, small, config)).toEqual({ gate: "none" });
+        // The agent's brief waits for him: still nothing locked. His approval locks it, and a
+        // run that carries out a request of this run stands under the same verdict and brief.
+        const drafted = await writeBrief(w.deps, big, BRIEF_ARGS, {
+          ownerStartedRun: true,
+          config,
+        });
+        expect(drafted).toMatchObject({ ok: true, status: "pending" });
+        expect(await briefContextForDecision(w.deps, big, config)).toEqual({ gate: "owner_brief" });
+        const draft = (await store.get(String(drafted.briefId)))!;
+        await applyBriefDecision(w.deps, draft, "approve", "click");
+        const lockedContext = await briefContextForDecision(w.deps, big, config);
+        expect(lockedContext).toMatchObject({
+          gate: "owner_brief",
+          lockedBrief: { key: `brief:${drafted.briefId}`, lockedBy: "owner" },
+        });
+        expect(lockedContext?.lockedBrief?.text).toContain("Agency website");
+        expect(
+          await briefContextForDecision(
+            w.deps,
+            { id: randomUUID(), delegatedFromRunId: big.id },
+            config,
+          ),
+        ).toMatchObject({ gate: "owner_brief", lockedBrief: { key: `brief:${drafted.briefId}` } });
+
+        // (e) the run ended before anything waited for the verdict: the agent is started once
+        // more with the instruction, and that run stands under the same verdict.
+        const quick = await w.turn("design the logo for our agency");
+        await briefPromptState(w.deps, quick, { ...owner, gateJudge: slow(LARGE_TASTE) });
+        await w.fixtures.run.update({ where: { id: quick.id }, data: { status: "completed" } });
+        for (const id of [big.id, big2.id, small.id, silent.id])
+          await w.fixtures.run.update({ where: { id }, data: { status: "completed" } });
+        const ended = await settleBriefGateAtTurnEnd(w.deps, quick, { config, jobs });
+        expect(ended.continuedRunId).toBeTruthy();
+        expect(await store.gateOf(ended.continuedRunId!, "run_start")).toMatchObject({
+          verdict: "owner_brief",
+          basis: "late_verdict",
+        });
+        const continued = await w.fixtures.run.findUniqueOrThrow({
+          where: { id: ended.continuedRunId! },
+          select: { taskId: true },
+        });
+        const task = await w.fixtures.task.findUniqueOrThrow({
+          where: { id: continued.taskId! },
+          select: { prompt: true },
+        });
+        expect(task.prompt).toContain("Do NOT start building");
+        // Once only.
+        expect(
+          (await settleBriefGateAtTurnEnd(w.deps, quick, { config, jobs })).continuedRunId,
+        ).toBeUndefined();
+      });
+    } finally {
+      resetLateBriefGates();
+      await w.cleanup();
+    }
+  }, 60_000);
 });

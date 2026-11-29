@@ -176,7 +176,8 @@ const judgeOf = (answer: GateJudgeAnswer) => async () => ({ answer, ms: 5, model
 describePostgres("work ledger links under PostgreSQL (integration 1129)", () => {
   it("a brief and its cards carry the work item; the item waits on the owner while the brief does", async () => {
     const w = await world("Links brief");
-    const config = briefConfig({});
+    // The verdict is read from the prompt state here: the first model call waits for it.
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
     const ledger = { ...workLedgerConfig({}), workstreams: false };
     forgetWorkEndingVerdicts();
     try {
@@ -302,7 +303,8 @@ describePostgres("work ledger links under PostgreSQL (integration 1129)", () => 
 
   it("an item the intake judge made after the brief is linked then, and the card is stamped", async () => {
     const w = await world("Links late");
-    const config = briefConfig({});
+    // The verdict is read from the prompt state here: the first model call waits for it.
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
     try {
       await runAsTenant(w.actor, async () => {
         const big = await w.turn("design the logo");

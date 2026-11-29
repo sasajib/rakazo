@@ -3,14 +3,21 @@
  * push policy. Every behaviour is on unless its switch is set to 0 / false / off. Values are read
  * by literal name so the compose-env test can see each key.
  */
+import { JUDGE_BLOCKING_HEDGE_DEFAULT_MS, judgeBudgetMs } from "@rakazo/core";
 
 export interface DecisionsConfig {
   /** `DECISION_POLICY=0`: agents ask as before; nothing is decided for the owner. */
   policy: boolean;
   /** `DECISION_JUDGE=0`: no model is asked; every pending decision goes to the owner. */
   judge: boolean;
-  /** Wall time of one decision-judge call. The asking tool call is held at most this long. */
+  /**
+   * Wall time of one decision reading (at most two calls). The asking tool call is held at most
+   * this long: the "blocking" class of the shared judge budget (judge-budget.ts) unless
+   * `DECISION_JUDGE_TIMEOUT_MS` is set.
+   */
   judgeTimeoutMs: number;
+  /** `DECISION_JUDGE_HEDGE_MS`: a call unanswered after this long gets its second call (0 = off). */
+  judgeHedgeMs: number;
   /** Model, endpoint and key of the judges; empty = the memory ledger's (1.10). */
   judgeModel: string | undefined;
   judgeUrl: string | undefined;
@@ -26,6 +33,12 @@ export interface DecisionsConfig {
   /** `REPLY_JUDGE=0`: final replies are not read (no prose asks tracked, pushes as before). */
   replyJudge: boolean;
   replyJudgeTimeoutMs: number;
+  /**
+   * `REPLY_JUDGE_PUSH_WAIT_MS` (integration 1129): how long a run's "finished" notification may
+   * wait for the reply judge. Past it the notification goes out by the earlier rule (every reply
+   * that marks the chat unread). The reply itself and the run's later steps never wait.
+   */
+  replyJudgePushWaitMs: number;
   replyJudgeMinConfidence: number;
   /** `OWNER_INBOX=0`: no inbox items are made. */
   inbox: boolean;
@@ -99,7 +112,11 @@ export function decisionsConfig(
   return {
     policy: on(env.DECISION_POLICY),
     judge: on(env.DECISION_JUDGE),
-    judgeTimeoutMs: intEnv(env.DECISION_JUDGE_TIMEOUT_MS, 12_000, 1_000, 30_000),
+    judgeTimeoutMs: judgeBudgetMs("blocking", env.DECISION_JUDGE_TIMEOUT_MS, env, {
+      min: 1_000,
+      max: 30_000,
+    }),
+    judgeHedgeMs: intEnv(env.DECISION_JUDGE_HEDGE_MS, JUDGE_BLOCKING_HEDGE_DEFAULT_MS, 0, 30_000),
     judgeModel: text(env.DECISION_JUDGE_MODEL),
     judgeUrl: text(env.DECISION_JUDGE_URL),
     judgeApiKey: text(env.DECISION_JUDGE_API_KEY),
@@ -108,7 +125,13 @@ export function decisionsConfig(
     maxAutoPerHour: intEnv(env.DECISION_MAX_AUTO_PER_HOUR, 8, 0, 100),
     finalReply: on(env.DECISION_FINAL_REPLY),
     replyJudge: on(env.REPLY_JUDGE),
-    replyJudgeTimeoutMs: intEnv(env.REPLY_JUDGE_TIMEOUT_MS, 10_000, 1_000, 30_000),
+    // Nobody waits for the reading of a reply (the finish notice waits REPLY_JUDGE_PUSH_WAIT_MS at
+    // most): the "background" class.
+    replyJudgeTimeoutMs: judgeBudgetMs("background", env.REPLY_JUDGE_TIMEOUT_MS, env, {
+      min: 1_000,
+      max: 60_000,
+    }),
+    replyJudgePushWaitMs: intEnv(env.REPLY_JUDGE_PUSH_WAIT_MS, 6_000, 0, 60_000),
     replyJudgeMinConfidence: numberEnv(env.REPLY_JUDGE_MIN_CONFIDENCE, 0.5, 0, 1),
     inbox: on(env.OWNER_INBOX),
     inboxDedupe: on(env.OWNER_INBOX_DEDUPE),

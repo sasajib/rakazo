@@ -64,8 +64,25 @@ export function createWorkLedgerService(
       spaceId,
       items.flatMap((item) => [item.ownerBotId, ...item.delegations.map((part) => part.botId)]),
     );
+    // Integration 1129: the item's files by name: the result's, and those made under the item.
+    const ids = items.map((item) => item.id);
+    const resultIds = items.flatMap((item) => item.resultArtifactIds);
+    const artifacts =
+      ids.length > 0
+        ? await prisma.artifact
+            .findMany({
+              where: { spaceId, OR: [{ workItemId: { in: ids } }, { id: { in: resultIds } }] },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+              select: { id: true, name: true, workItemId: true },
+              take: 500,
+            })
+            .catch(() => [])
+        : [];
     return items.map((item) => ({
       ...item,
+      files: artifacts
+        .filter((file) => file.workItemId === item.id || item.resultArtifactIds.includes(file.id))
+        .map((file) => ({ id: file.id, name: file.name })),
       ownerBotName: bots.get(item.ownerBotId) ?? null,
       delegations: item.delegations.map((part) => ({
         ...part,

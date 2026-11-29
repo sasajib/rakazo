@@ -969,6 +969,7 @@ export async function continueOpenWork(
       sourceMessageId: run.sourceMessageId ?? null,
       delegatedFromRunId: run.delegatedFromRunId ?? null,
     },
+    { jobs: ctx.deps.jobs },
   ).catch((error) => getLogger().error("brief gate turn end", error));
   try {
     outcome = await followOpenWork(ctx.deps, {

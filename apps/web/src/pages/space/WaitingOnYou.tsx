@@ -176,6 +176,18 @@ function InboxCard({ item }: { item: InboxItem }) {
       {item.blocked ? (
         <p className="text-caption text-muted-foreground">{t`Blocked: ${item.blocked}`}</p>
       ) : null}
+      {item.work ? (
+        <p className="text-caption">
+          <button
+            type="button"
+            data-testid="inbox-item-work"
+            className="underline underline-offset-2"
+            onClick={() => navigate("/app/work")}
+          >
+            {t`Work waiting for this: ${item.work.title}`}
+          </button>
+        </p>
+      ) : null}
       {chatOnly ? null : (
         <>
           <div className="flex flex-wrap gap-2">

@@ -16,7 +16,13 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
 import type { InboxAsker, InboxCard, InboxKind, InboxOption, ResolvedDecision } from "@rakazo/core";
-import { inboxCardOf, inboxCompareText, inboxItemPushesNow, matchingOption } from "@rakazo/core";
+import {
+  ATTENTION_INBOX_KINDS,
+  inboxCardOf,
+  inboxCompareText,
+  inboxItemPushesNow,
+  matchingOption,
+} from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
@@ -46,6 +52,16 @@ export interface InboxDeps {
   judge?: DecisionJudgeOptions | undefined;
   config?: DecisionsConfig | undefined;
   now?: (() => Date) | undefined;
+  /**
+   * Integration 1129: a backfill (a Space's first scan, going back OWNER_INBOX_BACKFILL_DAYS)
+   * says nothing per item: no log line each, one summary line from the caller.
+   */
+  quiet?: boolean | undefined;
+}
+
+/** A per-item line, unless the pass is a backfill (which logs one summary). */
+function itemLog(deps: Pick<InboxDeps, "quiet">, event: string, fields: Record<string, unknown>) {
+  if (!deps.quiet) getLogger().info(event, fields);
 }
 
 const EMBED_BUDGET_MS = 2_500;
@@ -90,6 +106,8 @@ export interface TrackInput {
   /** The decision judge's reading, when the question went through it. */
   verdict?: ResolvedDecision | undefined;
   askedAt?: Date | undefined;
+  /** Integration 1129: the tracked work item the asking run carries, when it has one. */
+  workItemId?: string | null | undefined;
 }
 
 export interface TrackResult {
@@ -189,7 +207,7 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
           "open",
         );
         if (merged) {
-          getLogger().info("inbox.merged", {
+          itemLog(deps, "inbox.merged", {
             "inbox.item_id": merged.id,
             "inbox.askers": merged.askers.length,
             "bot.id": input.botId,
@@ -219,10 +237,18 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
     blocked: verdict?.blocked || null,
     costOfDelay: verdict?.costOfDelay ?? "medium",
     askers: [asker],
+    workItemId: input.workItemId ?? card.workItemId ?? null,
     embedding,
     createdAt: input.askedAt,
   });
-  getLogger().info("inbox.created", {
+  if (item.workItemId)
+    await deps.prisma.workItem
+      .updateMany({
+        where: { id: item.workItemId, spaceId: input.spaceId },
+        data: { inboxItemId: item.id },
+      })
+      .catch(() => undefined);
+  itemLog(deps, "inbox.created", {
     "inbox.item_id": item.id,
     "inbox.kind": item.kind,
     "inbox.block_kind": item.blockKind,
@@ -347,6 +373,15 @@ export interface InboxAnswerHooks {
   /** Send the owner's answer into the chat of a prose ask, marked as coming from the inbox. */
   prose?(asker: InboxAsker, text: string, item: InboxItemRow): Promise<void>;
   plan?(asker: InboxAsker, optionId: string, text: string | undefined): Promise<void>;
+  /**
+   * Integration 1129: an item of the attention kinds (brief, direction, work) is answered through
+   * its own feature's procedure. Returns false when the answer could not be applied.
+   */
+  attention?(
+    asker: InboxAsker,
+    item: InboxItemRow,
+    answer: { optionId?: string | undefined; text?: string | undefined },
+  ): Promise<boolean>;
   skill?(asker: InboxAsker, optionId: string): Promise<void>;
 }
 
@@ -373,6 +408,10 @@ async function answerAsker(
       if (!hooks.prose) return false;
       await hooks.prose(asker, spoken, item);
       return true;
+    }
+    if (ATTENTION_INBOX_KINDS.has(item.kind)) {
+      if (!hooks.attention) return false;
+      return await hooks.attention(asker, item, { optionId: answer.optionId, text: answer.text });
     }
     if (item.kind === "plan") {
       if (!hooks.plan || !asker.refId) return false;
@@ -470,6 +509,9 @@ export async function answerInboxItem(
       : undefined;
   if (memoryAnswers && !memoryAnswers.size)
     throw new InboxError("bad_option", 'Pick an option, or answer like "1 yes, 2 no".');
+  // An item of the attention kinds acts on its own feature: without an action it stays open.
+  if (ATTENTION_INBOX_KINDS.has(item.kind) && !input.optionId && !input.text?.trim())
+    throw new InboxError("bad_option", "Pick one of the options.");
   // Claim the item first: a second answer racing this one finds it closed.
   const claimed = await store.updateItem(
     input.spaceId,
@@ -505,6 +547,17 @@ export async function answerInboxItem(
     if (took) reached += 1;
     askers.push({ ...asker, state: "answered" });
   }
+  // The feature refused the answer (an unknown direction, a brief that moved on): the item is
+  // his to answer again, not closed on nothing.
+  if (ATTENTION_INBOX_KINDS.has(item.kind) && reached === 0 && input.via !== "chat") {
+    await store.updateItem(input.spaceId, item.id, {
+      state: "open",
+      answer: null,
+      answeredAt: null,
+      answeredVia: null,
+    });
+    throw new InboxError("bad_option", "That answer could not be applied.");
+  }
   if (memoryAnswers) await applyMemoryCheckAnswer(deps, item, memoryAnswers);
   const decision = await store.insertDecision({
     spaceId: item.spaceId,
@@ -532,7 +585,7 @@ export async function answerInboxItem(
   const closed =
     (await store.updateItem(input.spaceId, item.id, { askers, decisionId: decision.id })) ??
     claimed;
-  getLogger().info("inbox.answered", {
+  itemLog(deps, "inbox.answered", {
     "inbox.item_id": item.id,
     "inbox.kind": item.kind,
     "inbox.via": input.via,
@@ -665,7 +718,9 @@ export async function refreshInboxItem(
   hooks: InboxAnswerHooks = {},
 ): Promise<InboxItemRow> {
   const config = deps.config ?? decisionsConfig();
-  if (item.state !== "open" || item.kind === "memory") return item;
+  // The attention kinds have no card to follow: the attention read opens and closes them.
+  if (item.state !== "open" || item.kind === "memory" || ATTENTION_INBOX_KINDS.has(item.kind))
+    return item;
   const store = createDecisionStore(deps.prisma);
   let askers = item.askers;
   let changed = false;
@@ -727,7 +782,7 @@ export async function refreshInboxItem(
     "open",
   );
   if (closed)
-    getLogger().info(answered ? "inbox.answered" : "inbox.retired", {
+    itemLog(deps, answered ? "inbox.answered" : "inbox.retired", {
       "inbox.item_id": item.id,
       "inbox.kind": item.kind,
       ...(answered ? { "inbox.via": "chat" } : { "inbox.basis": "run_ended" }),
@@ -798,19 +853,39 @@ export async function reconcileSpaceInbox(
   const config = deps.config ?? decisionsConfig();
   if (!config.inbox) return [];
   const store = createDecisionStore(deps.prisma);
-  await scanSpaceForCards(deps, space).catch((error) =>
-    getLogger().error("inbox.scan_failed", error),
-  );
+  // Integration 1129: a Space's FIRST scan is a backfill (every waiting card of the last
+  // OWNER_INBOX_BACKFILL_DAYS, most of them of runs long ended, which are retired below). It is
+  // quiet: nothing is pushed and no chat line is written per item (as always), no line is logged
+  // per item, nothing is put into the digest, and no model is asked whether two old cards ask the
+  // same. One summary line says what it did.
+  const backfill = !(await store.state(space.spaceId).catch(() => undefined))?.scannedThrough;
+  const pass: InboxDeps = backfill
+    ? { ...deps, quiet: true, config: { ...config, inboxDedupe: false } }
+    : deps;
+  const found =
+    (await scanSpaceForCards(pass, space).catch((error) => {
+      getLogger().error("inbox.scan_failed", error);
+      return 0;
+    })) ?? 0;
   const open = await store.listItems(space.spaceId, { state: "open", limit: 200 });
   const items: InboxItemRow[] = [];
   for (const item of open) {
     items.push(
-      await refreshInboxItem(deps, item, hooks).catch((error) => {
+      await refreshInboxItem(pass, item, hooks).catch((error) => {
         getLogger().error("inbox.refresh_failed", error);
         return item;
       }),
     );
   }
+  if (backfill)
+    getLogger().info("inbox.backfill", {
+      "space.id": space.spaceId,
+      "inbox.days": config.inboxBackfillDays,
+      "inbox.found": found,
+      "inbox.retired": items.filter((item) => item.state === "retired").length,
+      "inbox.answered": items.filter((item) => item.state === "answered").length,
+      "inbox.open": items.filter((item) => item.state === "open").length,
+    });
   return items.filter((item) => item.state === "open");
 }
 

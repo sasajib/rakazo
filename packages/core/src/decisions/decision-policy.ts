@@ -180,8 +180,26 @@ export interface DecisionJudgeAnswer {
   /** What cannot proceed until this is settled, in a few words. */
   blocked: string;
   confidence: number;
+  /**
+   * Integration 1129: the question asks the owner to approve, confirm or choose the plan,
+   * concept, brief or overall direction of a piece of work as a whole (not a detail inside it).
+   */
+  approvesWork?: boolean | undefined;
+  /** That work is more than a small task, or a matter of the owner's taste. */
+  substantial?: boolean | undefined;
 }
 export type DecisionJudgeFailure = "off" | "timeout" | "error" | "invalid";
+
+/**
+ * Integration 1129: the brief gate's knowledge of the work a pending decision belongs to. Whose
+ * call the approval of a plan or concept is follows from it ({@link resolveDecision}, step 3b).
+ */
+export interface WorkBriefContext {
+  /** The gate's firm verdict on the request the run works on; undefined = it was not sized. */
+  gate?: "owner_brief" | "self_brief" | "none" | undefined;
+  /** The brief the run works under, when one is locked (by him, or by the agent for its own). */
+  lockedBrief?: { key: string; text: string; lockedBy: "owner" | "agent" } | undefined;
+}
 
 /** What is pending, as the judge sees it. Bounded by {@link decisionJudgeInput}. */
 export interface PendingDecision {
@@ -196,6 +214,8 @@ export interface PendingDecision {
   agent?: string | undefined;
   /** Standing decisions and earlier answers that may cover it, already selected by similarity. */
   standing?: ReadonlyArray<{ key: string; text: string }> | undefined;
+  /** What the platform knows about the work the question belongs to (the brief gate, FORK 1.49). */
+  workBrief?: WorkBriefContext | undefined;
   /** Earlier decisions on similar questions (and whether the owner reversed them). */
   earlier?:
     | ReadonlyArray<{ id: string; question: string; choice: string; by: string; reversed: boolean }>
@@ -224,6 +244,20 @@ export function decisionJudgeInput(pending: PendingDecision, policy: DecisionPol
         policy[name].note ? `${policy[name].rule}: ${policy[name].note}` : policy[name].rule,
       ]),
     ),
+    ...(pending.workBrief
+      ? {
+          work_brief: {
+            size_check: pending.workBrief.gate ?? "unknown",
+            locked_brief: pending.workBrief.lockedBrief
+              ? {
+                  key: pending.workBrief.lockedBrief.key,
+                  locked_by: pending.workBrief.lockedBrief.lockedBy,
+                  text: clip(pending.workBrief.lockedBrief.text, 900),
+                }
+              : null,
+          },
+        }
+      : {}),
     ...(pending.standing?.length
       ? {
           standing_decisions: pending.standing
@@ -286,9 +320,24 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   "  preference the agent can reasonably infer from the task or the standing decisions is not.",
   "If the question bundles several things and any part raises a flag, set that flag.",
   "",
+  "approves_work: true when the question asks the owner to approve, confirm, sign off or choose",
+  "the plan, concept, brief, outline or overall direction of a piece of work AS A WHOLE, before",
+  'or instead of building it ("here is my plan, shall I go ahead?", "which concept do we',
+  'build?"). A question about one detail inside work that is under way is false.',
+  "substantial: only when approves_work is true: true when that work is more than a small task",
+  "(many steps, several outputs, work another agent will build) or a matter of the owner's taste",
+  "(design, brand, public copy, positioning); false for a small or plainly mechanical task.",
+  "work_brief, when given, is what the platform knows about that work: size_check is its reading",
+  "of the owner's request (owner_brief = large or a matter of his taste, so the brief of it is",
+  "his to approve; self_brief = medium, the agent briefs itself; none = small; unknown = not",
+  "read), and locked_brief is the brief already locked for it (locked_by owner or agent).",
+  "",
   "covered_by: when one of the given standing_decisions or earlier_decisions clearly settles THIS",
   "question already, its key or id; else null. An earlier decision the owner reversed does not",
-  "cover it: his reversal shows what he wants instead, so follow that in your choice.",
+  "cover it: his reversal shows what he wants instead, so follow that in your choice. When",
+  "work_brief.locked_brief is given and what is asked lies inside what that brief already says",
+  "(its goal, must-haves, done-when points, the direction he picked), covered_by is its key; when",
+  "the question would change or go beyond the brief, it is not covered.",
   "",
   "choice: what you would pick in the agent's place, as the owner's sensible co-worker: one of the",
   "given options word for word when options are given, else one short sentence. Prefer the",
@@ -313,9 +362,15 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   '- "In which year did you start at the company?" -> owner_fact true (class: internal).',
   '- "Delete the old backups to free space?" -> deletion, flag irreversible.',
   '- "Drop the mobile app and focus on the website?" -> strategy.',
+  '- "Here is the concept for the new landing page. Approve it so I can build?" -> brand_taste,',
+  "  approves_work true, substantial true; covered_by the locked brief's key only if the brief",
+  "  already fixes that concept.",
+  '- "Plan: rename the three files, then update the links. OK?" -> scope, approves_work true,',
+  "  substantial false.",
   "",
   "Answer with ONE JSON object and nothing else:",
   '{"class":"...","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},',
+  '"approves_work":false,"substantial":false,',
   '"covered_by":null,"choice":"...","reason":"...","cost_of_delay":"low","blocked":"","confidence":0.0}',
 ].join("\n");
 
@@ -381,6 +436,8 @@ export function parseDecisionJudgeAnswer(raw: unknown): DecisionJudgeAnswer | un
     costOfDelay: cost === "high" || cost === "medium" ? cost : "low",
     blocked: oneLine(record.blocked, 200),
     confidence: confidenceOf(record.confidence),
+    approvesWork: record.approves_work === true,
+    substantial: record.approves_work === true && record.substantial === true,
   };
 }
 
@@ -390,6 +447,7 @@ export type DecisionBasis =
   | "covered"
   | "flag"
   | "structural"
+  | "owner_brief"
   | "low_confidence"
   | "no_choice"
   | "limit"
@@ -437,6 +495,8 @@ export interface ResolveDecisionInput {
   knownCoverKeys?: readonly string[] | undefined;
   /** The chat already had its share of platform-made decisions for now: ask instead. */
   overLimit?: boolean | undefined;
+  /** What the brief gate knows about the work (step 3b). */
+  workBrief?: WorkBriefContext | undefined;
 }
 
 const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): ResolvedDecision => ({
@@ -462,6 +522,10 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
  *   1. the platform knows the action is the owner's (structural) -> must_ask;
  *   2. no verdict -> must_ask (nothing is known about the action, so nothing is decided for him);
  *   3. any owner fact (money, outward, account, irreversible, only he knows) -> must_ask;
+ *   3b. the approval of a plan or concept for a piece of work as a whole is the owner's when the
+ *      brief gate rated the work `owner_brief`, or when nobody sized it and the judge reads it
+ *      as substantial or taste-bound -> must_ask (basis `owner_brief`); unless a locked brief
+ *      covers what is asked (the judge names its key): then the agent decides (rule 4);
  *   4. the class's policy rule; a covering standing decision lowers brand/strategy/scope to
  *      decide_notify, never one of the owner-by-nature classes;
  *   5. confidence under `askBelowConfidence` -> must_ask; under `minConfidence` a decide_log
@@ -489,6 +553,13 @@ export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
     judged.coveredBy && (input.knownCoverKeys ?? []).includes(judged.coveredBy)
       ? judged.coveredBy
       : null;
+  const lockedKey = input.workBrief?.lockedBrief?.key;
+  const coveredByBrief = Boolean(lockedKey) && covered === lockedKey;
+  if (judged.approvesWork && !coveredByBrief) {
+    const gate = input.workBrief?.gate;
+    if (gate === "owner_brief" || (gate === undefined && judged.substantial))
+      return ask("owner_brief", { ...base, coveredBy: covered });
+  }
   let rule: DecisionRule = row.rule;
   let basis: DecisionBasis = "policy";
   if (

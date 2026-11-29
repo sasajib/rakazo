@@ -32,7 +32,12 @@ import type {
   BriefSpent,
   MessageBlock,
 } from "@rakazo/contracts";
-import type { GateCoverCandidate, GateDecision, JudgeOverhead } from "@rakazo/core";
+import type {
+  GateCoverCandidate,
+  GateDecision,
+  JudgeOverhead,
+  WorkBriefContext,
+} from "@rakazo/core";
 import { BOT_MESSAGE_MAX_LENGTH, briefGateJudgeInput, decideBriefGate } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -42,6 +47,7 @@ import {
   readMessageBlocks,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { startPlatformContinuation } from "../decisions/continuation.js";
 import { workLedgerConfig } from "../work-ledger/config.js";
 import {
   linkBriefToWork,
@@ -694,6 +700,143 @@ async function judgeAndStore(
   };
 }
 
+// --- A gate verdict that arrives after the run's first model call (integration 1129) -----------
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    (timer as { unref?: () => void }).unref?.();
+  });
+
+interface LateGate {
+  /** The verdict, stored and with the run bound where it applies; undefined when judging failed. */
+  settled: Promise<GateState | undefined>;
+  /** The run was told (a refused call carried the instruction), or the verdict needs no telling. */
+  delivered: boolean;
+  note?: Promise<string | undefined>;
+}
+const lateGates = new Map<string, LateGate>();
+
+function registerLateGate(runId: string, settled: Promise<GateState | undefined>) {
+  if (lateGates.size >= 2_000)
+    for (const key of [...lateGates.keys()].slice(0, 500)) lateGates.delete(key);
+  lateGates.set(runId, { settled, delivered: false });
+}
+
+/** Test seam: forget the verdicts still on their way. */
+export function resetLateBriefGates(): void {
+  lateGates.clear();
+}
+
+/**
+ * The run's verdict if it was still being judged when the run started: waits for it, never longer
+ * than the judge's own limit (plus the write). After this the gate row is in the table, or the
+ * judge failed and the caller finds no row (nothing is held).
+ */
+async function lateGateOf(runId: string, config: BriefConfig): Promise<LateGate | undefined> {
+  const late = lateGates.get(runId);
+  if (!late) return undefined;
+  await Promise.race([late.settled, pause(config.judgeTimeoutMs + 2_000)]);
+  return late;
+}
+
+/** Small work while exactly one brief is carried out in the chat is done under that brief. */
+async function bindToCarriedBrief(
+  deps: BriefDeps,
+  store: BriefStore,
+  run: BriefRun,
+  gate: GateState,
+  config: BriefConfig,
+): Promise<void> {
+  if (gate.verdict !== "none" || !gate.isWork) return;
+  if ((await store.boundTo(run.id)).length) return;
+  const since = new Date(Date.now() - config.liveHours * 3_600_000);
+  const carrying = (await store.liveInChat(run.threadId, run.botId, since)).filter(
+    (row) => row.state !== "draft" && (row.stage === "options" || row.stage === "production"),
+  );
+  const target =
+    gate.coveredBy && carrying.find((row) => row.id === gate.coveredBy?.id)
+      ? gate.coveredBy
+      : !gate.coveredBy && carrying.length === 1
+        ? carrying[0]
+        : undefined;
+  if (!target) return;
+  await store.addRun(target.id, run.id);
+  await workLink(() => noteBriefRun(deps.prisma, { workItemIds: [target.workItemId], run }));
+}
+
+const BRIEF_FIELDS =
+  "title, goal (one sentence), audience, must_have, must_not, references he gave or approved, done_when (3 to 5 points that can be checked) and budget";
+
+/** What the agent is told about a gate verdict when no brief exists yet. */
+function gateLine(gate: GateState): string | undefined {
+  const fields = BRIEF_FIELDS;
+  if (gate.verdict === "owner_brief")
+    return `Brief gate: this request is large or a matter of the owner's taste, and nothing he approved covers it. Do NOT start building it and hand nothing on. First call brief_write with ${fields}, and questions = the open choices of taste (positioning, style, tone, "an example you like"), at most 4, each with the default you recommend. Use what he said and what your memory and knowledge hold; do not ask him in prose. He sees it as one card (Approve / Edit / skip the brief, just build): end your turn with one short line.`;
+  if (gate.verdict === "self_brief" && !gate.soft)
+    return `Brief gate: this is a medium-size task. Before you start, call brief_write with ${fields}. It is locked at once and posted for the owner as a notice; tell him in one line and carry on in the same turn. A hand-off is refused until the brief exists. Ask him nothing about it.`;
+  if (gate.verdict === "self_brief")
+    return `Brief gate (the size check did not answer): if this message asks for more than a small task (more than a few minutes of work, several outputs, or work another agent will build), call brief_write first with ${fields}; it is locked at once and posted as a notice, then tell him in one line and carry on. If it is small, or a question, just do it.`;
+  if (gate.coveredBy)
+    return `This request is covered by what the owner already approved, so no new brief: follow it and do not ask again about what it settles.\n${briefText(gate.coveredBy, 1_200)}`;
+  if (gate.coveredByDecision)
+    return `This request is covered by the standing decision [${gate.coveredByDecision}]: follow it, no brief is needed.`;
+  return undefined;
+}
+
+/** A brief this run works under, or one of its chat that waits for the owner, already exists. */
+async function runHasBrief(
+  store: BriefStore,
+  run: BriefRun,
+  config: BriefConfig,
+): Promise<boolean> {
+  if ((await store.boundTo(run.id)).length) return true;
+  const since = new Date(Date.now() - config.liveHours * 3_600_000);
+  return (await store.liveInChat(run.threadId, run.botId, since)).some(
+    (row) => row.state === "draft" && !row.skipped,
+  );
+}
+
+/**
+ * The first call of a run that is not a reporting one, while its verdict was late: the call waits
+ * for the verdict, and when the verdict asks for a brief the call is refused once with the
+ * instruction the prompt would have carried.
+ */
+function lateGateNote(
+  deps: BriefDeps,
+  run: BriefRun,
+  late: LateGate,
+  toolName: string,
+  config: BriefConfig,
+): Promise<string | undefined> {
+  late.note ??= (async () => {
+    const started = Date.now();
+    const gate = await Promise.race([
+      late.settled,
+      pause(config.judgeTimeoutMs + 2_000).then(() => undefined),
+    ]);
+    let note: string | undefined;
+    if (gate && gate.verdict !== "none") {
+      const line = (await runHasBrief(createBriefStore(deps.prisma), run, config))
+        ? undefined
+        : gateLine(gate);
+      if (line)
+        note = `Not run yet: the platform's size check of this request finished after you started. ${line} Call this tool again only when that is done or does not apply.`;
+    }
+    late.delivered = true;
+    getLogger().info("brief.gate_late", {
+      "run.id": run.id,
+      "brief.verdict": gate?.verdict ?? "",
+      "brief.soft": gate?.soft ?? false,
+      "brief.waited_ms": Date.now() - started,
+      "brief.tool": toolName,
+      "brief.told": Boolean(note),
+    });
+    return note;
+  })();
+  return late.note;
+}
+
 /**
  * Read once per run during assembly. Never throws; undefined = nothing in the prompt. Only a run
  * the owner started in his own chat is judged; a run that carries out another agent's request got
@@ -787,20 +930,54 @@ export async function briefPromptState(
         const value = await work;
         return { value, ms: Date.now() - waitStarted };
       };
-      const [gateDone, pivotDone] = await Promise.all([timed(gateWork), timed(pivotWork)]);
-      gate = gateDone.value;
-      pivot = pivotDone.value;
+      // Integration 1129 (part 2): neither judge may hold the run's first model call. A verdict
+      // that is there within `firstCallWaitMs` goes into the prompt as before; a later one is
+      // applied when it arrives: the gate's at the run's first hand-off or first tool that is not
+      // a reporting one (briefToolHold, briefGateForHandoff), in brief_write and at the turn's
+      // end; the direction-change judge only records (its card, STANDING.md) and finishes beside
+      // the run.
+      const grace = config.firstCallWaitMs;
+      const inTime = <T>(work: Promise<T>, judged: boolean): Promise<{ value: T } | undefined> =>
+        !judged || grace >= config.judgeTimeoutMs
+          ? work.then((value) => ({ value }))
+          : Promise.race([work.then((value) => ({ value })), pause(grace).then(() => undefined)]);
+      const [gateDone, pivotDone] = await Promise.all([
+        timed(inTime(gateWork, Boolean(judgedGate))),
+        timed(inTime(pivotWork, judgedPivot)),
+      ]);
+      gate = gateDone.value?.value;
+      pivot = pivotDone.value?.value;
+      const deferred: string[] = [];
+      if (!gateDone.value) {
+        deferred.push("brief_gate");
+        registerLateGate(
+          run.id,
+          gateWork
+            .then(async (state) => {
+              await bindToCarriedBrief(deps, store, run, state, config);
+              return state;
+            })
+            .catch((error: unknown) => {
+              getLogger().warn("brief.late_gate_failed", { error: String(error) });
+              return undefined;
+            }),
+        );
+      }
+      if (!pivotDone.value) deferred.push("direction_change");
       if (judgedGate || judgedPivot)
         options.onJudged?.({
           waitMs: Date.now() - waitStarted,
           judges: {
-            ...(judgedGate ? { brief_gate: gateDone.ms } : {}),
-            ...(judgedPivot ? { direction_change: pivotDone.ms } : {}),
+            ...(judgedGate && gateDone.value ? { brief_gate: gateDone.ms } : {}),
+            ...(judgedPivot && pivotDone.value ? { direction_change: pivotDone.ms } : {}),
           },
           timedOut: [
-            ...(judgedGate && gate.basis === "judge_timeout" ? ["brief_gate"] : []),
-            ...(judgedPivot && pivotDone.ms >= config.pivotTimeoutMs ? ["direction_change"] : []),
+            ...(judgedGate && gate?.basis === "judge_timeout" ? ["brief_gate"] : []),
+            ...(judgedPivot && pivotDone.value && pivotDone.ms >= config.pivotTimeoutMs
+              ? ["direction_change"]
+              : []),
           ],
+          ...(deferred.length ? { deferred } : {}),
         });
     }
     let bound = await store.boundTo(run.id);
@@ -848,6 +1025,50 @@ export async function briefPromptState(
   }
 }
 
+/**
+ * Integration 1129 (FORK.md 1.51): what the gate knows about the work a run does, for the
+ * decision judge: its firm verdict on the request, and the brief the run works under when one is
+ * locked (by him, by his "skip the brief", or by the agent for its own). A run that carries out
+ * another agent's request stands under that run's verdict and brief. Never throws.
+ */
+export async function briefContextForDecision(
+  deps: Pick<BriefDeps, "prisma">,
+  run: Pick<BriefRun, "id" | "delegatedFromRunId">,
+  config: BriefConfig = briefConfig(),
+): Promise<WorkBriefContext | undefined> {
+  if (!config.gate) return undefined;
+  try {
+    // A verdict still on its way is waited for: the asking call is held for the judge anyway.
+    await lateGateOf(run.id, config);
+    const store = createBriefStore(deps.prisma);
+    let gate: GateRow | undefined;
+    let bound: BriefRow[] = [];
+    for (const id of [run.id, ...(run.delegatedFromRunId ? [run.delegatedFromRunId] : [])]) {
+      gate ??= (await store.gateOf(id, "run_start")) ?? (await store.gateOf(id, "handoff"));
+      if (!bound.length) bound = await store.boundTo(id);
+    }
+    const locked = bound.find(
+      (row) => row.state !== "superseded" && (row.state !== "draft" || row.skipped),
+    );
+    if (!gate && !locked) return undefined;
+    return {
+      ...(gate && !gate.soft ? { gate: gate.verdict } : {}),
+      ...(locked
+        ? {
+            lockedBrief: {
+              key: `brief:${locked.id}`,
+              text: briefText(locked, 900),
+              lockedBy: locked.state === "locked_by_owner" || locked.skipped ? "owner" : "agent",
+            },
+          }
+        : {}),
+    };
+  } catch (error) {
+    getLogger().warn("brief.decision_context_failed", { error: String(error) });
+    return undefined;
+  }
+}
+
 /** The directions are posted and he has neither picked one nor given his own reference. */
 export function awaitsPick(row: BriefRow): boolean {
   return (
@@ -885,8 +1106,6 @@ function stageLine(row: BriefRow, config: BriefConfig): string {
 export function briefInstruction(state: BriefPromptState | undefined): string | undefined {
   if (!state) return undefined;
   const { config } = state;
-  const fields =
-    "title, goal (one sentence), audience, must_have, must_not, references he gave or approved, done_when (3 to 5 points that can be checked) and budget";
   const lines: string[] = [];
   if (state.pivot)
     lines.push(
@@ -932,26 +1151,8 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
   const gate = state.gate;
   const hasBrief = state.active.length > 0 || Boolean(state.pending);
   if (gate && !hasBrief) {
-    if (gate.verdict === "owner_brief")
-      lines.push(
-        `Brief gate: this request is large or a matter of the owner's taste, and nothing he approved covers it. Do NOT start building it and hand nothing on. First call brief_write with ${fields}, and questions = the open choices of taste (positioning, style, tone, "an example you like"), at most 4, each with the default you recommend. Use what he said and what your memory and knowledge hold; do not ask him in prose. He sees it as one card (Approve / Edit / skip the brief, just build): end your turn with one short line.`,
-      );
-    else if (gate.verdict === "self_brief" && !gate.soft)
-      lines.push(
-        `Brief gate: this is a medium-size task. Before you start, call brief_write with ${fields}. It is locked at once and posted for the owner as a notice; tell him in one line and carry on in the same turn. A hand-off is refused until the brief exists. Ask him nothing about it.`,
-      );
-    else if (gate.verdict === "self_brief")
-      lines.push(
-        `Brief gate (the size check did not answer): if this message asks for more than a small task (more than a few minutes of work, several outputs, or work another agent will build), call brief_write first with ${fields}; it is locked at once and posted as a notice, then tell him in one line and carry on. If it is small, or a question, just do it.`,
-      );
-    else if (gate.coveredBy)
-      lines.push(
-        `This request is covered by what the owner already approved, so no new brief: follow it and do not ask again about what it settles.\n${briefText(gate.coveredBy, 1_200)}`,
-      );
-    else if (gate.coveredByDecision)
-      lines.push(
-        `This request is covered by the standing decision [${gate.coveredByDecision}]: follow it, no brief is needed.`,
-      );
+    const line = gateLine(gate);
+    if (line) lines.push(line);
   }
   return lines.length ? lines.join("\n") : undefined;
 }
@@ -1339,6 +1540,9 @@ export async function writeBrief(
       error: "done_when is required: 3 to 5 points that can be checked when the work is done",
     };
   const kind = clip(args.kind ?? revises?.kind, 10) === "brand" ? "brand" : "work";
+  // A verdict still on its way decides who locks this brief: wait for it (integration 1129).
+  const lateGate = await lateGateOf(run.id, briefConfig());
+  if (lateGate) lateGate.delivered = true;
   const gateRow =
     (await store.gateOf(run.id, "run_start")) ?? (await store.gateOf(run.id, "handoff"));
   // The owner locks it when the gate said so, for a brand kit (it covers later work), when the
@@ -1640,11 +1844,19 @@ export function isProducingStep(name: string): boolean {
 export async function settleBriefGateAtTurnEnd(
   deps: BriefDeps,
   run: BriefRun,
-  input: { config?: BriefConfig | undefined; lease?: unknown } = {},
-): Promise<{ bypassed: boolean; briefId?: string; steps?: number }> {
+  input: {
+    config?: BriefConfig | undefined;
+    lease?: unknown;
+    /** Starts the agent again when a late verdict never reached the run (integration 1129). */
+    jobs?: Parameters<typeof startPlatformContinuation>[0]["jobs"] | undefined;
+  } = {},
+): Promise<{ bypassed: boolean; briefId?: string; steps?: number; continuedRunId?: string }> {
   const config = input.config ?? briefConfig();
-  if (!config.gate || !config.bypassCheck || !BRIEF_TRIGGERS.has(run.trigger))
-    return { bypassed: false };
+  if (!config.gate || !BRIEF_TRIGGERS.has(run.trigger)) return { bypassed: false };
+  // A verdict that was still on its way when the run started is in the table after this.
+  const late = await lateGateOf(run.id, config);
+  lateGates.delete(run.id);
+  if (!config.bypassCheck && !late) return { bypassed: false };
   try {
     const store = createBriefStore(deps.prisma);
     const gate = await store.gateOf(run.id, "run_start");
@@ -1653,6 +1865,37 @@ export async function settleBriefGateAtTurnEnd(
     // His lock (or his "skip the brief, just build") is the permission the gate asked for.
     if (bound.some((row) => row.state === "locked_by_owner" || row.skipped))
       return { bypassed: false };
+    // The run ended before it was told the verdict (it called nothing that waits for it), and no
+    // brief exists: the agent is started once more with the instruction its prompt would have
+    // carried, and that run stands under the same verdict.
+    if (late && !late.delivered && input.jobs && !(await runHasBrief(store, run, config))) {
+      const line = gateLine(gateFromRow(gate));
+      const continuedRunId = line
+        ? await startPlatformContinuation({ prisma: deps.prisma, jobs: input.jobs }, run, {
+            nonce: `briefgate:${run.id}`,
+            lines: [
+              "The platform's size check of the owner's last request in this chat finished after you had answered.",
+              line,
+            ],
+          })
+        : null;
+      if (continuedRunId) {
+        await store.insertGate({
+          ...gate,
+          id: randomUUID(),
+          runId: continuedRunId,
+          sourceMessageId: null,
+          basis: "late_verdict",
+        });
+        getLogger().info("brief.gate_late_continued", {
+          "run.id": run.id,
+          "run.continuation": continuedRunId,
+          "brief.verdict": gate.verdict,
+        });
+        return { bypassed: false, continuedRunId };
+      }
+    }
+    if (!config.bypassCheck) return { bypassed: false };
     const called = await deps.prisma.event.findMany({
       where: { runId: run.id, type: "agent.tool.called" },
       orderBy: { seq: "desc" },
@@ -2045,6 +2288,8 @@ export async function briefGateForHandoff(
         attach: `[Brief for this work, binding: follow it and do not reopen what it settles]\n${briefText(bound, 1_600)}${stage}`,
       };
     }
+    // A verdict still on its way is waited for here: a hand-off needs it (integration 1129).
+    const lateGate = await lateGateOf(run.id, config);
     let gate = (await store.gateOf(run.id, "run_start")) ?? (await store.gateOf(run.id, "handoff"));
     if (
       !gate &&
@@ -2084,6 +2329,7 @@ export async function briefGateForHandoff(
       "brief.verdict": gate.verdict,
       "brief.pending": Boolean(pending),
     });
+    if (lateGate) lateGate.delivered = true;
     if (pending) return { refused: BRIEF_PENDING_NOTE };
     return {
       refused: gate.verdict === "owner_brief" ? OWNER_BRIEF_REQUIRED_NOTE : SELF_BRIEF_FIRST_NOTE,
@@ -2206,6 +2452,11 @@ export async function briefToolHold(
   // another agent (a result, a status, a question) is reporting.
   if (toolName === "message_bot" || toolName === "run_subagent") return undefined;
   try {
+    const late = lateGates.get(run.id);
+    if (late && !late.delivered && !BRIEF_REPORTING_TOOLS.has(toolName)) {
+      const note = await lateGateNote(deps, run, late, toolName, config);
+      if (note) return note;
+    }
     let entry = holds.get(run.id);
     if (!entry || Date.now() - entry.at > HOLD_TTL_MS) {
       entry = { at: Date.now(), hold: await findHold(deps, run, config) };

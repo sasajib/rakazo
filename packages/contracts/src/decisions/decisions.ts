@@ -88,6 +88,9 @@ export const InboxKindSchema = z.enum([
   "prose",
   "memory",
   "chat",
+  "brief",
+  "direction",
+  "work",
 ]);
 
 export const InboxAskerSchema = z.object({
@@ -122,6 +125,8 @@ export const InboxItemSchema = z.object({
   blocked: z.string().nullable(),
   costOfDelay: z.enum(["low", "medium", "high"]),
   askers: z.array(InboxAskerSchema),
+  /** Integration 1129: the tracked work (FORK.md 1.45) that waits for this answer. */
+  work: z.object({ id: z.string(), title: z.string(), state: z.string() }).nullable().optional(),
   answer: z.string().nullable(),
   answeredAt: z.string().nullable(),
   retiredReason: z.string().nullable(),
