@@ -44,12 +44,14 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { stampBriefCards } from "../briefs/briefs.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { Embedder } from "../memory-ledger/embeddings.js";
 import { createEmbedder } from "../memory-ledger/embeddings.js";
 import type { WorkLedgerConfig } from "./config.js";
 import { workLedgerConfig } from "./config.js";
 import { judgeWorkEnding, judgeWorkIntake } from "./judges.js";
+import { briefWaitReasonOf, linkWorkItemToBrief, mergedRequestIds } from "./links.js";
 
 export interface WorkLedgerDeps {
   prisma: PrismaClient;
@@ -556,6 +558,18 @@ export async function recordWorkFromMessage(
     return { tracked: true, basis: "existing", itemId: row.id, created: false };
   }
   getLogger().info("work.intake", { ...log, "work.tracked": true, "work.item_id": itemId });
+  // Fork (integration 1129): a brief (1.49) written for this message before the judge answered is
+  // linked now; while it waits for him the item reads "waiting on owner: brief".
+  if (!message.backfill) {
+    const linked = await linkWorkItemToBrief(prisma, {
+      id: itemId,
+      spaceId: message.spaceId,
+      sourceMessageId: message.messageId,
+      runId,
+    }).catch(() => undefined);
+    if (linked)
+      await stampBriefCards({ prisma, events: deps.events }, linked.briefId).catch(() => undefined);
+  }
 
   // An addition is kept as the agent's open item for this chat too (1.33, 1.43), whatever decided
   // the route: the run that ends without doing it is continued for it.
@@ -819,6 +833,7 @@ export async function noteRunEnded(
     scratchpadItemId: true,
     workstreamId: true,
     kind: true,
+    briefId: true,
   } as const;
   const own = await prisma.workItem.findMany({
     where: {
@@ -881,12 +896,12 @@ export async function noteRunEnded(
             {
               key: item.sourceMessageId ?? item.id,
               title: item.title,
-              request: await messageText(prisma, item.sourceMessageId).catch(() => ""),
+              request: await requestText(prisma, item).catch(() => ""),
             },
             { replyText: facts.replyText, askedPerson: facts.waitingOnPerson },
           )
         : ("off" as const);
-    const decision = decideWorkEnding({
+    const ending = decideWorkEnding({
       status: facts.status,
       statusReason: facts.statusReason,
       judged,
@@ -896,6 +911,15 @@ export async function noteRunEnded(
       waitingOnPerson: facts.waitingOnPerson === true,
       doneMinConfidence: config.doneMinConfidence,
     });
+    // Fork (integration 1129): an item left to do whose brief (1.49) waits for him waits on him,
+    // and says so; it is not "open" for the stall watch to remind an agent about.
+    const briefWait =
+      ending.state === "open" || ending.state === "waiting_on_owner"
+        ? await briefWaitReasonOf(prisma, item)
+        : undefined;
+    const decision = briefWait
+      ? { ...ending, state: "waiting_on_owner" as const, reason: briefWait }
+      : ending;
     // The agent's own "done" is only ever upgraded to told, never reopened by the judge.
     if (item.state === "done_untold" && decision.state !== "done_told") continue;
     // An orphan the run did not touch stays exactly as it was (stalled stays stalled).
@@ -943,6 +967,23 @@ export async function noteRunEnded(
     await refreshWorkstream(prisma, item.workstreamId, decision.progress).catch(() => undefined);
   }
   return moved;
+}
+
+/**
+ * What an item asks for, as the ending judge reads it: his message, or every request he merged
+ * into the queued task that carries the item (FORK.md 1.48), numbered in the order of the queue.
+ */
+async function requestText(
+  prisma: PrismaClient,
+  item: { runId: string | null; sourceMessageId: string | null },
+): Promise<string> {
+  const merged = await mergedRequestIds(prisma, item).catch(() => []);
+  if (!merged.length) return messageText(prisma, item.sourceMessageId);
+  const texts = await Promise.all(merged.map((id) => messageText(prisma, id).catch(() => "")));
+  return texts
+    .filter(Boolean)
+    .map((text, index) => `${index + 1}. ${text}`)
+    .join("\n");
 }
 
 /** The run of the asking agent that a delegated run (a helper, a request) works for. */

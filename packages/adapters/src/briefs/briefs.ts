@@ -42,6 +42,13 @@ import {
   readMessageBlocks,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { workLedgerConfig } from "../work-ledger/config.js";
+import {
+  linkBriefToWork,
+  noteBriefAnswered,
+  noteBriefRun,
+  noteBriefWaiting,
+} from "../work-ledger/links.js";
 import type { BriefConfig } from "./config.js";
 import { briefConfig } from "./config.js";
 import type { Judged, JudgeOptions } from "./judge.js";
@@ -66,6 +73,31 @@ export interface BriefRun {
   trigger: string;
   sourceMessageId: string | null;
   delegatedFromRunId?: string | null | undefined;
+}
+
+/**
+ * Fork (integration 1129): a write into the work ledger (1.45) on behalf of a brief. Skipped with
+ * WORK_LEDGER=0 and never fails the brief: the ledger follows the brief, not the reverse.
+ */
+async function workLink<T>(write: () => Promise<T>): Promise<T | undefined> {
+  if (!workLedgerConfig().enabled) return undefined;
+  try {
+    return await write();
+  } catch (error) {
+    getLogger().warn("brief.work_link_failed", { error: String(error) });
+    return undefined;
+  }
+}
+
+/** The run works under the brief from here: it counts toward the budget and carries the item. */
+async function bindRun(
+  deps: BriefDeps,
+  store: BriefStore,
+  row: BriefRow,
+  run: BriefRun,
+): Promise<void> {
+  await store.addRun(row.id, run.id);
+  await workLink(() => noteBriefRun(deps.prisma, { workItemIds: [row.workItemId], run }));
 }
 
 const clip = (value: unknown, max: number) =>
@@ -236,6 +268,7 @@ export function briefBlock(
     ...(spent ? { spent } : {}),
     ...(row.results.length ? { results: row.results } : {}),
     ...(spoken ? { spoken } : {}),
+    ...(row.workItemId ? { workItemId: row.workItemId } : {}),
   };
 }
 
@@ -302,6 +335,44 @@ export async function updateCard(
 }
 
 export { postCard as postBriefCardMessage };
+
+/**
+ * Fork (integration 1129): the brief's cards take the id of its work item (1.45) once the ledger
+ * has made one (the intake judge may answer after the brief is written).
+ */
+export async function stampBriefCards(deps: BriefDeps, briefId: string): Promise<void> {
+  const row = await createBriefStore(deps.prisma).get(briefId);
+  const workItemId = row?.workItemId;
+  if (!row || !workItemId) return;
+  for (const messageId of new Set([row.messageId, row.directionsMessageId, row.budgetMessageId])) {
+    if (!messageId) continue;
+    const seq = await deps.prisma.$transaction(async (tx) => {
+      const message = await tx.message.findFirst({
+        where: { id: messageId, threadId: row.threadId },
+        select: { id: true, blocks: true, botId: true },
+      });
+      if (!message) return undefined;
+      let stamped = false;
+      const changed = changeMessageBlocks(message, (existing: MessageBlock) => {
+        if (existing.kind !== "brief" || existing.briefId !== row.id || existing.workItemId)
+          return existing;
+        stamped = true;
+        return { ...existing, workItemId };
+      });
+      if (!changed || !stamped) return undefined;
+      await tx.message.update({ where: { id: message.id }, data: { blocks: changed.stored } });
+      const event = await appendEventInTransaction(tx, {
+        spaceId: row.spaceId,
+        threadId: row.threadId,
+        botId: message.botId ?? row.botId,
+        type: "thread.message.updated",
+        payload: { messageId: message.id, role: "bot", blocks: changed.blocks },
+      });
+      return event.seq;
+    });
+    if (seq !== undefined) await deps.events?.notify(row.threadId, seq).catch(() => undefined);
+  }
+}
 
 const isBriefCard = (id: string, view: BriefBlock["view"]) => (block: MessageBlock) =>
   block.kind === "brief" && block.briefId === id && block.view === view;
@@ -722,6 +793,11 @@ export async function briefPromptState(
         bound = await store.boundTo(run.id);
       }
     }
+    // Fork (integration 1129): this run carries the work items of the briefs it works under.
+    if (bound.length)
+      await workLink(() =>
+        noteBriefRun(deps.prisma, { workItemIds: bound.map((row) => row.workItemId), run }),
+      );
     const active: BriefPromptState["active"] = [];
     for (const brief of bound.filter((row) => row.state !== "draft" || row.skipped).slice(0, 2))
       active.push({ brief, budget: await budgetState(store, brief, config) });
@@ -876,6 +952,7 @@ export async function raiseBudgetCardIfSpent(
     `brief:${row.id}:budget:${Date.now()}`,
   );
   await store.update(row.id, { budgetMessageId: messageId });
+  await workLink(() => noteBriefWaiting(deps.prisma, { workItemId: row.workItemId, on: "budget" }));
   row.budgetAskedAt = fresh.budgetAskedAt;
   getLogger().info("brief.budget_spent", {
     "brief.id": row.id,
@@ -1070,7 +1147,7 @@ export async function writeBrief(
       row,
       direction ? { directionId: direction.id } : { reference: said.slice(0, 4_000) },
     );
-    await store.addRun(row.id, run.id);
+    await bindRun(deps, store, row, run);
     return {
       ok: true,
       briefId: row.id,
@@ -1121,7 +1198,7 @@ export async function writeBrief(
       undefined,
       options,
     );
-    await store.addRun(row.id, run.id);
+    await bindRun(deps, store, row, run);
     return {
       ok: true,
       briefId: row.id,
@@ -1168,7 +1245,10 @@ export async function writeBrief(
       card,
     );
     await store.update(row.id, { directionsMessageId: messageId });
-    await store.addRun(row.id, run.id);
+    await workLink(() =>
+      noteBriefWaiting(deps.prisma, { workItemId: fresh.workItemId, on: "directions" }),
+    );
+    await bindRun(deps, store, row, run);
     getLogger().info("brief.directions", {
       "run.id": run.id,
       "brief.id": row.id,
@@ -1206,7 +1286,7 @@ export async function writeBrief(
       "brief",
       row.state === "locked_by_owner" ? "approved" : row.skipped ? "skipped" : "notice",
     ).catch(() => undefined);
-    await store.addRun(row.id, run.id);
+    await bindRun(deps, store, row, run);
     const open = results.filter((result) => !result.met).map((result) => result.point);
     return {
       ok: true,
@@ -1318,6 +1398,9 @@ export async function writeBrief(
     updatedAt: new Date(),
   };
   await store.insert(row);
+  // Fork (integration 1129): the brief and the work item it is the brief of (1.45) name each
+  // other before the card is posted, so the card carries the item's id.
+  row.workItemId = (await workLink(() => linkBriefToWork(deps.prisma, row))) ?? row.workItemId;
   if (revises) {
     // The newer version takes the old one's place: it no longer binds or covers anything.
     await store.update(revises.id, {
@@ -1352,6 +1435,10 @@ export async function writeBrief(
     card,
   );
   await store.update(row.id, { messageId });
+  if (ownerLocks)
+    await workLink(() =>
+      noteBriefWaiting(deps.prisma, { workItemId: row.workItemId, on: "brief" }),
+    );
   await store.setGateBrief(run.id, row.id);
   getLogger().info("brief.written", {
     "run.id": run.id,
@@ -1464,6 +1551,8 @@ export async function applyBriefDecision(
   }
   const fresh = (await store.get(row.id)) ?? row;
   if (changed)
+    await workLink(() => noteBriefAnswered(deps.prisma, { workItemId: fresh.workItemId }));
+  if (changed)
     getLogger().info("brief.decided", {
       "brief.id": row.id,
       "brief.decision": decision,
@@ -1521,6 +1610,7 @@ export async function pickBriefDirection(
   const block = open
     ? await refreshBriefCard(deps, row.id, "directions", direction ? "picked" : "own_reference")
     : undefined;
+  if (open) await workLink(() => noteBriefAnswered(deps.prisma, { workItemId: fresh.workItemId }));
   if (open)
     getLogger().info("brief.direction_picked", {
       "brief.id": row.id,
@@ -1567,6 +1657,13 @@ export async function decideBriefBudget(
     await refreshBriefCard(deps, row.id, "budget", "stopped", spent);
   }
   const fresh = (await store.get(row.id)) ?? row;
+  if (open)
+    await workLink(() =>
+      noteBriefAnswered(deps.prisma, {
+        workItemId: fresh.workItemId,
+        stopped: decision === "stop",
+      }),
+    );
   if (open)
     getLogger().info("brief.budget_decided", { "brief.id": row.id, "brief.decision": decision });
   return {

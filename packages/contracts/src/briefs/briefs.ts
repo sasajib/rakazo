@@ -146,6 +146,8 @@ export const BriefBlockSchema = z.object({
   results: z.array(BriefAcceptanceResultSchema).optional(),
   /** One or two sentences, what a call says aloud. */
   spoken: z.string().optional(),
+  /** Fork (integration 1129): the tracked work item (1.45) this brief is the brief of. */
+  workItemId: z.string().optional(),
 });
 export type BriefBlock = z.infer<typeof BriefBlockSchema>;
 

@@ -46,6 +46,8 @@ import {
   refreshWorkstream,
   shortlistWorkstreams,
 } from "./ledger.js";
+import type { OwnerAttentionItem } from "./links.js";
+import { ownerAttentionItems } from "./links.js";
 
 const LIVE = [...WORK_ITEM_LIVE_STATES] as string[];
 const WATCHED = [...WORK_ITEM_WATCHED_STATES] as string[];
@@ -72,6 +74,15 @@ export type WorkPassDeps = WorkLedgerDeps & {
   holder?: string;
   now?: () => Date;
   signal?: AbortSignal;
+  /**
+   * SEAM (integration 1129 -> FORK.md 1.46, the owner inbox): called once per pass and Space with
+   * everything that waits on the owner outside a question card (stalled work, parked workstreams,
+   * briefs and direction changes awaiting him), as `ownerAttentionItems()` reads it. The inbox
+   * ingests it here: upsert one inbox item per `key`, store its id back through
+   * `work/update {action: "link", inboxItemId}` / `briefs.inboxItemId`, and retire the items whose
+   * key is no longer in the list. Not set = nothing is read.
+   */
+  onOwnerAttention?: (spaceId: string, items: OwnerAttentionItem[]) => Promise<void>;
 };
 
 async function claimPass(prisma: PrismaClient, spaceId: string, holder: string, leaseMs: number) {
@@ -758,6 +769,16 @@ export async function runWorkLedgerPass(
     stats.nudged = moved.nudged;
     stats.stalled = moved.stalled;
     stats.told = await tellStalled(scoped, config, spaceId, now);
+    // SEAM (integration 1129 -> FORK.md 1.46): the owner inbox's ingest, see WorkPassDeps.
+    if (deps.onOwnerAttention)
+      await deps
+        .onOwnerAttention(spaceId, await ownerAttentionItems(deps.prisma, { spaceId }))
+        .catch((error: unknown) =>
+          getLogger().warn("work.owner_attention_failed", {
+            "space.id": spaceId,
+            error: String(error),
+          }),
+        );
   } finally {
     await releasePass(deps.prisma, spaceId, holder).catch(() => undefined);
   }

@@ -387,6 +387,8 @@ async function main() {
   // Fork (1.44): the knowledge vault's index loop (off unless KNOWLEDGE_VAULT_PATH is set).
   stopKnowledgeIndex = startKnowledgeIndexer({ prisma, signal: shutdown.signal });
   // Fork (1.45): the work ledger's stall watch (WORK_LEDGER, WORK_STALL_WATCH).
+  // SEAM (integration 1129 -> FORK.md 1.46): pass `onOwnerAttention` here to feed the owner inbox
+  // from ownerAttentionItems() (stalled work, parked workstreams, briefs awaiting him).
   stopWorkLedger = startWorkLedgerWatch({ prisma, events, jobs, signal: shutdown.signal });
   stopHealth = startWorkerHealth(reconciler.lastCompletedAt);
 
