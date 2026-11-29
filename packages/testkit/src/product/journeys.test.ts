@@ -20,6 +20,7 @@ import {
   loadRunOrigin,
   organizeBot,
   returnHelperOutcome,
+  runWorkLedgerPass,
   startBackgroundHelper,
   toComputerRef,
 } from "@rakazo/adapters";
@@ -3063,6 +3064,63 @@ describeJourneys("required product journeys", () => {
           where: { botId: bot.id, threadId: chat.id, status: "open" },
         }),
       ).toBe(0);
+    });
+
+    // Fork (FORK.md 1.45, W3): the stall watch's reminder through the real executor. The card is
+    // never answered, so nothing would ever start the agent for the request made beside it.
+    it("14k: work left beside an unanswered card is put to the agent by the stall watch, which does it and reports; the card keeps waiting", async () => {
+      const { cookie, bot, chat } = await newChief("Stalled Work");
+      const asking = await send(cookie, bot.id, "book the trip\nask me which city to book");
+      await waitStatus(asking.runId, ["waiting_input"]);
+      await send(cookie, bot.id, "zz-new what is the weather today");
+      const unrelated = await messageOf(chat.id, "zz-new what is the weather");
+      await waitStatus((await routedRun(unrelated.id)).id, ["completed"]);
+      const text = "zz-invalid zz-lost research the answer engine skills and add them";
+      await send(cookie, bot.id, text);
+      const asked = await messageOf(chat.id, text);
+      await heldSettled(asked.id);
+      const item = () => prisma.workItem.findUnique({ where: { sourceMessageId: asked.id } });
+      await waitForDatabase(async () => Boolean(await item()));
+      const { spaceId } = await prisma.thread.findUniqueOrThrow({
+        where: { id: chat.id },
+        select: { spaceId: true },
+      });
+      const pass = () =>
+        runAsSystem("stall watch journey", () =>
+          runWorkLedgerPass({ prisma: appPrisma, jobs, embedder: null }, spaceId),
+        );
+      // Fresh work is left alone.
+      expect(await pass()).toMatchObject({ nudged: 0, stalled: 0 });
+      await prisma.workItem.update({
+        where: { sourceMessageId: asked.id },
+        data: { lastProgressAt: new Date(Date.now() - 3 * 60 * 60_000) },
+      });
+      expect(await pass()).toMatchObject({ nudged: 1, stalled: 0, told: 0 });
+      const nudge = await prisma.run.findFirstOrThrow({
+        where: { threadId: chat.id, clientNonce: { startsWith: "work-nudge:" } },
+        include: { task: true },
+      });
+      expect(nudge).toMatchObject({
+        trigger: "follow_up",
+        sourceMessageId: asked.id,
+        chatTask: true,
+      });
+      expect(nudge.task.prompt).toContain(text);
+      // The executor runs it beside the waiting card, and its reply reports the item.
+      await waitStatus(nudge.id, ["completed"]);
+      await waitForDatabase(async () => (await item())?.state === "done_told");
+      expect(await item()).toMatchObject({ nudges: 1, runId: nudge.id });
+      expect((await item())!.resultMessageId).toBeTruthy();
+      expect((await prisma.run.findUniqueOrThrow({ where: { id: asking.runId } })).status).toBe(
+        "waiting_input",
+      );
+      // One reminder, no stalled line, and a later pass has nothing to do.
+      expect(await pass()).toMatchObject({ nudged: 0, stalled: 0, told: 0 });
+      expect(
+        await prisma.run.count({
+          where: { threadId: chat.id, clientNonce: { startsWith: "work-nudge:" } },
+        }),
+      ).toBe(1);
     });
 
     it("14g: a transient 429 is retried with backoff and the run finishes; a permanent error fails once", async () => {

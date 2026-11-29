@@ -181,6 +181,14 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("knowledgeVaultProcedures", 2), ("KnowledgeVaultSection", 2), ("KNOWLEDGE_VAULT_PATH", 4),
             # the note as a whole is embedded too and blended into the section's score
             ("noteEmbeddingText(", 2), ("noteSimilarities(", 2), ("KNOWLEDGE_NOTE_WEIGHT", 1),
+            # work ledger (1.45): intake after every send, the ending judge at a run's end and for an
+            # addition's open item, the worker's stall watch, the workstream cap, the owner's procedures
+            # and page, the agents' two deferred tools, the backfill, the tables in row security
+            ("scheduleWorkIntake(", 2), ("recordWorkFromMessage(", 3), ("noteRunEnded(", 3),
+            ("judgeItemEnding(", 3), ("startWorkLedgerWatch(", 2), ("workstreamToPark(", 2),
+            ("WORK_INTAKE_JUDGE_INSTRUCTIONS", 2), ("WORK_ENDING_JUDGE_INSTRUCTIONS", 2),
+            ("workProcedures", 2), ("WorkPage", 2), ("work_update", 6), ("backfillWork(", 2),
+            ('"WorkItem",', 1), ("WORK_ITEM_CLOSE_JUDGE", 2), ("workItemId", 3),
             # routing follow-ups (1.43): a routed addition's item is closed by the run that took and did
             # it; one acknowledgement per addition; side/concurrent runs see the other tasks' progress
             # and the answers already given; the judge reads a bounded input, starts early, hedges
@@ -247,6 +255,9 @@ def migrations():
     check("open work migration on disk", os.path.isdir(mdir + "/20270130090000_open_work"))
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
     check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
+    check("work ledger migration on disk (1.45)", os.path.isdir(mdir + "/20270203090000_work_ledger"))
+    check("work ledger tables exist with row security (1.45)", psql("select count(*) from pg_class where relname in ('work_items','workstreams','work_ledger_state') and relrowsecurity") == "3")
+    check("one work item per message (1.45)", psql("select count(*) from pg_indexes where indexname = 'work_items_sourceMessageId_key'") == "1")
     check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
     check("knowledge notes carry the note-level vector (1.44)", psql("select count(*) from information_schema.columns where table_name = 'knowledge_notes' and column_name in ('embedding','embeddingHash')") == "2")
     check("open_work_states table exists with row security", psql("select count(*) from pg_class where relname='open_work_states' and relrowsecurity") == "1")
