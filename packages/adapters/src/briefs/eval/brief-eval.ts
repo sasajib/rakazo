@@ -27,6 +27,8 @@ type GateSet = {
     text: string;
     expect: GateVerdict;
     accept?: GateVerdict[];
+    /** Written after the instructions were settled; never used to tune them. */
+    heldout?: boolean;
     seam?: "owner" | "handoff";
     agent?: string;
     note?: string;

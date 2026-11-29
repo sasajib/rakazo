@@ -477,6 +477,105 @@
       "ctx": "empty",
       "text": "design the website for our agency",
       "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "from today no more free trials, every client pays upfront",
+      "expect": true,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "we stop targeting B2C, drop it from everything",
+      "expect": true,
+      "heldout": true,
+      "replaces": "positioning"
+    },
+    {
+      "ctx": "agency",
+      "text": "the company voice is first person from now, I speak as the founder everywhere",
+      "expect": true,
+      "heldout": true,
+      "replaces": "voice"
+    },
+    {
+      "ctx": "agency",
+      "text": "always cc me on client emails from now on",
+      "expect": true,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "we are called Lumen now, not Safwa",
+      "expect": true,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "I dont like this color",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "the positioning line on the hero is too long",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "can we try one version targeting the Gulf, just to compare?",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "use a formal tone for this proposal, the client is a bank",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "cc me on this email",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "approve the brief",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "remove the pricing section from this page",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "I think our competitors position themselves better than us",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "lets keep the green, it works",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "headline",
+      "text": "A is better but still too long",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "forget it",
+      "expect": false,
+      "heldout": true,
+      "note": "stops something, changes no direction"
     }
   ]
 }

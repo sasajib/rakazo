@@ -104,9 +104,9 @@ describe("built-in tool bridge", () => {
     // description and shared flag, ask_user and schedule wording (measured 49_820). Fork 1.32:
     // bot_skills takes pin, unpin and list_pinned for the Space's pinned skills (+142, measured
     // 49_962). Upstream sync 1128b: find_tool's wording for apps and paid services (+21, measured
-    // 49_983). Fork 1.49: brief_write is pinned (the brief gate tells a run to write a brief; +2_002,
-    // measured 51_985).
-    expect(definitionBytes(listed)).toBeLessThanOrEqual(52_040);
+    // 49_983). Fork 1.49: brief_write is pinned (the brief gate tells a run to write a brief; +1_175,
+    // measured 51_158; kept small so the set still fits a 32k window).
+    expect(definitionBytes(listed)).toBeLessThanOrEqual(51_210);
     expect(deferred.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(["render_plot", "create_space", "generate_secret"]),
     );

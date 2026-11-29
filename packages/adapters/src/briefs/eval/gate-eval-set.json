@@ -484,6 +484,201 @@
       "ctx": "empty",
       "text": "create the explainer animation for the homepage",
       "expect": "owner_brief"
+    },
+    {
+      "ctx": "site_chat",
+      "text": "make the logo a bit bigger in the header",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "change the tagline on the homepage to: Software that ships itself",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "post this on LinkedIn: We are hiring a content writer. Apply at safwa.studio/jobs",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "send the invoice to Omar",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "site_chat",
+      "text": "use the second design",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "export the homepage design as a PDF",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "add our new phone number to the contact page: 01700 000000",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "crop this photo square for my profile",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "draft a two-line reply to this email saying we will deliver on Friday",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "generate one hero image of a mountain at sunrise for the blog post",
+      "expect": "none",
+      "heldout": true,
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "write a short product description for the tea, about 50 words",
+      "expect": "none",
+      "heldout": true,
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "schedule the weekly report for Mondays at 9",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "rename all the files in the folder to lowercase",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "logo_chat",
+      "text": "what do you think of this logo?",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "bro fix the footer, the links are broken",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "site_chat",
+      "text": "do the same for the about page",
+      "expect": "none",
+      "heldout": true,
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "check my calendar and tell me when I am free next week",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "stop designing the sites",
+      "expect": "none",
+      "heldout": true,
+      "note": "audit B1, 27 Nov 11:24"
+    },
+    {
+      "ctx": "empty",
+      "text": "the designs are improving a lot",
+      "expect": "none",
+      "heldout": true,
+      "note": "audit B1, 27 Nov 14:54"
+    },
+    {
+      "ctx": "empty",
+      "text": "add dark mode to the dashboard",
+      "expect": "self_brief",
+      "heldout": true,
+      "accept": ["self_brief", "none"]
+    },
+    {
+      "ctx": "empty",
+      "text": "set up analytics tracking on all pages of the site",
+      "expect": "self_brief",
+      "heldout": true,
+      "accept": ["self_brief", "none"]
+    },
+    {
+      "ctx": "empty",
+      "text": "clean up the CRM: merge the duplicate contacts and fix the missing emails",
+      "expect": "self_brief",
+      "heldout": true,
+      "accept": ["self_brief", "none"]
+    },
+    {
+      "ctx": "empty",
+      "text": "write the monthly newsletter",
+      "expect": "self_brief",
+      "heldout": true,
+      "accept": ["self_brief", "owner_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "write a blog post about our new office",
+      "expect": "self_brief",
+      "heldout": true,
+      "accept": ["self_brief", "owner_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "make a full rebrand proposal with three logo concepts and a style guide",
+      "expect": "owner_brief",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "design the complete mobile app UI, all the screens",
+      "expect": "owner_brief",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "create a 30-post social media campaign for Ramadan",
+      "expect": "owner_brief",
+      "heldout": true
+    },
+    {
+      "ctx": "empty",
+      "text": "create an onboarding email sequence of five emails for new customers",
+      "expect": "owner_brief",
+      "heldout": true,
+      "accept": ["owner_brief", "self_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "translate the whole website into Arabic",
+      "expect": "owner_brief",
+      "heldout": true,
+      "accept": ["owner_brief", "self_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "Produce the full PRO twenty set: twenty finished site designs in Penpot, one per style.",
+      "expect": "owner_brief",
+      "heldout": true,
+      "seam": "handoff",
+      "note": "audit B1 PRO20",
+      "agent": "Web Designer"
     }
   ]
 }

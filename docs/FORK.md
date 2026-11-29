@@ -2196,7 +2196,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `briefs/decide {briefId, decision: approve|change|skip, edit?, text?, via?}`, `briefs/pick {briefId, directionId? |
   reference?}`, `briefs/budget {briefId, decision: continue|stop}`, `briefs/decideDirectionChange {changeId, actions?,
   undo?}`. Only the owner of the brief's agent (for a direction change: the person whose words it was read from).
-- **Tool:** `brief_write` (pinned; +2,002 bytes of pinned definitions per owner-chat run, cap 50_040 -> 52_040).
+- **Tool:** `brief_write` (pinned; +1,175 bytes, about 390 tokens, of pinned definitions per owner-chat run; cap 50_040 ->
+  51_210). The pinned set now leaves about 250 tokens of room in the 32k-window test
+  (`models/model-context.test.ts`): the next pinned tool will not fit without trimming another.
 - **Env (all in the three compose anchors; defaults in brackets):** `BRIEF_GATE` (on), `BRIEF_GATE_JUDGE` (on),
   `BRIEF_GATE_JUDGE_TIMEOUT_MS` (6000), `BRIEF_GATE_JUDGE_HEDGE_MS` (3000), `BRIEF_GATE_JUDGE_MODEL` / `_URL` /
   `_API_KEY` (empty = the routing judge's, else the memory ledger's), `BRIEF_GATE_JUDGE_MAX_INPUT_BYTES` (4000),
@@ -2215,6 +2217,10 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `brief.budget_spent`, `brief.budget_decided`, `brief.handoff_refused`, `brief.edited`, `brief.superseded`,
   `direction.judged` (change, basis, confidence, affected, ms), `direction.change`, `direction.decided`,
   `direction.undone`; tool refusals are audited as `denied` with reason `brief_hold`.
+- **Latency and the timeout (measured 2026-11-29, loaded host):** the gate judge answers in about 2.5 s at the
+  median and 6 to 8 s at the 90th percentile. With the default 6 s wall, 18% and 49% of calls in two runs of the set
+  timed out and fell to the soft form (nothing enforced, nothing skipped). Raise `BRIEF_GATE_JUDGE_TIMEOUT_MS` or
+  point `BRIEF_GATE_JUDGE_URL` / `_MODEL` at a faster endpoint if the soft form shows up often in `brief.gate` logs.
 - **Evaluation (real endpoint, `glm/glm-5.3-flash`):** `npx tsx packages/adapters/src/briefs/eval/brief-eval.ts --set
   gate|pivot` with the judge's env. Numbers are in the worker report; over-gating (work that should run without a
   card sent to `owner_brief`) and the dangerous miss (large taste-bound work with verdict `none`) are counted apart.
@@ -2226,7 +2232,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   typed approval guard, own reference, skip, brand kit, a routine's hand-off; change of direction: recorded in place,
   one card, hold on expensive / outward tools only, nothing cancelled, apply / drop / undo, flag-all default),
   journeys `14B-a..d` (through the executor and the RPC), authorization inventory (+8 unauthenticated, +7 other
-  member), `message-visibility.test.ts` (both kinds), `builtin-tool-bridge.test.ts`, 4 prompt-surface tool snapshots.
+  member), web `BriefCard.test.tsx` (8), `message-visibility.test.ts` (both kinds), `builtin-tool-bridge.test.ts`, 4 prompt-surface tool snapshots.
 - **Live check:** throwaway chief A + maker B, plan mode Never for A. (1) "fix this typo" -> no card, `brief.gate`
   verdict none. (2) "design a full landing page for <made-up shop>" -> brief card with taste questions; Approve -> a
   directions card with 3 options; pick one -> A hands the build to B and B's request text carries "[Brief for this
@@ -2242,7 +2248,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   minutes of a run still going count up to now. The judges add their latency to the first turn of every owner
   message (measured in the worker report); a faster endpoint is set with `BRIEF_GATE_JUDGE_URL` / `_MODEL`. "Drop"
   tells the agent as the owner's message and keeps the work's outward steps closed; it does not kill a running run.
-  Mobile: see the worker report (card components need a new APK). Voice agent: both cards carry a `spoken` line,
+  Mobile: `apps/mobile/components/cards/BriefCard.tsx` renders both cards (type-checked only; it reaches phones
+  with a new APK, and an older APK shows the card's `spoken` fallback text or nothing). On the phone "Edit" and
+  "None of these" are said in the chat, where the agent reads them. Voice agent: both cards carry a `spoken` line,
   but the deployed call agent only speaks plan cards and has no `briefs/decide` call yet.
 - **Conflicts:** `run-assembly-context.ts` (the `agentSkillsLine` join), `run-tools-messaging.ts` (`message_bot`,
   `run_subagent`), `run-tool-gate.ts`, the pinned tool cap, upstream message block kinds (exhaustive switches),
