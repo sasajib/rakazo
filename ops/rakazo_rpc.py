@@ -20,6 +20,14 @@ def read_result(sc):
     else:
         with open(sc["path"]) as f:
             raw = f.read()
+        if raw.lstrip().startswith("{"):
+            # newer Neo: the file is the whole tool result as JSON ({"structuredContent": {"value": ...}})
+            try:
+                inner = json.loads(raw).get("structuredContent") or {}
+            except ValueError:
+                inner = {}
+            if "value" in inner:
+                return read_result(inner)
         at = 0 if raw.startswith("return: ") else raw.find("\nreturn: ") + 1
         if at == 0 and not raw.startswith("return: "):
             raise RuntimeError("neo run result file has no return value: %s" % sc["path"])

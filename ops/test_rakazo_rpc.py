@@ -76,5 +76,18 @@ class RunResultShapes(unittest.TestCase):
         self.assertEqual(rpc._run("x")["status"], 200)
 
 
+class JsonResultFile(unittest.TestCase):
+    """Newer Neo writes a large result as the whole tool result in JSON, not as 'ok\\nreturn: ...'."""
+
+    def test_file_holding_the_tool_result_as_json(self):
+        tmp = tempfile.mkdtemp(prefix="rakazo-rpc-json")
+        path = os.path.join(tmp, "result.json")
+        inner = json.dumps({"changed": True, "page": 1, "value": {"status": 200, "text": "{}"}})
+        with open(path, "w") as f:
+            json.dump({"isError": False, "structuredContent": {"logs": [], "ok": True, "value": inner}, "text": "x"}, f)
+        out = rakazo_rpc.read_result({"ok": True, "writtenToFile": True, "path": path})
+        self.assertEqual(out, {"status": 200, "text": "{}"})
+
+
 if __name__ == "__main__":
     unittest.main()
