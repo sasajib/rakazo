@@ -31,6 +31,9 @@ export function countsAsChatTask(run: Pick<ChatTaskGateRun, "trigger" | "chatTas
   return run.chatTask || TASK_TRIGGERS.has(run.trigger);
 }
 
+/** Fork (integration 1129): the hold of a task behind one that waits on the person (serial chat). */
+export const CHAT_TASK_WAITS_ON_PERSON = "earlier task waits on the person";
+
 /**
  * Why a queued chat task may not start yet, or undefined when it may. `active` are the agent's
  * leased/running runs, `queued` its queued chat tasks (any order).
@@ -40,8 +43,24 @@ export function chatTaskBlock(
   max: number,
   active: readonly ChatTaskGateRun[],
   queued: readonly ChatTaskGateRun[],
+  /**
+   * Fork (integration 1129): the chat is in "one at a time, in order" mode, and these runs of it
+   * wait on the person (a question, a takeover). Parallel mode passes nothing: there a task that
+   * waits on him holds no slot and the next one starts beside it, as before.
+   */
+  serialWaitingOnPerson: readonly ChatTaskGateRun[] = [],
 ): string | undefined {
   if (!candidate.chatTask) return undefined;
+  const asked = serialWaitingOnPerson.find(
+    (run) =>
+      run.id !== candidate.id &&
+      run.threadId === candidate.threadId &&
+      run.taskId !== candidate.taskId &&
+      countsAsChatTask(run) &&
+      run.createdAt.getTime() <= candidate.createdAt.getTime(),
+  );
+  // One at a time means in order: the task ahead is not finished while it waits for his answer.
+  if (asked) return CHAT_TASK_WAITS_ON_PERSON;
   const working = active.filter(
     (run) =>
       run.id !== candidate.id &&

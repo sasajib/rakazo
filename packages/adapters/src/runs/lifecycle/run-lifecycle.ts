@@ -778,7 +778,19 @@ async function admissionHold(
         select: taskSelect,
       }),
     ]);
-    const blocked = chatTaskBlock(candidate, chatMax, working, queuedTasks);
+    // Fork (integration 1129): in "one at a time" mode a task that waits on the person is still
+    // the task in front; parallel mode (the default) does not look at it.
+    const asked = candidate.thread?.chatTasksSerial
+      ? await tx.run.findMany({
+          where: {
+            botId: candidate.botId,
+            threadId: candidate.threadId,
+            status: { in: ["waiting_input", "waiting_takeover"] },
+          },
+          select: taskSelect,
+        })
+      : [];
+    const blocked = chatTaskBlock(candidate, chatMax, working, queuedTasks, asked);
     if (blocked)
       getLogger().info("run.chat_task_held", {
         "run.id": candidate.id,

@@ -916,6 +916,17 @@ export async function runQueueItemNow(
         trigger: { notIn: [TALK_RUN_TRIGGER, BACKGROUND_HELPER_TRIGGER] },
       },
     });
+    // Fork (integration 1129): one at a time = in order; a task that waits on him is in front.
+    const asked = thread?.chatTasksSerial
+      ? await tx.run.count({
+          where: {
+            threadId: target.threadId,
+            botId: target.botId,
+            status: { in: ["waiting_input", "waiting_takeover"] },
+            trigger: { notIn: [TALK_RUN_TRIGGER, BACKGROUND_HELPER_TRIGGER] },
+          },
+        })
+      : 0;
     const line = await waitingLine(tx, target);
     await writeOrder(tx, reorderedQueue(line, runId, line.find((id) => id !== runId) ?? null));
     // No longer "after the work in flight": only the chat's capacity holds it now.
@@ -925,7 +936,10 @@ export async function runQueueItemNow(
     });
     const event = await queueChanged(tx, { spaceId: actor.spaceId, ...target });
     return {
-      result: { ok: true, started: working < chatCapacity(Boolean(thread?.chatTasksSerial)) },
+      result: {
+        ok: true,
+        started: asked === 0 && working < chatCapacity(Boolean(thread?.chatTasksSerial)),
+      },
       eventSeq: event.seq,
       wakeRunIds: [runId],
     };

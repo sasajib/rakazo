@@ -3771,6 +3771,41 @@ describeJourneys("required product journeys", () => {
         await ended(second.id, ["cancelled"]);
       });
 
+      // Fork (integration 1129): "one at a time" is in order. A task that asked him something is
+      // still the task in front; in parallel mode (the default) the next one starts beside it.
+      it("14q-12: in a one-at-a-time chat a queued item does not start while the task before it waits on him; in parallel mode it does", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Asked");
+        await rpc(app, cookie, "chatQueue/setOptions", { botId: bot.id, serial: true });
+        const asking = await send(cookie, bot.id, "ask me which city to book");
+        await waitStatus(asking.runId, ["waiting_input"]);
+        const next = await enqueue(cookie, bot.id, "work for 1 seconds on q12 next");
+        // Several looks of the worker later it still waits.
+        await new Promise((resolve) => setTimeout(resolve, 6_000));
+        expect(await runRow(next)).toMatchObject({ status: "queued", startedAt: null });
+        expect(await change(cookie, "runNow", { itemId: item(next) })).toMatchObject({
+          ok: true,
+          started: false,
+        });
+        await send(cookie, bot.id, "zz-answer Paris please");
+        await waitStatus(asking.runId, ["completed"]);
+        await ended(next);
+        expect((await runRow(next)).startedAt!.getTime()).toBeGreaterThanOrEqual(
+          (await runRow(asking.runId)).completedAt!.getTime(),
+        );
+        // Parallel mode, as before: the queued item starts while the question still waits.
+        const other = await newChief("Queue Asked Parallel");
+        const waiting = await send(other.cookie, other.bot.id, "ask me which city to book");
+        await waitStatus(waiting.runId, ["waiting_input"]);
+        const beside = await enqueue(
+          other.cookie,
+          other.bot.id,
+          "work for 1 seconds on q12 beside",
+        );
+        await ended(beside);
+        expect((await runRow(waiting.runId)).status).toBe("waiting_input");
+        expect(chat.id).not.toBe(other.chat.id);
+      });
+
       it("14q-10: with CHAT_QUEUE=0 there is no queue: 'add to queue' is an ordinary judged send and changes are refused", async () => {
         setEnv({ CHAT_QUEUE: "0" });
         try {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatTaskGateRun } from "./chat-task-gate.js";
-import { chatTaskBlock } from "./chat-task-gate.js";
+import { CHAT_TASK_WAITS_ON_PERSON, chatTaskBlock } from "./chat-task-gate.js";
 
 const at = (ms: number) => new Date(1_800_000_000_000 + ms);
 
@@ -69,6 +69,20 @@ describe("chatTaskBlock (FORK 1.42 capacity, 1.48 queue order and queued sends)"
     expect(chatTaskBlock(a, 1, [], line)).toBeUndefined();
     expect(chatTaskBlock(b, 1, [], line)).toBe("older chat task first");
     expect(chatTaskBlock(c, 1, [], line)).toBe("older chat task first");
+  });
+
+  it("in a one-at-a-time chat a task waits behind an earlier one that waits on the person (integration 1129)", () => {
+    const asked = run("w1", { chatTask: false });
+    const next = run("q5", { queueHeld: true });
+    // Parallel mode passes no waiting runs: the next task starts, as before.
+    expect(chatTaskBlock(next, 3, [], [next])).toBeUndefined();
+    expect(chatTaskBlock(next, 1, [], [next], [asked])).toBe(CHAT_TASK_WAITS_ON_PERSON);
+    // A question of a later task, of another chat or of the same task holds nothing.
+    expect(chatTaskBlock(next, 1, [], [next], [run("w9", { chatTask: false })])).toBeUndefined();
+    expect(chatTaskBlock(next, 1, [], [next], [{ ...asked, threadId: "other" }])).toBeUndefined();
+    expect(chatTaskBlock(next, 1, [], [next], [{ ...asked, taskId: next.taskId }])).toBeUndefined();
+    // A helper's or a side reply's question is not a task in front.
+    expect(chatTaskBlock(next, 1, [], [next], [{ ...asked, trigger: "helper" }])).toBeUndefined();
   });
 
   it("never holds a run that is not a chat task, and ignores other chats and its own task", () => {
