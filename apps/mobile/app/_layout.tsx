@@ -656,6 +656,8 @@ function LayoutContent() {
                         options={glassHeaderOptions(t`Run history`)}
                       />
                       <Stack.Screen name="board" options={glassHeaderOptions(t`Board`)} />
+                      {/* Fork (FORK.md 1.45): the owner's work ledger. */}
+                      <Stack.Screen name="work" options={glassHeaderOptions(t`Work`)} />
                       <Stack.Screen name="computer" options={{ title: t`Computer` }} />
                       <Stack.Screen
                         name="image"

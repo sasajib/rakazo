@@ -3511,3 +3511,92 @@ model BotSkill {
   @@index([spaceId, userId])
   @@map("bot_skills")
 }
+
+/// Fork (FORK.md 1.45): a topic that groups work items, so he sees what is open and what finished.
+/// No relation fields on purpose: the rows carry plain ids (see the migration's note).
+model Workstream {
+  id               String                       @id @default(cuid())
+  spaceId          String
+  userId           String
+  title            String
+  /// now | next | parked | done | dropped
+  state            String                       @default("now")
+  stateReason      String?
+  ownerBotId       String?
+  nextStep         String?
+  /// nothing | owner | agent | outside
+  waitingOn        String                       @default("nothing")
+  lastProgressAt   DateTime                     @default(now())
+  lastProgressNote String?
+  /// Written and read with raw SQL (pgvector): Prisma has no vector type.
+  embedding        Unsupported("vector(1024)")?
+  embeddingHash    String?
+  briefId          String?
+  closedAt         DateTime?
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @default(now()) @updatedAt
+
+  @@index([spaceId, userId, state])
+  @@map("workstreams")
+}
+
+/// Fork (FORK.md 1.45): one piece of work the owner gave, tracked to an end he was told about.
+model WorkItem {
+  id                String    @id @default(cuid())
+  spaceId           String
+  userId            String
+  threadId          String?
+  sourceMessageId   String?   @unique
+  /// message | scratchpad | backfill
+  sourceKind        String    @default("message")
+  scratchpadItemId  String?   @unique
+  ownerBotId        String
+  title             String
+  /// open | working | waiting_on_owner | waiting_on_agent | stalled | done_told | done_untold | dropped
+  state             String    @default("open")
+  stateReason       String?
+  /// new_task | addition | replace
+  kind              String    @default("new_task")
+  /// judge | route | unjudged
+  judgeBasis        String    @default("judge")
+  judgeAttempts     Int       @default(0)
+  runId             String?
+  /// [{ botId, runId, kind, title, state, at }]
+  delegations       Json      @default("[]")
+  lastProgressAt    DateTime  @default(now())
+  lastProgressNote  String?
+  resultMessageId   String?
+  resultArtifactIds String[]  @default([])
+  workstreamId      String?
+  nudges            Int       @default(0)
+  lastNudgeAt       DateTime?
+  stalledAt         DateTime?
+  stallToldAt       DateTime?
+  closedAt          DateTime?
+  decisionId        String?
+  inboxItemId       String?
+  briefId           String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  @@index([spaceId, userId, state])
+  @@index([spaceId, ownerBotId, state])
+  @@index([threadId, state])
+  @@index([runId])
+  @@index([workstreamId])
+  @@index([state, lastProgressAt])
+  @@map("work_items")
+}
+
+/// Fork (FORK.md 1.45): the stall watch's pass, one row per Space (a lease).
+model WorkLedgerState {
+  spaceId             String    @id
+  leaseUntil          DateTime?
+  leaseHolder         String?
+  lastPassAt          DateTime?
+  lastDigestAt        DateTime?
+  lastDigestMessageId String?
+  updatedAt           DateTime  @default(now()) @updatedAt
+
+  @@map("work_ledger_state")
+}

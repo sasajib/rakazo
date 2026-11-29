@@ -52,6 +52,9 @@ export const BUILTIN_TOOL_NAMES = [
   "knowledge_read",
   "knowledge_write",
   "knowledge_import",
+  // Fork (1.45): the work ledger.
+  "work_list",
+  "work_update",
   "secret_request",
   "forget_secret",
   "render_plot",

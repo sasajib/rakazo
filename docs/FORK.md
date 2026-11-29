@@ -2172,6 +2172,137 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Host computer bundle:** changes only by the four names in `BUILTIN_TOOL_NAMES` (contracts); no rebuild needed.
 - **Branch:** `feat/knowledge-vault-1128` (report: stack `WORKER-KB-vault-1128.md`); not deployed when written.
 
+### 1.45 The work ledger: no work he gives is silently lost; workstreams show what is open (`WORK_LEDGER`) (owner requirements 4 and 6, 2026-11-29; audit H1-H3, C1-C2)
+- **Purpose:** every piece of work the owner gives is one tracked row (`work_items`) from his message to an end he
+  was told about, grouped into topics (`workstreams`). Written for any agent, chat and tool; nothing matches his
+  words (three LLM-judged decisions, below). Rows marked W1..W6 are the campaign items.
+- **W1, the three proven loss paths (audit H1):**
+  (a) *No item for a fallback route.* `apps/api/src/threads/work-intake.ts` (`scheduleWorkIntake`, called from
+  `thread-target.ts` after the send's commit, and after `scheduleMessageRoute` settled when the chat was busy) puts
+  every message of his to an agent to the INTAKE judge (`recordWorkFromMessage`, `work-ledger/ledger.ts`): task,
+  question or chat. A task attached to a task in flight (addition, an unsettled route, `late`) gets the agent's
+  open item for the chat (`mirrorOpenItem`: the router's own 1.43 item when it made one, else a new one with the
+  same `[routed message=… steering=…]` mark), whatever decided the route, so the 1.33 rule continues the run for
+  it. `WORK_FALLBACK_OPEN_ITEM=0` keeps the work item without the open item.
+  (b) *Closed by any tool call.* `closeAddressedRoutedItems` (`runs/turn/run-open-work.ts`) now closes an
+  addition's open item only when the ENDING judge says that item was done (or withdrawn) at
+  `WORK_DONE_MIN_CONFIDENCE`; no answer = stays open, and the run is continued for it. Every open routed item of
+  the chat is put to the judge at each followed run's end (not only the ones that run claimed), so "the next run
+  in that chat" answers for it. `WORK_ITEM_CLOSE_JUDGE=0` = the 1.43 rule (claimed + any step).
+  (c) *Parked or expired items disappear.* The worker pass (W3) nudges an item nobody moves, then marks it
+  `stalled` and tells him once; an agent's own note (`scratchpad_items`) parked, or open with nothing running,
+  for `WORK_STALL_MINUTES` becomes a `stalled` work item (`sourceKind=scratchpad`) with the agent's reason.
+- **W2, `work_items`** (migration `20270203090000_work_ledger`, Prisma models `WorkItem`, `Workstream`,
+  `WorkLedgerState` WITHOUT relation fields: plain ids, FK only on `spaceId`; RLS tenant-by-`spaceId` + system
+  bypass, all three in `ROW_SECURITY_MODELS`): `sourceMessageId` (unique), `threadId`, `ownerBotId`, `title` (the
+  judge's one line; first line of the message when it did not answer), `state` (`open`, `working`,
+  `waiting_on_owner`, `waiting_on_agent`, `stalled`, `done_told`, `done_untold`, `dropped`) + `stateReason`,
+  `kind` (`new_task|addition|replace`), `judgeBasis` (`judge|route|unsure|unjudged`), `runId` (the run carrying
+  it), `delegations` JSON (`{botId, runId, kind: agent|helper, title, state, at}`), `lastProgressAt/Note`,
+  `resultMessageId`, `resultArtifactIds`, `workstreamId`, `nudges`, `stalledAt`, `stallToldAt`, and the shared
+  nullable links `decisionId`, `inboxItemId`, `briefId`.
+  *Created* by intake: `decideWorkIntake` (core `runs/work-ledger.ts`) tracks a `task`; keeps nothing only for a
+  `question`/`chat` at `WORK_INTAKE_MIN_CONFIDENCE` (0.6); the router's "adds a requirement" is enough by itself;
+  judge timeout/error/unreadable = kept as `unjudged` and asked again by the pass (3 times; chat is then deleted).
+  A certain answer (tap, listed option) is never put to the judge. An override carries the stopped/steered task's
+  items to the run that goes on (no second item).
+  *Moved* by run endings: `noteRunEnded` (seam: `continueOpenWork` in `run-open-work.ts`, after the open-work rule;
+  backstop: the pass) asks the ENDING judge per item (the item, his words, the run's step names and written files,
+  its final reply) and applies `decideWorkEnding`: `done_told` = done AND the reply reports it; done without the
+  report = `done_untold`; not done = `working` when a continuation carries it, `waiting_on_owner` (a card is open
+  / the judge says the run asked him), `waiting_on_agent` (helpers, requests, jobs out), else `open`; a failed or
+  stopped run = `stalled` with the reason unless a replacement carries it. A talk run and a helper never move an
+  item. `noteDelegation` records helper and `message_bot` parts (found through `delegatedFromRunId` or the
+  request's `returnToMessageId` echo) and counts a finished part as progress.
+- **W3, stall watch** (`work-ledger/stall-watch.ts`, `startWorkLedgerWatch` in `apps/worker/src/index.ts` beside the
+  knowledge indexer; one pass 15 s after start, then every `WORK_STALL_WATCH_INTERVAL_MS`, never overlapping; per
+  Space a lease row in `work_ledger_state`, `runAsSystem`). A pass: (1) asks the intake judge again for `unjudged`
+  items; (2) brings items in line with their run (waiting on him, working, failed/stopped = `noteRunEnded`, a
+  completed run the seam missed after 3 minutes), with the agent's mirror note, and records running/ended helper and
+  agent-to-agent parts; (3) mirrors parked/unmoved agent notes (W1c); (4) for items in `open|working|
+  waiting_on_agent` with no progress for `WORK_STALL_MINUTES`, where no run of that agent is working in that chat
+  and no part is running: starts ONE platform-made run per chat naming up to 5 items (`workNudgePrompt`, trigger
+  `follow_up`, nonce `work-nudge:<item>:<n>`, `sourceMessageId` = his message so `loadRunOrigin` authorizes it,
+  `chatTask` when another run waits there), at most `WORK_STALL_NUDGES_MAX` per item, then marks the item `stalled`
+  with the reason; (5) posts ONE meta line per person for all newly stalled items (`stalledDigestLine`, in the chat
+  he last wrote in among them; marks it unread, no push; `WORK_STALL_DIGEST=0` = counted only) and stamps
+  `stallToldAt`. Items waiting on him, parked by him, or backfilled are never nudged. For worker D:
+  `work/summary` returns `stalledCount` and `stalled[]` (id, title, reason, `inboxItemId`), and `work/update
+  {action: "link", inboxItemId}` writes the link.
+- **W4, workstreams** (`workstreams`: title, state `now|next|parked|done|dropped`, ownerBotId, nextStep, waitingOn,
+  lastProgressAt/Note, `embedding vector(1024)`, `briefId`). The intake judge's same call names the workstream: it
+  gets up to 8 open ones as W1..W8 (`shortlistWorkstreams`: with more than 8, the nearest by title through the
+  memory ledger's embedder `MEMORY_EMBEDDINGS_URL` and pgvector, then the most recently moved) and answers a key or
+  `new`; attach needs `WORKSTREAM_ATTACH_MIN_CONFIDENCE` (0.7), anything else opens a new workstream. A parked or
+  queued workstream that gets new work is `now` again. Soft cap `WORKSTREAM_NOW_CAP` (5; 0 = none): nothing is
+  blocked; `workstreamToPark` parks the stalest `now` workstream that is not the new one and not about to finish
+  (at most one open item and at least as many done), and one line in the chat names it (`parkedNotice`).
+  `refreshWorkstream` keeps next step / waiting-on / last progress and closes a workstream whose items are all
+  `done_told` or dropped (one at least done). Tools `work_list {includeDone?}` and `work_update {itemId, state?,
+  progress?, nextStep?, reason?}` (`tools/builtin-work-ledger.tool-definition.ts`,
+  `runs/tools/run-tools-work-ledger.ts`): **deferred, not pinned** (found through `find_tool`). Measured cost if
+  pinned: 315 + 661 = 979 bytes in every run of every agent; the ledger is kept by the platform and does not depend
+  on an agent calling a tool, and the pinned set sits at its 50,040-byte cap. Approval-exempt, own-state results,
+  `work_list` read-only and outside-run safe; not offered in a chat with other people. An agent may update only its
+  own items or its chat's; its `done` is `done_untold` until the run's reply reports it; `dropped` needs a reason.
+- **W5, owner view.** Procedures (`packages/contracts/src/work/work-ledger.ts`, `apps/api/src/work/work-ledger.ts`,
+  wired in `routes/memory.ts` next to `knowledgeVault`): `work/list {states?, open?, botId?, workstreamId?}`,
+  `work/get {id}` (with his words), `work/update {id, action: drop|park|reopen|reassign|done|retitle|link}`,
+  `work/summary`, `work/backfill`, `workstreams/list`, `workstreams/update {id, state?, title?, nextStep?}`; each
+  limited to the caller's own rows. `reopen` and `reassign` send the item to the agent as a message from him through
+  `sendAsUser` (`sendThreadMessage` input `workItemId`, server-set, skips intake), so routing, model checks and
+  limits apply. Web: `apps/web/src/pages/space/Work.tsx` at `/app/work` (account menu "Work", and the app rail when
+  it is shown): grouped by workstream, filters by state and agent, an item links to `/app/<bot>?m=<source message>`,
+  shows state, reason, last progress, parts, result link and files (`/app/artifacts/<id>`). Mobile:
+  `apps/mobile/app/work.tsx` (Settings > Account > Work): open work, opens the agent's chat, hold for
+  send again / done / drop.
+- **W6, backfill.** `ops/work-ledger-backfill.py [--days N] [--apply] [--limit 5] [--json f]` (dry run by default)
+  pages `work/backfill`; server `backfillWork`: his messages to agents in the window, the same intake judge; with
+  `--apply` each new item is settled by the ending judge on what the agent said in the run his message started and
+  the next three in that chat (done and reported = closed at that time; nothing found = `stalled`, `stallToldAt`
+  set, `nudges` at the maximum: shown on the Work page, no chat line, no reminder run).
+- **Judges** (`work-ledger/judges.ts`, instructions in core `runs/work-ledger.ts`): the routing judge's endpoint
+  (`routingJudgeEndpoint`: `MESSAGE_ROUTING_JUDGE_*`, else the memory ledger's model), one bounded call each
+  (`WORK_LEDGER_JUDGE_TIMEOUT_MS`), no retry, logs `work.intake_judged` / `work.ending_judged` (verdict,
+  confidence, ms; never text). Safe defaults: intake no answer = item kept (`unjudged`, asked again); ending no
+  answer = never closed. Kill switches: `WORK_LEDGER_JUDGE=0` (no model), `WORK_LEDGER=0` (everything off).
+- **Env (name = default), in the app anchor of the three compose files:** `WORK_LEDGER`=1, `WORK_LEDGER_JUDGE`=1,
+  `WORK_LEDGER_JUDGE_TIMEOUT_MS`=30000, `WORK_INTAKE_MIN_CONFIDENCE`=0.6, `WORK_DONE_MIN_CONFIDENCE`=0.7,
+  `WORK_ITEM_CLOSE_JUDGE`=1, `WORK_FALLBACK_OPEN_ITEM`=1, `WORK_STALL_WATCH`=1,
+  `WORK_STALL_WATCH_INTERVAL_MS`=60000, `WORK_STALL_MINUTES`=30, `WORK_STALL_NUDGES_MAX`=1, `WORK_STALL_DIGEST`=1,
+  `WORKSTREAMS`=1, `WORKSTREAM_NOW_CAP`=5, `WORKSTREAM_ATTACH_MIN_CONFIDENCE`=0.7.
+- **Logs:** `work.intake` (tracked, basis, route), `work.item_moved` (from, state, verdict, run status),
+  `work.item_changed`, `work.nudged`, `work.stalled`, `work.stalled_digest`, `work.workstream_parked`,
+  `work.unjudged_settled`, `work.pass` (counts, ms), `work.tool`, `run.routed_item_judged/closed` (basis `evidence`).
+- **Eval** (`work-ledger/eval/work-eval.ts`, `work-eval-set.json`: 65 messages, 39 run endings; real endpoint
+  `glm/glm-5.3-flash`): intake task 35/35, question 13/13, chat 17/17; workstream attach 24/24, new 10/11; endings
+  not-done 20/20, waiting 4/4, done-told 12/12, done-untold 2/2, withdrawn 1/1. Dangerous: a task with no item 0,
+  work wrongly marked done 0. Held-out 15/15 and 6/6. p50 2.9 s / 2.3 s.
+- **Guarding tests:** core `runs/work-ledger.test.ts` (15); adapters `work-ledger/ledger.postgres.test.ts` (15),
+  `runs/turn/run-open-work.postgres.test.ts` (evidence rule; the 1.43 cases under `WORK_ITEM_CLOSE_JUDGE=0`),
+  `runs/tools/run-tool-selection.work-ledger.test.ts`; api `work/work-ledger.postgres.test.ts` (3); web
+  `pages/space/Work.test.tsx` (3); `ops/test_work_ledger_backfill.py` (4); journey **14j** (the audit's three lost
+  requests; fails with `WORK_FALLBACK_OPEN_ITEM=0 WORK_ITEM_CLOSE_JUDGE=0`); authorization inventory rows for the
+  seven procedures; prompt-surface tool snapshots (owner-chat, routine-run, unattended-bot-message: +2 tools).
+  The journeys' fake judge endpoint (describe 14) now also answers the two work judges, by the system prompt.
+- **Live verify:** (1) `python3 ops/post-sync-check.py --quick` (markers, migration, three tables with row
+  security). (2) With a test agent: start a task that asks a question on a card, send three requests while it
+  waits, answer the card: `select title,state,"judgeBasis" from work_items` shows three rows, none `done_*` until a
+  run reports them; the log has `work.intake` x3 and `run.routed_item_judged`. (3) Leave an item untouched for
+  `WORK_STALL_MINUTES` (set it to 2 for the test): `work.nudged` once, then `work.stalled` and one chat line.
+  (4) Web `/app/work` and the phone's Settings > Account > Work list the items; reassign sends a message in the
+  other agent's chat. (5) `python3 ops/work-ledger-backfill.py --days 6` (dry run), then `--apply`.
+- **Likely upstream conflicts:** `apps/api/src/threads/thread-target.ts` (the post-commit block of
+  `sendThreadMessage`), `runs/turn/run-open-work.ts` (`closeAddressedRoutedItems`, `continueOpenWork`; the sibling
+  `fix/vault-followups-1129` edits the judge log and timeout there), `apps/worker/src/index.ts`, `schema.prisma`
+  (three models appended at the end, no relation fields), `row-security.ts`, `builtin-tools.ts`,
+  `action-approval.ts`, `run-tool-selection.ts`, the three compose files, `App.tsx`, `sidebar-footer.tsx`,
+  `app-rail.tsx`, mobile `_layout.tsx` and `(settings)/account.tsx`, `journeys.test.ts` (describe 14's fake judge).
+- **Limits:** one item per message (a message with two requests is one item); the ending judge sees step names and
+  written files, not tool arguments or results; a call turn is read like any message (one small judge call per
+  utterance); the stalled line goes to one chat, there is no push; `work_list`/`work_update` are only used by an
+  agent that looks them up; mobile opens the chat, not the exact message, and has no reassign.
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.

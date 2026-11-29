@@ -151,7 +151,15 @@ async function main() {
       // Files run in parallel, each on its own copy of the migrated database (pin-test-env.ts).
       await runProcess(
         "pnpm",
-        ["exec", "vitest", "run", ...(shard ? ["--shard", shard] : []), ...selected],
+        [
+          "exec",
+          "vitest",
+          "run",
+          ...(shard ? ["--shard", shard] : []),
+          // Fork (1.45): --grep=<part of a test name> runs only the matching cases of the suites.
+          ...(e2eGrep ? ["-t", e2eGrep] : []),
+          ...selected,
+        ],
         {
           ...process.env,
           COPY_TEST_DATABASE: "1",

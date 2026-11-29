@@ -90,7 +90,7 @@ export default function Account() {
       disabled={signingOut}
       leading={icon(glyph)}
       onPress={() => {
-        if (href === "/artifacts" || href === "/board") {
+        if (href === "/artifacts" || href === "/board" || href === "/work") {
           openFromSettings(router, { pathname: href }, "/account");
         } else if (typeof href === "string" && isSettingsLink(href)) {
           router.push(href);
@@ -265,6 +265,12 @@ export default function Account() {
       title: t`Pages shared with you`,
       href: "/shared-pages",
       icon: { ios: "doc.on.doc", android: "documents-outline" },
+    },
+    // Fork (FORK.md 1.45): the owner's work that is not finished.
+    {
+      title: t`Work`,
+      href: "/work",
+      icon: { ios: "checklist", android: "checkbox-outline" },
     },
     ...(hasLab(me?.labs, "board")
       ? [

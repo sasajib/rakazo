@@ -11,6 +11,7 @@ import { memoryTools } from "./builtin-memory.tool-definition.js";
 import { serviceTools } from "./builtin-services.tool-definition.js";
 import { vaultFillToolDefinitions } from "./builtin-vault-fill.tool-definition.js";
 import { workTools } from "./builtin-work.tool-definition.js";
+import { workLedgerToolDefinitions } from "./builtin-work-ledger.tool-definition.js";
 
 export const DELEGATION_TOOL_NAMES = new Set<string>([
   "run_subagent",
@@ -29,6 +30,8 @@ export const builtinAgentTools: ConnectorTool[] = [
   ...vaultFillToolDefinitions,
   // Fork (1.44): the owner's knowledge vault.
   ...knowledgeToolDefinitions,
+  // Fork (1.45): the work ledger (found through find_tool; not pinned).
+  ...workLedgerToolDefinitions,
   meetingTranscriptTool,
   ...serviceTools,
   ...memoryTools,

@@ -1,5 +1,5 @@
 # Tool surface: unattended-bot-message
-62 tools, 84501 bytes of definitions
+64 tools, 85479 bytes of definitions
 
 ## add_mcp_server
 Connect a remote MCP tool server to this Space when the user asks you to add one and provides the details (URL, optional token/headers). The server is created immediately and an approval card appears in the chat; its tools reach you once the user approves it there. Do not invent endpoints; only use details the user provided. Local (stdio) servers can only be added by an admin in Settings.
@@ -244,6 +244,14 @@ schema dad41b003f12 (364 bytes)
 ## web_search
 Search the public web. Returns titles, URLs, and snippets. Use when you need current information or links; follow with web_fetch to read a page. Does not need a computer.
 schema 00668a325fbb (199 bytes)
+
+## work_list
+List the work the owner gave that is tracked and not finished: your items and this chat's (id, title, state, last progress). Use before saying nothing is open.
+schema 67a561e3f934 (104 bytes)
+
+## work_update
+Report where a tracked work item stands: a progress note, a state, or drop it with the reason. Marking it done does not tell the owner: your reply must.
+schema 1a18ccf4ebea (455 bytes)
 
 ## write_file
 Write a UTF-8 file into this bot's home. On a Team Computer, relative paths use the bot folder; use shared/... only for work other bots should share.

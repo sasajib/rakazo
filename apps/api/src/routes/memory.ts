@@ -22,12 +22,31 @@ import {
   updateMemoryProviderDefaultScope,
 } from "../integrations/memory-provider-config.js";
 import { createKnowledgeVaultService } from "../knowledge/knowledge-vault.js";
+import { sendAsUser } from "../threads/thread-send.js";
+import { createWorkLedgerService } from "../work/work-ledger.js";
 import type { RouterContext } from "./context.js";
 
 export function memoryRoutes(ctx: RouterContext) {
   const { deps, repos, taughtSkills, agentSkills, authed } = ctx;
   const botSkills = createBotSkillsService(deps.prisma);
   const knowledgeVault = createKnowledgeVaultService(deps.prisma);
+  // Fork (1.45): the work ledger. Reopen and reassign go to the agent through the ordinary send.
+  const work = createWorkLedgerService(deps.prisma, {
+    ledger: { events: deps.events, jobs: deps.jobs },
+    send: async (actor, input) => {
+      const sent = await sendAsUser(deps, actor, {
+        botId: input.botId,
+        text: input.text,
+        workItemId: input.workItemId,
+        leaveCards: true,
+      });
+      const run = await deps.prisma.run.findUnique({
+        where: { id: sent.runId },
+        select: { threadId: true },
+      });
+      return { runId: sent.runId, threadId: run?.threadId ?? "" };
+    },
+  });
   const skillLearning = createSkillLearningService({
     prisma: deps.prisma,
     secretStore: deps.secrets,
@@ -307,6 +326,26 @@ export function memoryRoutes(ctx: RouterContext) {
       ),
       search: authed.knowledgeVault.search.handler(async ({ context, input }) =>
         knowledgeVault.search(context.actor, input),
+      ),
+    },
+    // Fork (1.45): the work ledger and its workstreams.
+    work: {
+      list: authed.work.list.handler(async ({ context, input }) => work.list(context.actor, input)),
+      get: authed.work.get.handler(async ({ context, input }) => work.get(context.actor, input)),
+      update: authed.work.update.handler(async ({ context, input }) =>
+        work.update(context.actor, input),
+      ),
+      summary: authed.work.summary.handler(async ({ context }) => work.summary(context.actor)),
+      backfill: authed.work.backfill.handler(async ({ context, input }) =>
+        work.backfill(context.actor, input),
+      ),
+    },
+    workstreams: {
+      list: authed.workstreams.list.handler(async ({ context, input }) =>
+        work.workstreams(context.actor, input),
+      ),
+      update: authed.workstreams.update.handler(async ({ context, input }) =>
+        work.updateWorkstream(context.actor, input),
       ),
     },
     // Fork: auto-learned skills and chat teaching.

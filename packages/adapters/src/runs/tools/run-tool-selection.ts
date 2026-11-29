@@ -58,6 +58,7 @@ export const READ_ONLY_AGENT_TOOLS = new Set([
   "reflect_memory",
   "schedule_list",
   "scratchpad_list",
+  "work_list",
   "board_tickets",
   "ticket_get",
   "skill_read",
@@ -304,6 +305,8 @@ export function selectBuiltinToolsForRun(options: {
             "board_tickets",
           ].includes(tool.name) &&
           !tool.name.startsWith("scratchpad_") &&
+          // Fork (1.45): the work ledger is the owner's; never in a chat with other people.
+          !tool.name.startsWith("work_") &&
           !tool.name.startsWith("ticket_"))),
   );
   // Fork: the job tools follow jobs that shell started, so they come with shell, in runs that start jobs.

@@ -439,6 +439,11 @@ function ShellSidebarFooter({
           closeMobileSidebar();
           navigate("/app/artifacts");
         }}
+        onWork={() => {
+          setMenuOpen(false);
+          closeMobileSidebar();
+          navigate("/app/work");
+        }}
         onSettings={() => {
           setMenuOpen(false);
           openSettings("general");

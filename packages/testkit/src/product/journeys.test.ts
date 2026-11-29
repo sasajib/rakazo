@@ -20,6 +20,7 @@ import {
   loadRunOrigin,
   organizeBot,
   returnHelperOutcome,
+  runWorkLedgerPass,
   startBackgroundHelper,
   toComputerRef,
 } from "@rakazo/adapters";
@@ -2738,9 +2739,50 @@ describeJourneys("required product journeys", () => {
         });
         request.on("end", () => {
           const sent = JSON.parse(body) as { messages: Array<{ content: string }> };
-          const input = JSON.parse(sent.messages.at(-1)!.content) as { new_message: string };
+          const input = JSON.parse(sent.messages.at(-1)!.content) as {
+            new_message: string;
+            item?: { his_words?: string };
+            run?: { final_reply?: string };
+          };
+          const reply = (content: object) => {
+            response.setHeader("content-type", "application/json");
+            response.end(
+              JSON.stringify({
+                choices: [{ message: { content: JSON.stringify(content) }, finish_reason: "stop" }],
+              }),
+            );
+          };
+          // Fork (FORK.md 1.45): the work ledger's judges ask the same endpoint. Intake: a message
+          // marked zz-lost is work, anything else is chat. Ending: an item marked zz-lost is done
+          // only by a run whose reply is about it; any other item is done.
+          const system = sent.messages[0]!.content;
+          if (system.startsWith("A person runs a team of AI agents"))
+            return reply({
+              kind: input.new_message.includes("zz-lost") ? "task" : "chat",
+              confidence: 0.95,
+              title: input.new_message.slice(0, 60),
+              workstream: "new",
+              workstream_confidence: 0.9,
+              workstream_title: "Fixture topic",
+            });
+          if (system.startsWith("A person gave an AI agent a piece of work")) {
+            const words = input.item?.his_words ?? "";
+            const said = input.run?.final_reply ?? "";
+            const done =
+              !words.includes("zz-lost") ||
+              said.includes(words.slice(0, 24)) ||
+              // The scripted run started for the open items reports its brief back.
+              said.includes("[continuation]");
+            return reply({
+              handled: done ? "done" : "not_done",
+              reported: done,
+              confidence: 0.95,
+              progress: done ? "done and reported" : "not started",
+            });
+          }
           const text = input.new_message;
           judged.push(text);
+          if (text.includes("zz-invalid")) return reply({ nonsense: true });
           const answer = text.includes("zz-replace")
             ? { intent: "override", task: "T1", confidence: 0.95, override_kind: "replace" }
             : text.includes("zz-redirect")
@@ -2949,6 +2991,136 @@ describeJourneys("required product journeys", () => {
         (await prisma.steeringMessage.findFirst({ where: { messageId: message.id } }))?.runId,
       ).toBe(first.runId);
       await waitStatus(first.runId, ["completed"]);
+    });
+
+    // Fork (FORK.md 1.45, audit H1): three requests typed within minutes into a chat whose run
+    // waits on a card were each answered "noted" and lost: two got no item (the route was a
+    // fallback), the third was closed by a tool call made for other work.
+    it("14j: three requests sent while the run waits on a card are each tracked, survive an unrelated ending, and are done by a continuation", async () => {
+      const { cookie, bot, chat } = await newChief("Lost Work");
+      // The card's words sit on the second line, so the task's title (its first line), which the
+      // continuation's brief quotes, does not make the scripted run ask again.
+      const asking = await send(cookie, bot.id, "book the trip\nask me which city to book");
+      await waitStatus(asking.runId, ["waiting_input"]);
+      // As on the day: first something else, so the next messages are not the card's answer.
+      await send(cookie, bot.id, "zz-new what is the weather today");
+      const unrelated = await messageOf(chat.id, "zz-new what is the weather");
+      await waitStatus((await routedRun(unrelated.id)).id, ["completed"]);
+      const texts = [
+        // The route judge's answer is unreadable: a fallback, which kept no item before.
+        "zz-invalid zz-lost research the answer engine skills and add them",
+        // Low confidence: a fallback as well.
+        "zz-unsure zz-lost the web developer should get that skill too",
+        // A plain addition: kept as an item before, then closed by any tool call.
+        "zz-lost put my name on the articles as the author",
+      ];
+      for (const text of texts) {
+        await send(cookie, bot.id, text);
+        await heldSettled((await messageOf(chat.id, text)).id);
+      }
+      const items = () =>
+        prisma.workItem.findMany({ where: { threadId: chat.id }, orderBy: { createdAt: "asc" } });
+      await waitForDatabase(async () => (await items()).length === 3);
+      // Each is tracked and is the agent's open item for this chat; the card still waits.
+      await waitForDatabase(
+        async () =>
+          (await prisma.scratchpadItem.count({
+            where: { botId: bot.id, threadId: chat.id, status: "open" },
+          })) === 3,
+      );
+      expect((await items()).map((item) => item.state)).toEqual(["open", "open", "open"]);
+      expect((await items()).map((item) => item.kind)).toEqual([
+        "addition",
+        "addition",
+        "addition",
+      ]);
+      expect((await prisma.run.findUniqueOrThrow({ where: { id: asking.runId } })).status).toBe(
+        "waiting_input",
+      );
+      // The card is answered; the run resumes and ends on the card's subject only.
+      await send(cookie, bot.id, "zz-answer Paris please");
+      await waitStatus(asking.runId, ["completed"]);
+      // Its ending did not do the three items, so none was closed and the platform went on.
+      const continuations = () =>
+        prisma.run.findMany({
+          where: { threadId: chat.id, clientNonce: { startsWith: "open-work:" } },
+          select: { id: true, status: true, createdAt: true, task: { select: { prompt: true } } },
+        });
+      await waitForDatabase(async () => (await continuations()).length > 0);
+      const [continuation] = await continuations();
+      for (const text of texts) expect(continuation!.task.prompt).toContain(text.slice(0, 40));
+      await waitStatus(continuation!.id, ["completed"]);
+      await waitForDatabase(async () =>
+        (await items()).every((item) => item.state === "done_told"),
+      );
+      for (const item of await items()) {
+        // Closed by the run that reported it, never by the card's run.
+        expect(item.closedAt!.getTime()).toBeGreaterThan(continuation!.createdAt.getTime());
+        expect(item.resultMessageId).toBeTruthy();
+        expect(item.workstreamId).toBeTruthy();
+      }
+      expect(
+        await prisma.scratchpadItem.count({
+          where: { botId: bot.id, threadId: chat.id, status: "open" },
+        }),
+      ).toBe(0);
+    });
+
+    // Fork (FORK.md 1.45, W3): the stall watch's reminder through the real executor. The card is
+    // never answered, so nothing would ever start the agent for the request made beside it.
+    it("14k: work left beside an unanswered card is put to the agent by the stall watch, which does it and reports; the card keeps waiting", async () => {
+      const { cookie, bot, chat } = await newChief("Stalled Work");
+      const asking = await send(cookie, bot.id, "book the trip\nask me which city to book");
+      await waitStatus(asking.runId, ["waiting_input"]);
+      await send(cookie, bot.id, "zz-new what is the weather today");
+      const unrelated = await messageOf(chat.id, "zz-new what is the weather");
+      await waitStatus((await routedRun(unrelated.id)).id, ["completed"]);
+      const text = "zz-invalid zz-lost research the answer engine skills and add them";
+      await send(cookie, bot.id, text);
+      const asked = await messageOf(chat.id, text);
+      await heldSettled(asked.id);
+      const item = () => prisma.workItem.findUnique({ where: { sourceMessageId: asked.id } });
+      await waitForDatabase(async () => Boolean(await item()));
+      const { spaceId } = await prisma.thread.findUniqueOrThrow({
+        where: { id: chat.id },
+        select: { spaceId: true },
+      });
+      const pass = () =>
+        runAsSystem("stall watch journey", () =>
+          runWorkLedgerPass({ prisma: appPrisma, jobs, embedder: null }, spaceId),
+        );
+      // Fresh work is left alone.
+      expect(await pass()).toMatchObject({ nudged: 0, stalled: 0 });
+      await prisma.workItem.update({
+        where: { sourceMessageId: asked.id },
+        data: { lastProgressAt: new Date(Date.now() - 3 * 60 * 60_000) },
+      });
+      expect(await pass()).toMatchObject({ nudged: 1, stalled: 0, told: 0 });
+      const nudge = await prisma.run.findFirstOrThrow({
+        where: { threadId: chat.id, clientNonce: { startsWith: "work-nudge:" } },
+        include: { task: true },
+      });
+      expect(nudge).toMatchObject({
+        trigger: "follow_up",
+        sourceMessageId: asked.id,
+        chatTask: true,
+      });
+      expect(nudge.task.prompt).toContain(text);
+      // The executor runs it beside the waiting card, and its reply reports the item.
+      await waitStatus(nudge.id, ["completed"]);
+      await waitForDatabase(async () => (await item())?.state === "done_told");
+      expect(await item()).toMatchObject({ nudges: 1, runId: nudge.id });
+      expect((await item())!.resultMessageId).toBeTruthy();
+      expect((await prisma.run.findUniqueOrThrow({ where: { id: asking.runId } })).status).toBe(
+        "waiting_input",
+      );
+      // One reminder, no stalled line, and a later pass has nothing to do.
+      expect(await pass()).toMatchObject({ nudged: 0, stalled: 0, told: 0 });
+      expect(
+        await prisma.run.count({
+          where: { threadId: chat.id, clientNonce: { startsWith: "work-nudge:" } },
+        }),
+      ).toBe(1);
     });
 
     it("14g: a transient 429 is retried with backoff and the run finishes; a permanent error fails once", async () => {

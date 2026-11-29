@@ -1065,7 +1065,40 @@ describePostgres("open work continuation (PostgreSQL)", () => {
       payload: { name: "shell", executionId: `x:${n}` },
     });
 
-    it("closes it when the run took the message and worked after it: no continuation (the live sequence)", async () => {
+    // Fork (FORK.md 1.45, audit H1): the run took the person's addition, then made one step for
+    // OTHER work and replied about that. The earlier rule read "a step after the claim" as done.
+    it("closes it only on evidence that the item itself was handled, never because a tool was called", async () => {
+      const done = { handled: "done", reported: true, confidence: 0.9, progress: "" } as const;
+      for (const [verdict, closes] of [
+        [{ ...done, handled: "not_done", reported: false }, false],
+        ["timeout", false],
+        [{ ...done, confidence: 0.4 }, false],
+        [done, true],
+      ] as const) {
+        const w = await world();
+        const job = await userRun(w);
+        const added = await routedAddition(w, job.id);
+        await runEvents(w, job.id, [
+          { type: "run.steering.claimed", payload: { steeringIds: [added.steeringId] } },
+          step(1),
+        ]);
+        const evidence = vi.fn(async () => verdict);
+        const outcome = await follow(w, job, {
+          replyText: "The helper for the model test is running.",
+          routedItemEvidenceJudge: evidence,
+        });
+        expect(evidence).toHaveBeenCalledWith({
+          messageId: added.messageId,
+          title: 'Added to "write 6 files": also include a summary file at the end',
+        });
+        expect((await item(added.itemId)).status).toBe(closes ? "done" : "open");
+        // Left open, the run is continued for it: the item is made to be handled.
+        expect(Boolean(outcome.continuationRunId)).toBe(!closes);
+      }
+    });
+
+    it("WORK_ITEM_CLOSE_JUDGE=0, the earlier rule: closes it when the run took the message and worked after it (the live sequence)", async () => {
+      vi.stubEnv("WORK_ITEM_CLOSE_JUDGE", "0");
       const w = await world();
       const job = await userRun(w);
       const added = await routedAddition(w, job.id);
@@ -1088,12 +1121,13 @@ describePostgres("open work continuation (PostgreSQL)", () => {
       expect(enqueued).toHaveLength(0);
     });
 
-    it("asks the judge when the run did no step after taking it; only a settled reply closes it", async () => {
+    it("WORK_ITEM_CLOSE_JUDGE=0: asks the judge when the run did no step after taking it; only a settled reply closes it", async () => {
       for (const [verdict, closes] of [
         ["settled", true],
         ["open", false],
         ["unknown", false],
       ] as const) {
+        vi.stubEnv("WORK_ITEM_CLOSE_JUDGE", "0");
         const w = await world();
         const job = await userRun(w);
         const added = await routedAddition(w, job.id);
@@ -1112,7 +1146,8 @@ describePostgres("open work continuation (PostgreSQL)", () => {
       }
     });
 
-    it("leaves it open when this run never took the message, or promises the rest", async () => {
+    it("WORK_ITEM_CLOSE_JUDGE=0: leaves it open when this run never took the message, or promises the rest", async () => {
+      vi.stubEnv("WORK_ITEM_CLOSE_JUDGE", "0");
       const w = await world();
       const job = await userRun(w);
       const added = await routedAddition(w, job.id);

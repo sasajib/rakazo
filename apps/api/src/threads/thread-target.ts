@@ -67,6 +67,7 @@ import {
   isStopMessage,
   stopThreadJobs,
 } from "./thread-stop.js";
+import { scheduleWorkIntake } from "./work-intake.js";
 
 export type ThreadTarget =
   | {
@@ -606,6 +607,11 @@ export async function sendThreadMessage(
     answerNow?: boolean;
     /** Leave open cards alone: this message answers none of them and retires none. */
     leaveCards?: boolean;
+    /**
+     * Fork (FORK.md 1.45): the message sends an existing work item to the agent (reopen, reassign
+     * from the Work page), so it is not read as new work. Set by the server only.
+     */
+    workItemId?: string;
   },
   releaseTakeover?: (runId: string) => Promise<void>,
   /** Runs saved with the message, after the thread lock and before the message is routed. */
@@ -1346,9 +1352,23 @@ export async function sendThreadMessage(
   const held = "held" in committed ? committed.held : undefined;
   // Fork (FORK.md 1.43): the route (and its judge call) starts before anything else after the
   // commit, so the person's message is decided as early as it can be.
+  // Fork (FORK.md 1.45): every message of his to an agent is read once for the work ledger.
+  const workMessage =
+    target.kind === "bot" && !input.workItemId
+      ? {
+          spaceId: actor.spaceId,
+          userId: actor.userId,
+          botId: target.botId,
+          threadId: target.threadId,
+          messageId: committed.message.id,
+          text: input.text ?? "",
+          runIds: committed.runs.map((run) => run.id),
+        }
+      : undefined;
+  if (workMessage && !held) scheduleWorkIntake(deps, workMessage);
   if (held && target.kind === "bot") {
     // Fork (FORK.md 1.42): judged and applied after the commit; the send does not wait for it.
-    void scheduleMessageRoute(
+    const routed = scheduleMessageRoute(
       deps,
       { actor, botId: target.botId, threadId: target.threadId, held },
       {
@@ -1368,6 +1388,7 @@ export async function sendThreadMessage(
           }),
       },
     );
+    if (workMessage) scheduleWorkIntake(deps, workMessage, routed);
   }
   await deps.events.notify(target.threadId, committed.eventSeq);
   if (committed.runs.length > 0 || committed.routineRuns.length > 0)
