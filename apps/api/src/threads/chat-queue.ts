@@ -47,6 +47,7 @@ import {
 import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
+  changeMessageBlocks,
   clearEndedRunState,
   contentEncryptionOf,
   createThreadMessageInTransaction,
@@ -359,14 +360,19 @@ export async function loadChatQueue(
           sourceMessages: message
             ? [{ id: message.id, seq: message.seq, text: clip(text, 300) }]
             : [],
-          edited: false,
+          edited: message?.state === "edited",
           merged: false,
           held: false,
           mine: row.userId === actor.userId,
           startedAt: null,
           createdAt: row.createdAt.toISOString(),
           queuedHelpers: 0,
-          can: { ...none, remove: row.userId === actor.userId },
+          can: {
+            ...none,
+            remove: row.userId === actor.userId,
+            // Integration 1129 part 2: its words can be changed until a task reads it.
+            edit: row.userId === actor.userId,
+          },
         };
       });
   for (const run of working) {
@@ -739,9 +745,12 @@ export async function editQueueItem(
   target: QueueTarget,
   input: { itemId: string; text: string },
 ): Promise<QueueMutation> {
-  const runId = taskRef(input.itemId);
   const text = input.text.trim();
   if (!text) throw new QueueRequestError("The request cannot be empty");
+  // Integration 1129 part 2: an addition no task has read yet is edited like a waiting task.
+  if (parseQueueItemId(input.itemId)?.kind === "addition")
+    return editUnreadAddition(deps, actor, target, { itemId: input.itemId, text });
+  const runId = taskRef(input.itemId);
   await contentEncryptionOf(deps.prisma)?.ring.all(actor.spaceId);
   const done = await inThreadLock(deps, target, async (tx): Promise<Committed> => {
     const { runs, started } = await lockWaitingRuns(tx, target, actor, [runId]);
@@ -773,6 +782,81 @@ export async function editQueueItem(
         where: { id: { in: ids }, threadId: target.threadId },
         data: { queueState: "edited" },
       });
+    const event = await queueChanged(tx, { spaceId: actor.spaceId, ...target });
+    return { result: { ok: true }, eventSeq: event.seq };
+  });
+  log("edit", target, done.result);
+  return finish(deps, actor, target, done);
+}
+
+/**
+ * Integration 1129 part 2 (FORK.md 1.51): the words of an addition its task has not read yet are
+ * changed. An addition's text IS its chat message (a run reads the message when it takes the
+ * addition), so the message itself is rewritten and marked edited; the open item and the work item
+ * kept for it take the new title. A run takes additions under the same thread lock, so the edit
+ * either lands before the run reads it or is refused as already started.
+ */
+async function editUnreadAddition(
+  deps: QueueDeps,
+  actor: Actor,
+  target: QueueTarget,
+  input: { itemId: string; text: string },
+): Promise<QueueMutation> {
+  const ref = parseQueueItemId(input.itemId);
+  if (!ref) throw new QueueRequestError("Unknown queue item");
+  await contentEncryptionOf(deps.prisma)?.ring.all(actor.spaceId);
+  const done = await inThreadLock(deps, target, async (tx): Promise<Committed> => {
+    const row = await tx.steeringMessage.findFirst({
+      where: { id: ref.id, botId: target.botId, message: { threadId: target.threadId } },
+      select: { id: true, userId: true, messageId: true, claimedAt: true },
+    });
+    if (row && row.userId !== actor.userId) throw new QueueItemNotYoursError();
+    if (!row || row.claimedAt)
+      return { result: { ok: false, reason: "already_started", itemIds: [input.itemId] } };
+    const message = await tx.message.findFirst({
+      where: { id: row.messageId, threadId: target.threadId },
+      select: { id: true, blocks: true },
+    });
+    if (!message)
+      return { result: { ok: false, reason: "already_started", itemIds: [input.itemId] } };
+    const texts = readMessageBlocks(message).blocks.filter((block) => block.kind === "text");
+    // One text is replaced by one text; attachments stay as they are.
+    if (texts.length !== 1)
+      throw new QueueRequestError(
+        "This message cannot be edited here: remove it and send it again",
+      );
+    const changed = changeMessageBlocks(message, (block) =>
+      block.kind === "text" ? { ...block, text: input.text } : block,
+    );
+    if (!changed) return { result: { ok: true } };
+    await tx.message.update({
+      where: { id: message.id },
+      data: { blocks: changed.stored, queueState: "edited" },
+    });
+    const title = taskTitle(input.text);
+    // The open item routing kept for it (1.42) and the tracked work item (1.45) say the new words.
+    await tx.scratchpadItem.updateMany({
+      where: {
+        botId: target.botId,
+        threadId: target.threadId,
+        status: { in: ["open", "parked"] },
+        notes: { contains: `steering=${row.id}]` },
+      },
+      data: { title },
+    });
+    if (workLedgerConfig().enabled)
+      await tx.workItem.updateMany({
+        where: { spaceId: actor.spaceId, sourceMessageId: message.id },
+        data: { title: title.slice(0, 140) },
+      });
+    await appendEventInTransaction(tx, {
+      spaceId: actor.spaceId,
+      threadId: target.threadId,
+      botId: target.botId,
+      type: "thread.message.updated",
+      allowCancelledRun: true,
+      payload: { messageId: message.id, role: "user", blocks: changed.blocks },
+    });
     const event = await queueChanged(tx, { spaceId: actor.spaceId, ...target });
     return { result: { ok: true }, eventSeq: event.seq };
   });

@@ -2510,8 +2510,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Limits:** the bypass check counts tool steps by kind and cannot tell four small commands from a finished site
   (the threshold is the switch); a run the gate judged soft (timeout) is not checked. A merged-away item is closed, not
   kept as its own line: the kept item answers for it. "One at a time" with a question nobody answers holds the line
-  until he answers, stops that task or switches the mode off. An unread addition still cannot be edited (its text is
-  the chat message itself; an edit needs a column on `steering_messages` and a change where a run claims steering).
+  until he answers, stops that task or switches the mode off. (An unread addition can be edited since 1.51.)
   `ownerAttentionItems` has no consumer until 1.46 is merged.
 - **Conflicts:** `model-context.test.ts` (upstream test, now counts the listed set), `run-assembly-context.ts` (the
   judge overhead line beside the brief seam), `run-open-work.ts` (`continueOpenWork`), `chat-task-gate.ts`,
@@ -2956,13 +2955,21 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      stand), no log line per item, no digest entry, no dedupe-judge call per old card; one line `inbox.backfill`
      (found, retired, answered, open, days). The attention ingest is quiet the same way: one line
      `inbox.attention_ingested` and one digest entry per pass that made items, whatever their number.
+  6. *Queue leftover.* An addition its task has not read yet can be edited like a waiting task
+     (`editUnreadAddition` in `apps/api/src/threads/chat-queue.ts`, `chatQueue/edit` with an `addition:` id,
+     `can.edit` on the item). An addition's text is its chat message, so the message is rewritten in place and marked
+     `queueState = edited`; the open item routing kept (1.42) and the work item (1.45) take the new title. A run takes
+     additions under the same thread lock, so the edit lands before it is read or is refused as `already_started`.
+     A message with more than one text block is refused (remove and send again). No migration.
+  7. *Pinned tools.* Measured after the five merges: 51,047 bytes; cap 51,100 (`builtin-tool-bridge.test.ts`).
 - **Env (name = default):** `DECISION_JUDGE_HEDGE_MS` = 3000; `BRIEF_GATE_FIRST_CALL_WAIT_MS` = 0 (a value of the judge's limit or more restores "always
   wait for the verdict"), `REPLY_JUDGE_PUSH_WAIT_MS` = 6000.
 - **Measured (20 real calls, glm endpoint of the deployment, load 3-5):** first model call waits for the two judges
   p50 2 ms, p90 9 ms, max 40 ms (before: p50 4493, p90 6298, max 8046 ms). Both verdicts are there after p50 4.1 s,
   p90 7.6 s: that is what a first producing tool call or hand-off can wait at most. Script:
   `packages/adapters/src/briefs/eval/first-call-wait.ts`.
-- **Guarding tests:** journey `46h` (brief -> inbox item through `inbox/list`, links both ways, one tap approves
+- **Guarding tests:** journeys `14q-13` (edit of an unread addition) and `14l` (a reply that names a file: one finish
+  notice, the file on the reply, the work item `done_told` holding the file); journey `46h` (brief -> inbox item through `inbox/list`, links both ways, one tap approves
   through the briefs procedure, the decision log); `decisions.postgres.test.ts` "the first scan of a Space and the attention ingest say nothing per item"
   (5 old cards retired + 1 open: 1 summary line, 0 per-item lines, 0 new messages, 0 digest entries, 0 judge calls;
   4 stalled items: 1 line, 1 digest entry, idempotent, closes what moved on, an unapplied answer stays open); `decisions/judge.test.ts` (7: budget classes, one call, retry on failure / unreadable, two

@@ -3743,7 +3743,7 @@ describeJourneys("required product journeys", () => {
           state: "attached",
           runId,
           parentId: item(runId),
-          can: { remove: true, edit: false },
+          can: { remove: true, edit: true },
         });
         expect(queue.counts.additions).toBe(1);
         const removed = await change(cookie, "remove", { itemId: addition!.id });
@@ -3780,6 +3780,79 @@ describeJourneys("required product journeys", () => {
           (error: Error) => error.message,
         );
         expect(typeof again === "string" ? again : again.reason).toMatch(/404|already_started/);
+      });
+
+      // Integration 1129 part 2 (FORK.md 1.51): Q's leftover.
+      it("14q-13: an addition its task has not read yet is edited like a waiting task; once read it is not", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Addition Edit");
+        const { runId } = await send(cookie, bot.id, "work for 6 seconds on the q13 report");
+        await waitStatus(runId, ["running"]);
+        await waitForDatabase(
+          async () =>
+            (await prisma.event.count({ where: { runId, type: "agent.tool.completed" } })) > 0,
+        );
+        await send(cookie, bot.id, "also add a summary at the top of q13");
+        const message = await messageOf(chat.id, "summary at the top of q13");
+        await heldSettled(message.id);
+        const addition = (await queueOf(cookie, bot.id)).items.find(
+          (row) => row.kind === "addition",
+        );
+        expect(addition).toMatchObject({ state: "attached", runId, can: { edit: true } });
+        const edited = await change(cookie, "edit", {
+          itemId: addition!.id,
+          text: "also add an index at the end of q13",
+        });
+        expect(edited.ok).toBe(true);
+        // The queue shows the new words on the same item, marked edited; nothing was added.
+        const shown = edited.queue.items.filter((row) => row.kind === "addition");
+        expect(shown).toHaveLength(1);
+        expect(shown[0]).toMatchObject({ id: addition!.id, runId });
+        expect(JSON.stringify(shown[0])).toContain("index at the end of q13");
+        expect(JSON.stringify(shown[0])).not.toContain("summary at the top");
+        // The chat message is the addition: it says the new words, and that it was edited.
+        const stored = await prisma.message.findUniqueOrThrow({ where: { id: message.id } });
+        expect(stored.queueState).toBe("edited");
+        expect(JSON.stringify(storedMessageBlocks(stored))).toContain("index at the end of q13");
+        expect(JSON.stringify(storedMessageBlocks(stored))).not.toContain("summary at the top");
+        expect(await prisma.message.count({ where: { threadId: chat.id, role: "user" } })).toBe(2);
+        // Still unread, still one open item for it, under its new title.
+        expect(
+          await prisma.steeringMessage.count({ where: { messageId: message.id, claimedAt: null } }),
+        ).toBe(1);
+        const open = await prisma.scratchpadItem.findMany({
+          where: { botId: bot.id, threadId: chat.id, status: "open" },
+        });
+        expect(open).toHaveLength(1);
+        expect(open[0]!.title).toContain("index at the end of q13");
+        // An empty edit is refused; another person's item is not his to edit (covered by 14q-9).
+        await expect(
+          change(cookie, "edit", { itemId: addition!.id, text: "  " }),
+        ).rejects.toThrow();
+        await ended(runId);
+        // Whatever takes the addition now reads the edited words; once it is read, no edit.
+        await waitForDatabase(
+          async () =>
+            (await prisma.steeringMessage.count({
+              where: { messageId: message.id, claimedAt: null },
+            })) === 0,
+        ).catch(() => undefined);
+        const late = await change(cookie, "edit", {
+          itemId: addition!.id,
+          text: "too late",
+        }).catch((error: Error) => error.message);
+        if (
+          (await prisma.steeringMessage.count({
+            where: { messageId: message.id, claimedAt: null },
+          })) === 0
+        )
+          expect(typeof late === "string" ? late : late.reason).toMatch(/404|already_started/);
+        expect(
+          JSON.stringify(
+            storedMessageBlocks(
+              await prisma.message.findUniqueOrThrow({ where: { id: message.id } }),
+            ),
+          ),
+        ).not.toContain("summary at the top");
       });
 
       it("14q-8: run now starts a queued item beside the work when a slot is free, and makes it next when none is", async () => {
