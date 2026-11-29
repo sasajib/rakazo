@@ -41,8 +41,10 @@ export {
   noteBriefWaiting,
   noteQueueItemsMerged,
   noteQueueItemsRemoved,
+  noteRunsStoppedByOwner,
   ownerAttentionItems,
   QUEUE_REMOVED_REASON,
+  RUN_STOPPED_BY_OWNER_REASON,
   WORK_MERGED_PREFIX,
 } from "./links.js";
 export type {

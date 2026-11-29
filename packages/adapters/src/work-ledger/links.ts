@@ -26,6 +26,40 @@ const LIVE = [...WORK_ITEM_LIVE_STATES] as string[];
 
 /** Reason of a work item whose queue item he removed. */
 export const QUEUE_REMOVED_REASON = "removed from the queue by him";
+/**
+ * Fork (FORK.md 1.56, live 1129e D15): the mark his Stop leaves on the work its runs carried, in
+ * the stop's own transaction. The run-ended path reads it: his act, so the item is dropped
+ * quietly (or done when the ending judge reads the run's reply as done), never stalled.
+ */
+export const RUN_STOPPED_BY_OWNER_REASON = "stopped by him";
+
+/** He stopped these runs (the chat's Stop / a task's Stop): mark the live work they carried. */
+export async function noteRunsStoppedByOwner(
+  db: Db,
+  input: { spaceId: string; runIds: readonly string[] },
+): Promise<number> {
+  if (!input.runIds.length) return 0;
+  const runs = await db.run.findMany({
+    where: { spaceId: input.spaceId, id: { in: [...input.runIds] } },
+    select: { sourceMessageId: true },
+  });
+  const or = carriedBy(
+    input.runIds,
+    runs.flatMap((run) => (run.sourceMessageId ? [run.sourceMessageId] : [])),
+  );
+  if (!or.length) return 0;
+  const changed = await db.workItem.updateMany({
+    where: { spaceId: input.spaceId, state: { in: LIVE }, OR: or },
+    data: { stateReason: RUN_STOPPED_BY_OWNER_REASON },
+  });
+  if (changed.count)
+    getLogger().info("work.queue_linked", {
+      "work.action": "stopped",
+      "work.items": changed.count,
+    });
+  return changed.count;
+}
+
 /** Reason prefix of a work item whose queue item he merged into another one. */
 export const WORK_MERGED_PREFIX = "merged into: ";
 /** Reason prefix of a work item that waits for his answer on a brief card. */

@@ -10,6 +10,7 @@ import { forgetWorkEndingVerdicts, noteRunEnded } from "../work-ledger/ledger.js
 import {
   noteQueueItemsMerged,
   noteQueueItemsRemoved,
+  noteRunsStoppedByOwner,
   ownerAttentionItems,
 } from "../work-ledger/links.js";
 import { updateWork } from "../work-ledger/service.js";
@@ -480,6 +481,108 @@ describePostgres("inbox items follow their work and are re-read (PostgreSQL, 1.5
     expect((await stateOf(w, leftCard.id)).state).toBe("retired");
     expect(outcomes.find((row) => row.id === agentCard.id)?.basis).not.toBe("work_ended_by_owner");
     expect((await stateOf(w, agentCard.id)).state).toBe("open");
+  });
+
+  // FORK.md 1.56 (live 1129e D15): he stopped a run that waited on a card. His act, like a queue
+  // removal: its work is dropped (or done when the reply says done), with no chat line, no card
+  // and no digest entry; a run cancelled by anything else still goes the stall way.
+  it("live D15: his Stop of a waiting run drops its work quietly, never stalled", async () => {
+    const w = await world();
+    forgetWorkEndingVerdicts();
+    const longAgo = new Date(Date.now() - 20 * 60_000);
+    const stopRun = async (w: World, mark: boolean) => {
+      const asked = await say(w, "Log in to the dashboard and export the report");
+      const waiting = await run(w, "waiting_input", "user", asked.id);
+      const job = await work(w, {
+        state: "waiting_on_owner",
+        stateReason: "the agent asked him something",
+        stalledAt: null,
+        runId: waiting.id,
+        sourceMessageId: asked.id,
+      });
+      await system(async () => {
+        await prisma.run.update({
+          where: { id: waiting.id },
+          data: { status: "cancelled", completedAt: longAgo, updatedAt: longAgo },
+        });
+        if (mark)
+          await noteRunsStoppedByOwner(prisma, { spaceId: w.spaceId, runIds: [waiting.id] });
+      });
+      return job;
+    };
+    const w2 = await world();
+    const stopped = await stopRun(w, true);
+    const other = await stopRun(w2, false);
+    const botLines = () =>
+      system(() => prisma.message.count({ where: { threadId: w.threadId, role: "bot" } }));
+    const digest = () =>
+      system(async () => {
+        const rows = await prisma.$queryRaw<Array<{ count: bigint }>>`
+          SELECT count(*) AS count FROM "owner_digest_entries" WHERE "spaceId" = ${w.spaceId}`;
+        return Number(rows[0]?.count ?? 0);
+      });
+    const linesBefore = await botLines();
+    const digestBefore = await digest();
+    for (const space of [w.spaceId, w2.spaceId, w.spaceId])
+      await system(() => runWorkLedgerPass({ prisma, config: ledger }, space));
+    const attention = await system(() => ownerAttentionItems(prisma, { spaceId: w.spaceId }));
+    if (attention.length)
+      await system(() => ingestOwnerAttention({ prisma, config }, w.spaceId, attention));
+    const row = await system(() =>
+      prisma.workItem.findUniqueOrThrow({ where: { id: stopped.id } }),
+    );
+    expect(row.state).toBe("dropped");
+    expect(row.stateReason).toBe("stopped by him");
+    expect(row.stalledAt).toBeNull();
+    expect(row.stallToldAt).not.toBeNull();
+    expect(attention.some((entry) => JSON.stringify(entry).includes(stopped.id))).toBe(false);
+    const cards = await system(
+      () =>
+        prisma.$queryRaw<Array<{ count: bigint }>>`
+        SELECT count(*) AS count FROM "owner_inbox_items"
+         WHERE "spaceId" = ${w.spaceId} AND "workItemId" = ${stopped.id}`,
+    );
+    expect(Number(cards[0]?.count ?? 0)).toBe(0);
+    // The control: a run cancelled by something else (no mark) still ends as stalled.
+    const control = await system(() =>
+      prisma.workItem.findUniqueOrThrow({ where: { id: other.id } }),
+    );
+    expect(control.state).toBe("stalled");
+    // The stopped one said nothing: no chat line, no digest entry.
+    expect(await botLines()).toBe(linesBefore);
+    expect(await digest()).toBe(digestBefore);
+
+    // Done before he stopped it: the ending judge reads the reply as done.
+    const asked = await say(w, "Write the export summary");
+    const doneRun = await run(w, "waiting_input", "user", asked.id);
+    await say(w, "Done: the summary is in out/summary.md.", "bot", doneRun.id);
+    const doneJob = await work(w, {
+      state: "working",
+      stalledAt: null,
+      runId: doneRun.id,
+      sourceMessageId: asked.id,
+    });
+    await system(async () => {
+      await prisma.run.update({ where: { id: doneRun.id }, data: { status: "cancelled" } });
+      await noteRunsStoppedByOwner(prisma, { spaceId: w.spaceId, runIds: [doneRun.id] });
+    });
+    await system(() =>
+      noteRunEnded(
+        {
+          prisma,
+          config: ledger,
+          endingJudge: async () => ({
+            answer: { handled: "done", reported: true, confidence: 0.9, progress: "written" },
+            ms: 1,
+          }),
+        },
+        doneRun,
+        { status: "cancelled" },
+      ),
+    );
+    expect(
+      (await system(() => prisma.workItem.findUniqueOrThrow({ where: { id: doneJob.id } }))).state,
+    ).toBe("done_told");
   });
 
   it("live D11/D6/D5: a cancelled run's chat card goes, a removed queued task is dropped, an edited one is judged on his new words", async () => {

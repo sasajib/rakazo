@@ -3310,16 +3310,24 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   The re-check agrees: an open card whose work HE ended (`workEndedByOwner`: `done_told` "confirmed by him" /
   `dropped` "dropped by him") is retired with no judge (`inbox.rechecked basis=work_ended_by_owner`). The 1.54
   trigger is unchanged (it cannot tell who ended the work, so it keeps its guards for the other paths).
+  (D15) his Stop (`threads/stop`, the chat's or one task's; not a helper's) marks the live work its runs carried in
+  the stop's own transaction (`noteRunsStoppedByOwner`, `stateReason` "stopped by him"); `noteRunEnded` reads the
+  mark for a cancelled run: dropped (`stallToldAt` set: no chat line, no card, no digest entry), or done when the
+  ending judge reads the run's reply as done. A run cancelled by anything else (supersede, reconciler) still ends
+  as before (stalled, told).
 - **Files/seams:** `core/decisions/decision-policy.ts` (prompt, parse, resolve), `decisions/eval/decision-eval-set.json`,
   `ops/post-sync-check.py`, `decisions/inbox.ts`, `decisions/recheck.ts`, `apps/api/src/work/work-ledger.ts` (+ the
-  `inbox` option in `routes/threads.ts`, `routes/memory.ts`).
+  `inbox` option in `routes/threads.ts`, `routes/memory.ts`), `work-ledger/links.ts`, `work-ledger/ledger.ts`
+  (`noteRunEnded`), `apps/api/src/threads/thread-stop.ts` (`stopThreadRuns`).
 - **Migration:** none so far.
 - **Env:** none new.
 - **Guarding tests:** core `decisions.test.ts` ("asks him when the question is which task ..."), `inbox-retire.postgres`
-  ("live D12 ..."), api `work-ledger.postgres` ("done from the Work page retires the card ...").
+  ("live D12 ...", "live D15 ..."), api `work-ledger.postgres` ("done from the Work page retires the card ...").
 - **Live verify:** a new agent with no task that asks "which task should I start with?": `decision.judged must_ask
   basis=task_choice`, a card for him, no `message_bot` call. (D12) an agent asks on a card and waits; mark its work
   done on the Work page: the card retires at once ("you marked this done"), the run ends with one line.
+  (D15) Stop a run that waits on a card; 6 minutes later its work item is `dropped` "stopped by him", no "Work that
+  stopped moving" line, no new card, no digest entry.
 - **Likely upstream conflicts:** none upstream (fork files).
 
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)

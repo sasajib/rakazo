@@ -59,6 +59,7 @@ import {
   linkWorkItemToBrief,
   mergedRequestIds,
   QUEUE_REMOVED_REASON,
+  RUN_STOPPED_BY_OWNER_REASON,
 } from "./links.js";
 
 export interface WorkLedgerDeps {
@@ -953,6 +954,7 @@ export async function noteRunEnded(
     workstreamId: true,
     kind: true,
     briefId: true,
+    stateReason: true,
   } as const;
   const own = await prisma.workItem.findMany({
     where: {
@@ -1045,6 +1047,40 @@ export async function noteRunEnded(
     const withdrawn =
       facts.status === "cancelled" && (await removedFromQueue(prisma, item.sourceMessageId));
     if (withdrawn) decision = { state: "dropped", reason: QUEUE_REMOVED_REASON, result: false };
+    // Fork (FORK.md 1.56, live 1129e D15): he stopped the run (his Stop marked the item in the
+    // same transaction). His act, like a queue removal: dropped, quietly; done only when the
+    // ending judge reads the run's reply as done.
+    const stopped =
+      !withdrawn &&
+      facts.status === "cancelled" &&
+      item.stateReason === RUN_STOPPED_BY_OWNER_REASON;
+    if (stopped) {
+      const read = evidence?.reply
+        ? await judgeItemEnding(
+            deps,
+            run,
+            {
+              key: item.sourceMessageId ?? item.id,
+              title: item.title,
+              request: await requestText(prisma, item).catch(() => ""),
+            },
+            { replyText: facts.replyText },
+          )
+        : ("off" as const);
+      const asDone = decideWorkEnding({
+        status: "completed",
+        judged: read,
+        hasReply: Boolean(evidence?.reply),
+        carriedOn: false,
+        othersWorking: false,
+        waitingOnPerson: false,
+        doneMinConfidence: config.doneMinConfidence,
+      });
+      decision =
+        asDone.state === "done_told" || asDone.state === "done_untold"
+          ? asDone
+          : { state: "dropped", reason: RUN_STOPPED_BY_OWNER_REASON, result: false };
+    }
     // The agent's own "done" is only ever upgraded to told, never reopened by the judge.
     if (item.state === "done_untold" && decision.state !== "done_told") continue;
     // An orphan the run did not touch stays exactly as it was (stalled stays stalled).
@@ -1089,7 +1125,7 @@ export async function noteRunEnded(
         ...(decision.state === "stalled" ? { stalledAt: now } : { stalledAt: null }),
         ...(closed ? { closedAt: now } : {}),
         // His own act: nothing to tell him.
-        ...(withdrawn ? { stallToldAt: now } : {}),
+        ...(withdrawn || stopped ? { stallToldAt: now } : {}),
       },
     });
     if (changed.count === 0) continue;

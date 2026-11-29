@@ -291,7 +291,8 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # live fixes 1129e (1.56): WHAT to do is his (picks_task), the repeat check counts only
             # runs after its own message
             ("picks_task", 1), ("task_choice", 1),
-            ("retireCardsOfOwnerEndedWork(", 2), ("work_ended_by_owner", 1)]
+            ("retireCardsOfOwnerEndedWork(", 2), ("work_ended_by_owner", 1),
+            ("noteRunsStoppedByOwner(", 2), ("RUN_STOPPED_BY_OWNER_REASON", 2)]
 results = []
 
 

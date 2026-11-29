@@ -3,6 +3,7 @@ import {
   cancelComputerRunWork,
   cancelQueuedHelpersInTransaction,
   disarmOpenWorkInTransaction,
+  noteRunsStoppedByOwner,
   returnHelperOutcome,
   screenLeaseIdForRun,
   stopThreadShellJobs,
@@ -51,10 +52,20 @@ export async function stopThreadRuns(
   /** Fork (FORK.md 1.48): stop only this task of the chat (the queue strip's per-task Stop). */
   onlyRunId?: string,
 ) {
-  const stop = await deps.prisma.$transaction(
-    cancelThreadRuns(actor, target, undefined, helperMessageId, onlyRunId),
-    THREAD_LOCK_TRANSACTION_OPTIONS,
-  );
+  const stop = await deps.prisma.$transaction(async (tx) => {
+    const stopped = await cancelThreadRuns(
+      actor,
+      target,
+      undefined,
+      helperMessageId,
+      onlyRunId,
+    )(tx);
+    // Fork (FORK.md 1.56, live 1129e D15): his Stop is his decision about the work those runs
+    // carried: the run-ended path drops it quietly instead of calling it stalled.
+    if (!helperMessageId)
+      await noteRunsStoppedByOwner(tx, { spaceId: actor.spaceId, runIds: stopped.runIds });
+    return stopped;
+  }, THREAD_LOCK_TRANSACTION_OPTIONS);
   await finishThreadStop(deps, actor, target, stop);
   if (!helperMessageId && !onlyRunId) await stopThreadJobs(deps, target.threadId);
 }
