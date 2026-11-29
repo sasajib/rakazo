@@ -181,6 +181,8 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("knowledgeVaultProcedures", 2), ("KnowledgeVaultSection", 2), ("KNOWLEDGE_VAULT_PATH", 4),
             # the note as a whole is embedded too and blended into the section's score
             ("noteEmbeddingText(", 2), ("noteSimilarities(", 2), ("KNOWLEDGE_NOTE_WEIGHT", 1),
+            # a words-only hit is scored by the share of the query it covers (1.44 follow-up, live 1129b D1)
+            ("wordsOnlyScore(", 2), ("WORDS_MIN_COVERAGE", 1), ("WEAK_MEANING_MARGIN", 1),
             # routing follow-ups (1.43): a routed addition's item is closed by the run that took and did
             # it; one acknowledgement per addition; side/concurrent runs see the other tasks' progress
             # and the answers already given; the judge reads a bounded input, starts early, hedges

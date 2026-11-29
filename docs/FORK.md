@@ -2029,7 +2029,8 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `noteSimilarities` for the candidate notes; a note without a note vector keeps its section's cosine), and a
   section whose blended score falls under 0.45 is no meaning hit (it can still be listed by its words), so one
   long note's many sections cannot outrank a note that is about the question; score = that + up to 0.03 for
-  words, a words-only chunk 0.44 + bonus; one result per note `{path, title, heading, excerpt, score, similarity?, match}` and
+  the share of the query's words it holds; a words-only chunk is scored by what it covers (follow-up below), not
+  by a constant; one result per note `{path, title, heading, excerpt, score, similarity?, match}` and
   "cite the notes you use by path". `knowledge_read {path, heading?}`: whole note or one section (sub-sections
   included), cut with a note. `knowledge_write {path, content, mode: create|append, title?}`: create = O_EXCL (never
   overwrites), lowercase-hyphen file name, existing folder spelling kept, SCHEMA.md frontmatter added when missing
@@ -2049,6 +2050,27 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `describeToolActivity`, `knowledge_import` sequential; no `builtinParameters` entry (the declared schema is used).
   Byte cost: +1_940 listed bytes per run in a vault Space (856 read-only), 0 elsewhere (`builtin-tool-bridge.test.ts`
   cap 1_990 / 900 on top of the owner chat's 49_983; the owner-chat cap 50_040 is unchanged).
+- **Item 3 follow-up, ranking of word hits (live test 1129b D1; `search.ts` `wordsOnlyScore`, `WORDS_ONLY_FULL`,
+  `WORDS_MIN_COVERAGE`, `WEAK_MEANING_MARGIN`; `store.ts` `keywordSearch`):** found live: a words-only chunk scored
+  0.44-0.47 from any one shared word ("how", "Starter"), the same band as weak true meaning hits (0.45-0.50), so
+  noise sat above or instead of them and an unrelated question still listed notes. Now `keywordSearch` returns per
+  chunk its `coverage` = the share of the query's stemmed words it holds, each weighted `ln(1 + N / (0.5 + df))`
+  (N chunks in scope, df chunks holding the word; stop words drop out; a word the vault lacks counts in full against
+  the chunk; a title/heading close in spelling counts its trigram closeness) and `rarity` = `ln(N/df)/ln(N)` of its
+  rarest query word. A words-only chunk scores `0.6 x coverage x (0.5 + 0.5 x rarity)` (an exact rare name ~0.55-0.6,
+  first; one common word of a long question a few hundredths) and is not listed beside meaning results under
+  coverage 0.3 (with no vector, words alone, every hit is listed). A meaning hit scores `max(blended, that)` + up
+  to 0.03 x coverage, so with equal words the meaning hit is first. A section up to 0.05 under the 0.45 floor
+  (blended) counts as `both` when it also holds at least 0.1 of the query's words (two weak signals that agree;
+  an unrelated question's nearest note sits in the same band but shares no rare word). No env key, no migration
+  (three more reads inside the one keyword query). Eval on the vault copy (`search-eval.postgres.test.ts`, now 15
+  + 16 paraphrases incl. the live test's five, 5 exact names, 3 + 6 unrelated questions; before -> after): original
+  15 hit@1 12 -> 12, hit@3 13 -> 14; new 16 hit@1 8 -> 10, hit@3 11 -> 11; exact 4/5 -> 4/5; unrelated returning a
+  note by meaning 0 -> 0, notes listed for the 9 unrelated questions 20 -> 0; questions with a words-only result
+  above or instead of the right note 7 -> 2; p90 74-88 -> 76-84 ms. Not fixed by it: a literal paraphrase whose right note
+  is under the floor and shares no word with it (two of the live test's three: 0.431 and 0.425, while an unrelated
+  question's nearest note reaches 0.431) still returns without that note; agents get round it with a second wording.
+  Tests: `search.test.ts` (6), `indexer.postgres.test.ts` (coverage/rarity from the real query).
 - **Item 4, agent behaviour:** the skill text ships as `ops/knowledge-vault/knowledge-vault.SKILL.md` (search before
   research/writing/decisions and cite paths; save results, decisions, lessons as short linked notes at the end,
   append when a note exists; folders; never secrets; skip small talk). The deployer seeds and pins it once with

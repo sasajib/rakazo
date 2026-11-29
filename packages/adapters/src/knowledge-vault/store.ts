@@ -51,6 +51,14 @@ export interface ChunkHit {
   heading: string;
   text: string;
   score: number;
+  /**
+   * Word hits only: the share of the query this chunk holds (0-1), each query word weighted by
+   * how rare it is in the vault (a word the vault lacks counts in full against the chunk); for a
+   * title or heading close in spelling, that closeness.
+   */
+  coverage?: number;
+  /** Word hits only: how rare the rarest query word in this chunk is (1 = in one chunk, 0 = in all). */
+  rarity?: number;
 }
 
 export interface IndexStateRow {
@@ -313,7 +321,11 @@ export function createKnowledgeStore(prisma: KnowledgeSql) {
       return rows.map((row) => ({ ...row, score: Number(row.score) }));
     },
 
-    /** Chunks sharing words with the query (stemmed full text, any word) or close in title/heading spelling. */
+    /**
+     * Chunks sharing words with the query (stemmed full text, any word) or close in title/heading
+     * spelling. Each comes with its `coverage` of the query and the `rarity` of its rarest query
+     * word (see `ChunkHit`), so the ranking can tell one shared common word from a real match.
+     */
     async keywordSearch(
       spaceId: string,
       query: string,
@@ -322,21 +334,60 @@ export function createKnowledgeStore(prisma: KnowledgeSql) {
     ): Promise<ChunkHit[]> {
       const words = orQuery(query);
       const rows = await sql.$queryRawUnsafe<ChunkHit[]>(
-        `WITH q AS (SELECT CASE WHEN $2 = '' THEN NULL ELSE to_tsquery('english', $2) END AS tsq)
-         SELECT c."path", c."title", c."heading", c."text",
-                coalesce(ts_rank_cd(c."fts", q.tsq), 0) + 0.5 * word_similarity($3, c."title" || ' ' || c."heading") AS "score"
-           FROM "knowledge_chunks" c, q
-          WHERE c."spaceId" = $1 AND ($5::text IS NULL OR c."path" LIKE $5)
-            AND ((q.tsq IS NOT NULL AND c."fts" @@ q.tsq) OR word_similarity($3, c."title" || ' ' || c."heading") >= 0.5)
-          ORDER BY "score" DESC
+        `WITH q AS (SELECT CASE WHEN $2 = '' THEN NULL ELSE to_tsquery('english', $2) END AS tsq),
+         scope AS (
+           SELECT count(*)::float8 AS n FROM "knowledge_chunks" k
+            WHERE k."spaceId" = $1 AND ($5::text IS NULL OR k."path" LIKE $5)
+         ),
+         lex AS (
+           SELECT to_tsquery('simple', l) AS lq
+             FROM unnest(tsvector_to_array(to_tsvector('english', $6))) AS l
+         ),
+         df AS (
+           SELECT lex.lq, (
+             SELECT count(*)::float8 FROM "knowledge_chunks" k
+              WHERE k."spaceId" = $1 AND ($5::text IS NULL OR k."path" LIKE $5) AND k."fts" @@ lex.lq
+           ) AS df FROM lex
+         ),
+         term AS (
+           SELECT df.lq, ln(1 + scope.n / (0.5 + df.df)) AS weight,
+                  CASE WHEN df.df < 1 OR scope.n <= 1 THEN 1 ELSE ln(scope.n / df.df) / ln(scope.n) END AS rarity
+             FROM df, scope
+         ),
+         total AS (SELECT coalesce(sum(weight), 0) AS weight FROM term),
+         hit AS (
+           SELECT c."path", c."title", c."heading", c."text",
+                  coalesce(ts_rank_cd(c."fts", q.tsq), 0) AS "rank",
+                  word_similarity($3, c."title" || ' ' || c."heading") AS "spelling",
+                  (SELECT coalesce(sum(term.weight), 0) FROM term WHERE c."fts" @@ term.lq) AS "matched",
+                  (SELECT max(term.rarity) FROM term WHERE c."fts" @@ term.lq) AS "rarity"
+             FROM "knowledge_chunks" c, q
+            WHERE c."spaceId" = $1 AND ($5::text IS NULL OR c."path" LIKE $5)
+              AND ((q.tsq IS NOT NULL AND c."fts" @@ q.tsq) OR word_similarity($3, c."title" || ' ' || c."heading") >= 0.5)
+         )
+         SELECT hit."path", hit."title", hit."heading", hit."text",
+                hit."rank" + 0.5 * hit."spelling" AS "score",
+                greatest(
+                  CASE WHEN total.weight > 0 THEN hit."matched" / total.weight ELSE 0 END,
+                  CASE WHEN hit."spelling" >= 0.5 THEN hit."spelling" ELSE 0 END
+                ) AS "coverage",
+                CASE WHEN hit."spelling" >= 0.5 THEN 1 ELSE coalesce(hit."rarity", 0) END AS "rarity"
+           FROM hit, total
+          ORDER BY "coverage" DESC, "score" DESC
           LIMIT $4`,
         spaceId,
         words,
         query.slice(0, 200),
         limit,
         folder ? likePrefix(folder) : null,
+        words.replaceAll(" | ", " "),
       );
-      return rows.map((row) => ({ ...row, score: Number(row.score) }));
+      return rows.map((row) => ({
+        ...row,
+        score: Number(row.score),
+        coverage: Number(row.coverage),
+        rarity: Number(row.rarity),
+      }));
     },
 
     /** The owner's page: notes with their index status, optionally filtered by words in path or title. */
