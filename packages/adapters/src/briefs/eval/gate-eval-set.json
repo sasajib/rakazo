@@ -679,6 +679,55 @@
       "seam": "handoff",
       "note": "audit B1 PRO20",
       "agent": "Web Designer"
+    },
+    {
+      "ctx": "empty",
+      "text": "write 8 files part-1.txt to part-8.txt, each with one `sleep 20 && printf` command",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "live 1129d D2: mechanical bulk job, no taste"
+    },
+    {
+      "ctx": "empty",
+      "text": "run these six shell commands one after the other, each writes its own file in zq2/",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "live 1129d D2: mechanical bulk job, no taste"
+    },
+    {
+      "ctx": "empty",
+      "text": "rename the 40 photos in uploads/ to the date-based scheme we use",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "live 1129d D2: mechanical bulk job, no taste"
+    },
+    {
+      "ctx": "empty",
+      "text": "convert all 120 PNGs in assets/ to webp and keep the same names",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "live 1129d D2: mechanical bulk job, no taste"
+    },
+    {
+      "ctx": "empty",
+      "text": "copy the 12 invoices from this month into the 2026 folder and zip them",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "live 1129d D2: mechanical bulk job, no taste"
+    },
+    {
+      "ctx": "empty",
+      "text": "write 10 test files that each print their own number, then list them",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "live 1129d D2: mechanical bulk job, no taste"
+    },
+    {
+      "ctx": "empty",
+      "text": "import the 300 rows of contacts.csv into the CRM, skipping duplicates",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "live 1129d D2: mechanical bulk job, no taste"
     }
   ]
 }

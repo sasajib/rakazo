@@ -36,13 +36,21 @@ describe("brief gate rule (fork 1.49)", () => {
     // Taste-heavy or large with nothing covering it: his to lock.
     expect(verdict({ effort: "medium", taste: "high" })).toBe("owner_brief");
     expect(verdict({ effort: "large", taste: "some" })).toBe("owner_brief");
-    expect(verdict({ effort: "large", taste: "none" })).toBe("owner_brief");
+    expect(verdict({ effort: "large", taste: "none", outward: true })).toBe("owner_brief");
+    // Live 1129d (D2): size alone is not taste. A large mechanical job (the scripted 8-file job)
+    // is the agent's brief, and a reading at the old 0.6 bar is not sure enough for his.
+    expect(verdict({ effort: "large", taste: "none" })).toBe("self_brief");
+    expect(verdict({ effort: "large", taste: "high", confidence: 0.6 })).toBe("self_brief");
+    expect(verdict({ effort: "large", taste: "high", confidence: 0.8 })).toBe("owner_brief");
   });
 
   it("the thresholds are settings", () => {
     const large = read({ effort: "large", taste: "none" });
     expect(decideBriefGate({ judged: large, thresholds: { largeNeedsOwner: false } }).verdict).toBe(
       "self_brief",
+    );
+    expect(decideBriefGate({ judged: large, thresholds: { largeNeedsOwner: true } }).verdict).toBe(
+      "owner_brief",
     );
     // Large and outward, or large with taste in it, stays his whatever that switch says.
     expect(

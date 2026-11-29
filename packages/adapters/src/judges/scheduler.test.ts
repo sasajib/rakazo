@@ -255,3 +255,14 @@ describe("judge scheduler (FORK.md 1.52)", () => {
     await Promise.all(calls.map((call) => call.result));
   });
 });
+
+describe("live 1129d N6: a call that hit its limit", () => {
+  it("is told as timeout, not ran", async () => {
+    const { judgeResultTimedOut } = await import("./scheduler.js");
+    expect(judgeResultTimedOut("timeout")).toBe(true);
+    expect(judgeResultTimedOut({ answer: "timeout", ms: 20_002 })).toBe(true);
+    expect(judgeResultTimedOut({ answer: { verdict: "none" }, ms: 5 })).toBe(false);
+    expect(judgeResultTimedOut("error")).toBe(false);
+    expect(judgeResultTimedOut(undefined)).toBe(false);
+  });
+});
