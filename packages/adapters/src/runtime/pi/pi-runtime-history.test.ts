@@ -458,6 +458,41 @@ describe("replaying an earlier reply's tool steps", () => {
     expect(messages.find((message) => message.role === "toolResult")?.content).toEqual(text(saved));
   });
 
+  it("live 1129d D1: a replayed question gives the card's answer, not a bare Done.", () => {
+    const asked = (content: string) =>
+      toHistory(
+        [
+          {
+            ...toolReply,
+            content,
+            segments: [
+              {
+                steps: [
+                  {
+                    label: "Ask user",
+                    tool: "ask_user",
+                    count: 1,
+                    calls: [{ arguments: '{"question":"Pay the fee?"}' }],
+                    outcomes: { succeeded: 1 },
+                  },
+                ],
+              },
+              { text: "Waiting on you." },
+            ],
+          },
+        ],
+        "",
+        undefined,
+        new Set([...OFFERED, "ask_user"]),
+      ).find((message) => message.role === "toolResult")?.content;
+    expect(asked("Pay the fee?\nA. Pay\nB. Do not pay\nAnswer: Do not pay")).toEqual(
+      text("The person answered on the card: Do not pay"),
+    );
+    expect(JSON.stringify(asked("Pay the fee?\nA. Pay\nB. Do not pay"))).toContain(
+      "on that card in this chat",
+    );
+  });
+
   it("says in its result when a replayed call's tool is not offered now", () => {
     const [, result] = toHistory([toolReply], "", undefined, new Set(["read_file"]));
     expect(result).toMatchObject({

@@ -744,6 +744,81 @@ describe("paused turn context", () => {
       await model.close();
     }
   });
+  // Live fix 1129d (D1): two other tasks ran in the chat while the run waited on its card.
+  // Replayed after the answer, their messages are the newest request and the answer is buried;
+  // the assembly marks them as represented (resume-other-tasks.ts), so the turn ends on it.
+  it("resumes on the answer when other tasks ran in the chat meanwhile", async () => {
+    const side = [
+      { id: "side-1", role: "user" as const, content: "write zorblax-tails.txt" },
+      { id: "side-1-reply", role: "assistant" as const, content: "Wrote zorblax-tails.txt." },
+      { id: "side-2", role: "user" as const, content: "write zorblax-wings.txt" },
+      { id: "side-2-reply", role: "assistant" as const, content: "Wrote zorblax-wings.txt." },
+    ];
+    for (const leaveOut of [false, true]) {
+      let capture: (() => string) | undefined;
+      let last: unknown;
+      let all = "";
+      const model = await startModelEmulator({
+        steps: [
+          {
+            expect() {},
+            response: {
+              type: "tool",
+              id: "question",
+              name: "ask_user",
+              arguments: { question: "Pay the fee?", options: ["Pay", "Do not pay"] },
+            },
+          },
+          {
+            expect(request) {
+              last = request.messages.at(-1);
+              all = JSON.stringify(request.messages);
+            },
+            response: { type: "text", text: "Not paying, as you chose." },
+          },
+        ],
+      });
+      const request: AgentRunRequest = {
+        runId: `fixture-side-tasks-${leaveOut}`,
+        botId: "fixture-bot",
+        threadId: "fixture-thread",
+        instructions: "Complete fixtures.",
+        prompt: "Pay the fictional fee?",
+        history: [],
+        model: model.model,
+        tools: builtinAgentTools.filter((tool) => tool.name === "ask_user"),
+        onCheckpoint: async (snapshot) => {
+          capture = snapshot;
+        },
+        executeTool: vi.fn(async () => ({ ok: true })),
+      };
+      try {
+        await collect(new PiAgentRuntime().run(request));
+        await collect(
+          new PiAgentRuntime().run({
+            ...request,
+            history: side,
+            turnCheckpoint: capture!(),
+            resumeToolResult: {
+              ...(leaveOut ? { historyMessageIds: side.map((entry) => entry.id) } : {}),
+              content: [{ type: "text", text: "Selected choice choice-2: Do not pay" }],
+            },
+          }),
+        );
+        if (leaveOut) {
+          expect(last).toMatchObject({ role: "tool", tool_call_id: "question" });
+          expect(JSON.stringify(last)).toContain("Do not pay");
+          expect(all).not.toContain("zorblax-tails");
+        } else {
+          // The cause: the other task's request is the last thing the model reads.
+          expect(JSON.stringify(last)).toContain("zorblax-wings");
+        }
+        model.assertComplete();
+      } finally {
+        await model.close();
+      }
+    }
+  });
   it("labels the person's message claimed on resume in a group, and not in a direct chat", async () => {
     for (const group of [true, false]) {
       let capture: (() => string) | undefined;

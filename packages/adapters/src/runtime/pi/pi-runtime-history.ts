@@ -125,15 +125,35 @@ function replayedArguments(json: string | undefined): ToolCall["arguments"] {
 /** How long a quote of the bot's own words after an image may be. */
 const WORDS_AFTER_IMAGE_MAX_CHARS = 300;
 
+/**
+ * Live fix 1129d (D1): a question the run put on a card keeps no result in its step; its answer
+ * is on the card, which this reply's text form carries as "Answer: ..." lines (attachments.ts).
+ * Replayed as a bare "Done.", a later run read it as answered with nothing.
+ */
+const ASKED_ON_A_CARD: ReadonlySet<string> = new Set(["ask_user", "request_takeover"]);
+function cardAnswers(content: string): string[] {
+  return [...content.matchAll(/\nAnswer: ([^\n]+)/g)].map((match) => match[1]!.trim());
+}
+
 function replayedResult(
   step: HistoryStep,
   call: NonNullable<HistoryStep["calls"]>[number],
   wordsAfter: string,
+  cardAnswer?: () => string | undefined,
 ): { text: string; isError: boolean } {
   const outcome = toolStepOutcomeText(step);
   // A call in a step with mixed outcomes says itself whether it failed.
   const isError = call.failed === true || outcome === "failed" || outcome === "stopped";
   const ended = outcome ? `${outcome.charAt(0).toUpperCase()}${outcome.slice(1)}.` : "Done.";
+  if ((typeof call.result !== "string" || !call.result) && cardAnswer && !isError) {
+    const answer = cardAnswer();
+    return {
+      text: answer
+        ? `The person answered on the card: ${answer}`
+        : "Put to the person on a card; its answer, if he gave one, is on that card in this chat.",
+      isError,
+    };
+  }
   if (typeof call.result !== "string" || !call.result) return { text: ended, isError };
   // A saved result replays as saved; this only holds one saved any other way to the same size.
   if (!call.result.includes(IMAGE_NOT_KEPT))
@@ -189,6 +209,8 @@ function replayedToolReply(
     .slice(0, 16)}`;
   const shown = new Set(replayedSteps(segments));
   const wordsAfter = wordsAfterSteps(segments);
+  const answers = cardAnswers(m.content ?? "");
+  const nextAnswer = () => answers.shift();
   // The run hydrates at most the most recent kept screenshot; it goes back on the call that took it.
   const screenshot = toPiImages(m.images)[0];
   const lastImageCall = [...segments]
@@ -244,7 +266,12 @@ function replayedToolReply(
       );
       for (const [index, call] of toolCalls.entries()) {
         const stored = kept[index]!;
-        const result = replayedResult(step, stored, wordsAfter.get(step) ?? "");
+        const result = replayedResult(
+          step,
+          stored,
+          wordsAfter.get(step) ?? "",
+          ASKED_ON_A_CARD.has(name) ? nextAnswer : undefined,
+        );
         const seen = screenshot && stored === lastImageCall;
         messages.push({
           role: "toolResult",
