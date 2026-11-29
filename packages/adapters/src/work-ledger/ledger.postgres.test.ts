@@ -163,6 +163,36 @@ describePostgres("work ledger (PostgreSQL)", () => {
   const item = (messageId: string) =>
     system(() => prisma.workItem.findUnique({ where: { sourceMessageId: messageId } }));
 
+  // FORK.md 1.56 (live 1129e D13): he edited the queued task before its (late) intake judge
+  // answered; the item is written with his new words, not the judge's title of the first ones.
+  it("live D13: an intake written after a queue edit takes the edited words", async () => {
+    const w = await world();
+    const text = "Write zq-a.txt with line aa via shell";
+    const message = await say(w, text);
+    const queued = await run(w, { status: "queued", trigger: "user", sourceMessageId: message.id });
+    await system(async () => {
+      await prisma.task.update({
+        where: { id: queued.taskId },
+        data: { prompt: "Write zq-a-edited.txt with line bb via shell" },
+      });
+      await prisma.message.update({ where: { id: message.id }, data: { queueState: "edited" } });
+    });
+    await system(() =>
+      recordWorkFromMessage(deps(task("Write zq-a.txt with line aa via shell")), {
+        ...w,
+        messageId: message.id,
+        text,
+        runIds: [queued.id],
+      }),
+    );
+    const row = await item(message.id);
+    expect(row?.title).toContain("zq-a-edited.txt");
+    expect(row?.runId).toBe(queued.id);
+    // Not edited: the judge's title stands.
+    const plain = await give(w, "Write zq-c.txt", deps(task("Write the zq-c file")));
+    expect((await item(plain.message.id))?.title).toBe("Write the zq-c file");
+  });
+
   it("keeps an item for a task, with a title and a workstream; nothing for chat; once per message", async () => {
     const w = await world();
     const first = await give(

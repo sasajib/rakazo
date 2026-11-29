@@ -31,6 +31,7 @@ import {
   ROUTED_ITEM_NOTE_TAG,
   routedItemNotes,
   TALK_RUN_TRIGGER,
+  taskTitle,
   WORK_ITEM_LIVE_STATES,
   workEndingInput,
   workIntakeInput,
@@ -571,7 +572,7 @@ export async function recordWorkFromMessage(
     return { tracked: false, basis: decision.basis };
   }
   const answer = typeof judged.answer === "string" ? undefined : judged.answer;
-  const title = (decision.basis !== "unjudged" && answer?.title) || fallbackWorkTitle(text);
+  let title = (decision.basis !== "unjudged" && answer?.title) || fallbackWorkTitle(text);
   const now = message.backfill?.at ?? new Date();
   if (message.dryRun)
     return { tracked: true, basis: decision.basis, itemId: "", created: false, title };
@@ -623,6 +624,16 @@ export async function recordWorkFromMessage(
   // Fork (FORK.md 1.54, live D6): he removed the message from the queue while its intake was
   // read: kept, as dropped by him (nothing to remind anyone of, nothing to tell him).
   const withdrawn = await removedFromQueue(prisma, message.messageId);
+  // Fork (FORK.md 1.56, live 1129e D13): he edited the waiting task while its intake was read:
+  // the item says his new words (the edit's own update found no item to change yet). An
+  // addition's edit rewrites its message itself, so its text is already the new one.
+  const edited =
+    !withdrawn && !attached && runId
+      ? await editedRequest(prisma, { runId, sourceMessageId: message.messageId }).catch(
+          () => undefined,
+        )
+      : undefined;
+  if (edited) title = taskTitle(edited).slice(0, 140);
   let itemId: string;
   try {
     const item = await prisma.workItem.create({

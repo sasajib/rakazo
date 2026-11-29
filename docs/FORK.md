@@ -3315,6 +3315,10 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   mark for a cancelled run: dropped (`stallToldAt` set: no chat line, no card, no digest entry), or done when the
   ending judge reads the run's reply as done. A run cancelled by anything else (supersede, reconciler) still ends
   as before (stalled, told).
+  (D13) the intake (`recordWorkFromMessage`) reads the message's `queueState` at write time: a task he edited while
+  its intake judge was still reading is written with the edited brief's title (`editedRequest` + `taskTitle`), not
+  the judge's title of his first words (the edit's own update in `editQueueItem` found no item yet). Additions are
+  untouched (their edit rewrites the message itself).
 - **Files/seams:** `core/decisions/decision-policy.ts` (prompt, parse, resolve), `decisions/eval/decision-eval-set.json`,
   `ops/post-sync-check.py`, `decisions/inbox.ts`, `decisions/recheck.ts`, `apps/api/src/work/work-ledger.ts` (+ the
   `inbox` option in `routes/threads.ts`, `routes/memory.ts`), `work-ledger/links.ts`, `work-ledger/ledger.ts`
@@ -3322,12 +3326,13 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Migration:** none so far.
 - **Env:** none new.
 - **Guarding tests:** core `decisions.test.ts` ("asks him when the question is which task ..."), `inbox-retire.postgres`
-  ("live D12 ...", "live D15 ..."), api `work-ledger.postgres` ("done from the Work page retires the card ...").
+  ("live D12 ...", "live D15 ..."), `work-ledger/ledger.postgres` ("live D13 ..."), api `work-ledger.postgres` ("done from the Work page retires the card ...").
 - **Live verify:** a new agent with no task that asks "which task should I start with?": `decision.judged must_ask
   basis=task_choice`, a card for him, no `message_bot` call. (D12) an agent asks on a card and waits; mark its work
   done on the Work page: the card retires at once ("you marked this done"), the run ends with one line.
   (D15) Stop a run that waits on a card; 6 minutes later its work item is `dropped` "stopped by him", no "Work that
   stopped moving" line, no new card, no digest entry.
+  (D13) queue a task behind a running one and edit it within 3 s: the Work page shows the edited title.
 - **Likely upstream conflicts:** none upstream (fork files).
 
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
