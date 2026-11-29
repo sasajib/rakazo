@@ -51,7 +51,13 @@ async function writeContext(ctx: RunContext, root: string): Promise<WriteContext
     ctx.deps.prisma as unknown as Parameters<typeof postgresVaultLock>[0],
   );
   const lock: VaultLock = (key, fn) => processLock(key, () => crossProcess(key, fn));
-  return { root, lock, author: `agent ${ctx.bot.name}`, today: todayIn(timeZone) };
+  return {
+    root,
+    lock,
+    author: `agent ${ctx.bot.name}`,
+    today: todayIn(timeZone),
+    run: ctx.runId,
+  };
 }
 
 /** Index what was just written in the background, so the next search finds it; never awaited. */

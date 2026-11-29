@@ -70,6 +70,8 @@ export interface WriteContext {
   author: string;
   /** YYYY-MM-DD in the owner's time zone. */
   today: string;
+  /** The run that writes, when there is one: its appends to one note in a day share one log.md entry. */
+  run?: string;
 }
 
 export const MANAGED_FILES = VAULT_META_FILES;
@@ -246,6 +248,26 @@ async function bumpUpdated(file: string, today: string) {
   }
 }
 
+/**
+ * Appends of one run to one note on one day that already have their log.md entry (this process;
+ * bounded). The log is "what was done", and seventeen one-line appends of a run are one action.
+ */
+const loggedAppends = new Set<string>();
+const LOGGED_APPENDS_MAX = 2_000;
+
+/** True the first time `context.run` appends to `relative` on `context.today`; always without a run. */
+export function firstAppendOfRun(context: WriteContext, relative: string): boolean {
+  if (!context.run) return true;
+  const key = [context.root, context.run, context.today, relative].join("\u0000");
+  if (loggedAppends.has(key)) return false;
+  if (loggedAppends.size >= LOGGED_APPENDS_MAX) {
+    const oldest = loggedAppends.values().next().value;
+    if (oldest !== undefined) loggedAppends.delete(oldest);
+  }
+  loggedAppends.add(key);
+  return true;
+}
+
 /** Appends one entry to log.md (`## [YYYY-MM-DD] action | subject` + bullet lines). */
 export async function appendLog(
   context: WriteContext,
@@ -277,8 +299,40 @@ const INDEX_SECTIONS: Record<string, string> = {
 };
 
 /**
- * Lists a new note in index.md: under its type's section when there is one (the file is
- * re-written only if nobody changed it since it was read), else as one appended line.
+ * How the vault's own index lines name a note: "bare" (`[[name]]`, Obsidian's short form) when
+ * most list lines link without a folder, "path" (`[[folder/name]]`) when most carry one, undefined
+ * when the index has no such line yet. Only list items that start with a wikilink count.
+ */
+export function indexLinkStyle(index: string): "bare" | "path" | undefined {
+  let bare = 0;
+  let withFolder = 0;
+  for (const match of index.matchAll(/^[ \t]*[-*+][ \t]+\[\[([^\]|#]+)/gm)) {
+    if (match[1]?.includes("/")) withFolder += 1;
+    else bare += 1;
+  }
+  if (!bare && !withFolder) return undefined;
+  return bare > withFolder ? "bare" : "path";
+}
+
+/**
+ * A count the index keeps of its pages ("Total pages: 11", "Total notes = 4") in the lines above
+ * its first section, raised by `added`. Only the number changes; without such a header, nothing.
+ */
+export function bumpIndexCount(index: string, added = 1): string {
+  const firstSection = /^## /m.exec(index)?.index ?? index.length;
+  const head = index.slice(0, firstSection);
+  const match = /\b(total[ \t]+(?:pages|notes|entries|files)[ \t]*[:=][ \t]*)(\d+)/i.exec(head);
+  if (!match?.[1] || !match[2]) return index;
+  const at = match.index + match[1].length;
+  return `${index.slice(0, at)}${Number(match[2]) + added}${index.slice(at + match[2].length)}`;
+}
+
+/**
+ * Lists a new note in index.md: under its type's section when there is one, else as a last line;
+ * the link written the way the index's own lines are (`indexLinkStyle`; `[[folder/name]]` when it
+ * has none, or when the short name is already taken by another line), and a page count in the
+ * header raised by one. Nothing else in the file changes. The file is re-written only if nobody
+ * changed it since it was read; else the line is appended (one O_APPEND write, count left alone).
  */
 export async function addToIndex(
   context: WriteContext,
@@ -288,7 +342,7 @@ export async function addToIndex(
 ) {
   const index = await resolveInVault(context.root, "index.md", { write: true });
   const name = relative.replace(/\.md$/i, "");
-  const line = `- [[${name}]] - ${summary.replace(/\s+/g, " ").slice(0, 160)}`;
+  const short = name.split("/").pop() ?? name;
   await context.lock("index.md", async () => {
     let before: string;
     try {
@@ -296,19 +350,30 @@ export async function addToIndex(
     } catch {
       return;
     }
-    if (before.includes(`[[${name}]]`)) return;
+    const linked = (target: string) =>
+      new RegExp(
+        `\\[\\[${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[|#][^\\]]*)?\\]\\]`,
+      ).test(before);
+    if (linked(name)) return;
+    // The short form names this note only while no other line uses it.
+    const link = indexLinkStyle(before) === "bare" && !linked(short) ? short : name;
+    const line = `- [[${link}]] - ${summary.replace(/\s+/g, " ").slice(0, 160)}`;
     const section = INDEX_SECTIONS[type];
     const heading = section ? new RegExp(`^## ${section}[ \\t]*$`, "m").exec(before) : null;
-    if (!heading) {
+    const counted = bumpIndexCount(before);
+    if (!heading && counted === before) {
       await appendOnce(index, `${before.endsWith("\n") ? "" : "\n"}${line}\n`);
       return;
     }
-    // The end of that section: the next heading, or the end of the file.
-    const after = heading.index + heading[0].length;
-    const next = /^#{1,2} /m.exec(before.slice(after));
-    let at = next ? after + next.index : before.length;
-    while (at > after && before[at - 1] === "\n") at -= 1;
-    const updated = `${before.slice(0, at)}\n${line}${before.slice(at)}`;
+    let updated: string;
+    if (heading) {
+      // The end of that section: the next heading, or the end of the file.
+      const after = heading.index + heading[0].length;
+      const next = /^#{1,2} /m.exec(before.slice(after));
+      let at = next ? after + next.index : before.length;
+      while (at > after && before[at - 1] === "\n") at -= 1;
+      updated = bumpIndexCount(`${before.slice(0, at)}\n${line}${before.slice(at)}`);
+    } else updated = `${counted}${counted.endsWith("\n") ? "" : "\n"}${line}\n`;
     // Re-read right before the write: a change by someone else wins and the line is appended.
     if ((await readFile(index, "utf8")) !== before) {
       await appendOnce(index, `\n${line}\n`);
@@ -452,8 +517,10 @@ export async function appendToNote(
     }
     await bumpUpdated(file, context.today).catch(() => false);
   });
-  await appendLog(context, "append", relative, [
-    `Added a section to ${relative} (${context.author})`,
-  ]);
+  // One log.md entry per run, note and day: later appends of the same run add nothing to the log.
+  if (firstAppendOfRun(context, relative))
+    await appendLog(context, "append", relative, [
+      `Added a section to ${relative} (${context.author})`,
+    ]);
   return { path: relative, heading: heading.replace(/^## /, "") };
 }

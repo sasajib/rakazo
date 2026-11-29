@@ -2077,6 +2077,16 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   is under the floor and shares no word with it (two of the live test's three: 0.431 and 0.425, while an unrelated
   question's nearest note reaches 0.431) still returns without that note; agents get round it with a second wording.
   Tests: `search.test.ts` (6), `indexer.postgres.test.ts` (coverage/rarity from the real query).
+- **Item 3 follow-up, index.md / log.md hygiene (live test 1129b N2; `write.ts` `indexLinkStyle`, `bumpIndexCount`,
+  `firstAppendOfRun`):** the line a write adds to `index.md` links the note the way the index's own list lines do:
+  `[[name]]` when most of them carry no folder, `[[folder/name]]` when most do, when the index has no such line
+  yet (the earlier form), or when another line already uses that short name. A page count in the lines above the
+  first `## ` section ("Total pages: 11", also notes/entries/files, `:` or `=`) is raised by one; nothing else in
+  the file changes (a "Last updated" date beside it is left alone), and when someone else changed the file between
+  read and write the line is appended and the count left. `log.md`: the appends of one run to one note on one day
+  share one entry (the first; remembered per process, `WriteContext.run` = the run id, so a restart mid-run or a
+  call without a run logs again); each append still gets its own dated section in the note. No env key.
+  Tests: `write.test.ts` (+3; the first expectation now has the short link).
 - **Item 4, agent behaviour:** the skill text ships as `ops/knowledge-vault/knowledge-vault.SKILL.md` (search before
   research/writing/decisions and cite paths; save results, decisions, lessons as short linked notes at the end,
   append when a note exists; folders; never secrets; skip small talk). The deployer seeds and pins it once with

@@ -71,8 +71,106 @@ describe("knowledge vault writes (fork 1.44)", () => {
     );
     const index = await readFile(path.join(root, "index.md"), "utf8");
     expect(index).toContain(
-      "- [[bee-server-setup]] - how services are hosted\n- [[concepts/knowledge-vault-plan]] - Knowledge vault plan\n\n## Comparisons",
+      "- [[bee-server-setup]] - how services are hosted\n- [[knowledge-vault-plan]] - Knowledge vault plan\n\n## Comparisons",
     );
+  });
+
+  it("writes the index line the way the index's own lines are and raises its page count, nothing else", async () => {
+    // The owner's index: short links, a count in the header.
+    const owner = INDEX.replace(
+      "> Content catalog.",
+      "> Content catalog. Read this first.\n> Last updated: 2026-11-11 | Total pages: 11",
+    );
+    await writeFile(path.join(root, "index.md"), owner);
+    await createNote(context(), {
+      path: "concepts/kite-club.md",
+      content: "Turquoise. [[a]] [[b]]",
+    });
+    expect(await readFile(path.join(root, "index.md"), "utf8")).toBe(
+      owner
+        .replace("Total pages: 11", "Total pages: 12")
+        .replace(
+          "- [[bee-server-setup]] - how services are hosted\n",
+          "- [[bee-server-setup]] - how services are hosted\n- [[kite-club]] - kite club\n",
+        ),
+    );
+    // A short name another line already uses would name the wrong note: the folder is kept.
+    await createNote(context(), {
+      path: "concepts/cindy.md",
+      content: "Not the agent. [[a]] [[b]]",
+    });
+    const second = await readFile(path.join(root, "index.md"), "utf8");
+    expect(second).toContain("- [[kite-club]] - kite club\n- [[concepts/cindy]] - cindy\n");
+    expect(second).toContain("Total pages: 13");
+    // An import's parent line follows the same style; a note without a section is a last line.
+    await importDocument(context(), {
+      fileName: "almanac.md",
+      bytes: new TextEncoder().encode("# Field almanac\n\n## One\n\nfirst\n\n## Two\n\nsecond\n"),
+    });
+    const third = await readFile(path.join(root, "index.md"), "utf8");
+    expect(third.endsWith("\n- [[field-almanac]] - imported source: Field almanac\n")).toBe(true);
+    expect(third).toContain("Total pages: 14");
+    expect(third.startsWith(second.replace("Total pages: 13", "Total pages: 14"))).toBe(true);
+  });
+
+  it("keeps the folder in the index line when the index's lines carry one, or has none yet", async () => {
+    await writeFile(
+      path.join(root, "index.md"),
+      "# Index\n\nTotal notes = 99\n\n## Concepts\n- [[concepts/bee-server-setup]] - hosting\n- [[concepts/other|Other]]\n- [[cindy]]\n",
+    );
+    await createNote(context(), {
+      path: "concepts/kite-club.md",
+      content: "Turquoise. [[a]] [[b]]",
+    });
+    expect(await readFile(path.join(root, "index.md"), "utf8")).toBe(
+      "# Index\n\nTotal notes = 100\n\n## Concepts\n- [[concepts/bee-server-setup]] - hosting\n- [[concepts/other|Other]]\n- [[cindy]]\n- [[concepts/kite-club]] - kite club\n",
+    );
+    // No list line to learn from, and a count that is not in the header: the current form, count untouched.
+    await writeFile(
+      path.join(root, "index.md"),
+      "# Index\n\n## Concepts\n\n## Queries\nTotal pages: 3\n",
+    );
+    await createNote(context(), { path: "concepts/second.md", content: "Text. [[a]] [[b]]" });
+    expect(await readFile(path.join(root, "index.md"), "utf8")).toBe(
+      "# Index\n\n## Concepts\n- [[concepts/second]] - second\n\n## Queries\nTotal pages: 3\n",
+    );
+  });
+
+  it("logs the appends of one run to one note once a day, and every append without a run", async () => {
+    const run = (id: string, author = "agent Writer") => ({ ...context(author), run: id });
+    const entries = async () =>
+      (await readFile(path.join(root, "log.md"), "utf8")).match(/^## \[.*$/gm) ?? [];
+    for (const line of ["one", "two", "three"])
+      await appendToNote(run("run-a"), { path: "concepts/bee-server-setup.md", content: line });
+    expect(await entries()).toEqual(["## [2026-11-28] append | concepts/bee-server-setup.md"]);
+    // Every section is in the note all the same.
+    const note = await readFile(path.join(root, "concepts", "bee-server-setup.md"), "utf8");
+    expect(note.match(/^## 2026-11-28 \(agent Writer\)$/gm)).toHaveLength(3);
+    // Another run, another note of the same run, and the next day each get their entry.
+    await appendToNote(run("run-b", "agent Finder"), {
+      path: "concepts/bee-server-setup.md",
+      content: "four",
+    });
+    await createNote(run("run-a"), { path: "concepts/other.md", content: "Text [[a]] [[b]]" });
+    await appendToNote(run("run-a"), { path: "concepts/other.md", content: "five" });
+    await appendToNote(
+      { ...run("run-a"), today: "2026-11-29" },
+      { path: "concepts/bee-server-setup.md", content: "six" },
+    );
+    expect(await entries()).toEqual([
+      "## [2026-11-28] append | concepts/bee-server-setup.md",
+      "## [2026-11-28] append | concepts/bee-server-setup.md",
+      "## [2026-11-28] create | other",
+      "## [2026-11-28] append | concepts/other.md",
+      "## [2026-11-29] append | concepts/bee-server-setup.md",
+    ]);
+    // Side by side: four appends of one run started together still log once.
+    await Promise.all(
+      [1, 2, 3, 4].map((index) =>
+        appendToNote(run("run-c"), { path: "concepts/other.md", content: `p${index}` }),
+      ),
+    );
+    expect(await entries()).toHaveLength(6);
   });
 
   it("never overwrites: create on an existing note is refused and the file is unchanged", async () => {
