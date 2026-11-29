@@ -5266,6 +5266,49 @@ describeJourneys("required product journeys", () => {
       }
     });
 
+    // Live 1129d (D8, D3): the logo + landing page case. The agent writes its brief and starts
+    // building in the same step; nothing is built before he approves, and his approval leads to
+    // the directions without any change to the budget (the agent wrote a budget of one run).
+    it("14B-g: nothing is produced before his approval; approval offers the directions on a one-run budget", async () => {
+      const { cookie, bot, chat } = await newChief("Brief Hold");
+      await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+      const { run } = await sendAndWait(
+        app,
+        cookie,
+        bot.id,
+        "zz-large design the kite shop landing page and logo zz-brief zz-build zz-budget-1",
+      );
+      await idle([bot.id]);
+      expect((await gates(bot.id)).at(-1)).toEqual({ verdict: "owner_brief", basis: "judge" });
+      const tools = await prisma.event.findMany({
+        where: { runId: run.id, type: "agent.tool.completed" },
+        select: { payload: true },
+      });
+      const text = tools.map((row) => JSON.stringify(row.payload));
+      expect(text.filter((line) => line.includes("Not run")).length).toBeGreaterThanOrEqual(1);
+      expect(text.some((line) => line.includes("printf built") && !line.includes("Not run"))).toBe(
+        false,
+      );
+      const card = (await blocksOf<BriefCardBlock>(chat.id, "brief")).at(-1)!;
+      expect(card).toMatchObject({ view: "brief", status: "pending", briefState: "draft" });
+
+      const approved = await rpc<BriefCardBlock>(app, cookie, "briefs/decide", {
+        briefId: card.briefId,
+        decision: "approve",
+      });
+      expect(approved).toMatchObject({ status: "approved", stage: "options" });
+      await waitForDatabase(
+        async () =>
+          (await blocksOf<BriefCardBlock>(chat.id, "brief")).filter(
+            (block) => block.view === "directions",
+          ).length === 1,
+      );
+      await idle([bot.id]);
+      const blocks = await blocksOf<BriefCardBlock>(chat.id, "brief");
+      expect(blocks.find((block) => block.view === "directions")?.directions).toHaveLength(3);
+      expect(blocks.filter((block) => block.view === "budget")).toHaveLength(0);
+    });
+
     it("14B-c: a spent budget stops the hand-offs and asks him once", async () => {
       const { cookie, bot, chat } = await newChief("Brief Budget");
       const other = await maker(cookie);
@@ -5280,7 +5323,9 @@ describeJourneys("required product journeys", () => {
       await idle([bot.id]);
       const notice = (await blocksOf<BriefCardBlock>(chat.id, "brief")).at(-1)!;
       expect(notice).toMatchObject({ status: "notice", briefState: "locked_by_agent" });
-      // The second run under it is over the budget: the request is not sent, one card asks him.
+      // Live 1129d (D3): the budget counts from the lock, so the run that wrote the brief is not one
+      // of them: round one is the brief's one run and goes out; round two is over the budget, its
+      // request is not sent and one card asks him.
       for (const round of ["one", "two"]) {
         await sendAndWait(
           app,
@@ -5290,7 +5335,11 @@ describeJourneys("required product journeys", () => {
         );
         await idle([bot.id, other.bot.id]);
       }
-      expect(await prisma.run.count({ where: { botId: other.bot.id } })).toBe(0);
+      const handed = await prisma.message.findMany({ where: { threadId: other.chat.id } });
+      expect(JSON.stringify(handed.map((row) => storedMessageBlocks(row)))).toContain("round one");
+      expect(JSON.stringify(handed.map((row) => storedMessageBlocks(row)))).not.toContain(
+        "round two",
+      );
       const budget = (await blocksOf<BriefCardBlock>(chat.id, "brief")).filter(
         (block) => block.view === "budget",
       );

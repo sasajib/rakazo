@@ -14,6 +14,7 @@ import {
   applyBriefDecision,
   BRIEF_DIRECTIONS_PENDING_NOTE,
   BRIEF_PENDING_NOTE,
+  BRIEF_WAITS_OWNER_BUILD_NOTE,
   briefContextForDecision,
   briefContract,
   briefDecisionMessage,
@@ -265,6 +266,10 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         });
         expect(bigState?.gate).toMatchObject({ verdict: "owner_brief", soft: false });
         expect(briefInstruction(bigState)).toContain("Do NOT start building");
+        // Live 1129d (D8): a verdict known at the start holds the producing tools as well.
+        expect(
+          await briefToolHold(w.deps, big, "write_file", { consequential: false }, config),
+        ).toContain("Do NOT start building");
         expect(
           (await briefGateForHandoff(w.deps, big, { ownerStartedRun: true, text: "x", config }))
             .refused,
@@ -1368,8 +1373,16 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         expect(refused).toContain("Do NOT start building");
         expect(refused).toContain("brief_write");
         expect(await store.gateOf(big.id, "run_start")).toMatchObject({ verdict: "owner_brief" });
+        // Live 1129d (D8): not only the first call. The rest of the step (calls made in parallel)
+        // and every later step is held too, until the brief exists and he answered it.
+        const parallel = await Promise.all(
+          ["write_file", "write_file", "shell", "generate_image"].map((tool) =>
+            briefToolHold(w.deps, big, tool, { consequential: false }, config),
+          ),
+        );
+        for (const note of parallel) expect(note).toContain("Do NOT start building");
         expect(
-          await briefToolHold(w.deps, big, "shell", { consequential: false }, config),
+          await briefToolHold(w.deps, big, "brief_write", { consequential: false }, config),
         ).toBeUndefined();
         // The hand-off gate reads the same stored verdict.
         expect(
@@ -1426,7 +1439,14 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         expect(drafted).toMatchObject({ ok: true, status: "pending" });
         expect(await briefContextForDecision(w.deps, big, config)).toEqual({ gate: "owner_brief" });
         const draft = (await store.get(String(drafted.briefId)))!;
+        // While his brief waits, nothing is built (D8: the landing page written before approval).
+        expect(
+          await briefToolHold(w.deps, big, "write_file", { consequential: false }, config),
+        ).toBe(BRIEF_WAITS_OWNER_BUILD_NOTE);
         await applyBriefDecision(w.deps, draft, "approve", "click");
+        expect(
+          await briefToolHold(w.deps, big, "write_file", { consequential: false }, config),
+        ).toBeUndefined();
         const lockedContext = await briefContextForDecision(w.deps, big, config);
         expect(lockedContext).toMatchObject({
           gate: "owner_brief",

@@ -755,6 +755,8 @@ interface LateGate {
   /** The run was told (a refused call carried the instruction), or the verdict needs no telling. */
   delivered: boolean;
   note?: Promise<string | undefined>;
+  /** Live fix 1129d (D8): the verdict once it arrived, so every later call is held by it too. */
+  verdict?: GateState | undefined;
   /** Raises the judge call's class while it still waits for a slot (FORK.md 1.52). */
   ticket?: JudgeTicket;
 }
@@ -767,7 +769,14 @@ function registerLateGate(
 ) {
   if (lateGates.size >= 2_000)
     for (const key of [...lateGates.keys()].slice(0, 500)) lateGates.delete(key);
-  lateGates.set(runId, { settled, delivered: false, ...(ticket ? { ticket } : {}) });
+  const late: LateGate = { settled, delivered: false, ...(ticket ? { ticket } : {}) };
+  lateGates.set(runId, late);
+  settled.then(
+    (gate) => {
+      late.verdict = gate;
+    },
+    () => undefined,
+  );
 }
 
 /**
@@ -2496,6 +2505,7 @@ const holds = new Map<string, HoldEntry>();
 /** Test seam: forget what was cached. */
 export function resetBriefHoldCache(): void {
   holds.clear();
+  runVerdicts.clear();
 }
 
 /**
@@ -2523,6 +2533,13 @@ export async function briefToolHold(
       const note = await lateGateNote(deps, run, late, toolName, config);
       if (note) return note;
     }
+    // Live fix 1129d (D8): a verdict that asks for a brief holds EVERY producing call of the run
+    // (the rest of that step and the later steps) until the brief exists and, for his brief, until
+    // he approves or skips it; not only the first call after a late verdict.
+    if (!BRIEF_REPORTING_TOOLS.has(toolName)) {
+      const note = await gateHold(deps, run, config);
+      if (note) return note;
+    }
     let entry = holds.get(run.id);
     if (!entry || Date.now() - entry.at > HOLD_TTL_MS) {
       entry = { at: Date.now(), hold: await findHold(deps, run, config) };
@@ -2538,6 +2555,64 @@ export async function briefToolHold(
     getLogger().warn("brief.tool_hold_failed", { error: String(error) });
     return undefined;
   }
+}
+
+export const BRIEF_WAITS_OWNER_BUILD_NOTE =
+  "Not run: the brief for this work waits for the owner's approval on its card. Build, write and produce nothing for it until he approves it, says to skip it, or asks for changes; end your turn with one short line.";
+
+const VERDICT_TTL_MS = 60_000;
+const runVerdicts = new Map<
+  string,
+  { at: number; gate: Pick<GateState, "verdict" | "soft"> | undefined }
+>();
+
+/** The run's own gate verdict: the late one when it arrived, else the stored row (cached). */
+async function runVerdict(
+  store: BriefStore,
+  run: BriefRun,
+): Promise<Pick<GateState, "verdict" | "soft"> | undefined> {
+  const late = lateGates.get(run.id);
+  if (late?.verdict) return late.verdict;
+  const cached = runVerdicts.get(run.id);
+  if (cached && Date.now() - cached.at < VERDICT_TTL_MS) return cached.gate;
+  const row = await store.gateOf(run.id, "run_start");
+  const gate = row ? { verdict: row.verdict, soft: row.soft } : undefined;
+  // A missing row may still be written (a late verdict): only a found one is kept long.
+  runVerdicts.set(run.id, { at: row ? Date.now() : Date.now() - VERDICT_TTL_MS + 2_000, gate });
+  if (runVerdicts.size > 2_000)
+    for (const key of [...runVerdicts.keys()].slice(0, 500)) runVerdicts.delete(key);
+  return gate;
+}
+
+/**
+ * Live fix 1129d (D8): the hold of a run whose own verdict asks for a brief. owner_brief: nothing
+ * is produced until a brief exists and he approved or skipped it. self_brief: nothing until the
+ * brief exists (it is locked at once). A soft verdict (the judge did not answer) holds nothing.
+ */
+async function gateHold(
+  deps: BriefDeps,
+  run: BriefRun,
+  config: BriefConfig,
+): Promise<string | undefined> {
+  const store = createBriefStore(deps.prisma);
+  const gate = await runVerdict(store, run);
+  if (!gate || gate.soft || gate.verdict === "none") return undefined;
+  const bound = await store.boundTo(run.id);
+  const since = new Date(Date.now() - config.liveHours * 3_600_000);
+  const drafts = bound.length
+    ? []
+    : (await store.liveInChat(run.threadId, run.botId, since)).filter(
+        (row) => row.state === "draft" && !row.skipped,
+      );
+  if (!bound.length && !drafts.length) {
+    const line = gateLine({ verdict: gate.verdict, soft: false, basis: "judge" });
+    return line ? `Not run yet: ${line} Call this tool again only when that is done.` : undefined;
+  }
+  if (gate.verdict !== "owner_brief") return undefined;
+  const waiting = bound.length
+    ? bound.every((row) => row.state === "draft" && !row.skipped)
+    : drafts.length > 0;
+  return waiting ? BRIEF_WAITS_OWNER_BUILD_NOTE : undefined;
 }
 
 async function findHold(
