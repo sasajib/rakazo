@@ -191,6 +191,40 @@ describePostgres("work ledger (PostgreSQL)", () => {
     // Not edited: the judge's title stands.
     const plain = await give(w, "Write zq-c.txt", deps(task("Write the zq-c file")));
     expect((await item(plain.message.id))?.title).toBe("Write the zq-c file");
+
+    // N9: a card the run asked before its item was written is linked to the item.
+    const asked = await say(w, "Pick a colour for the logo");
+    const asking = await run(w, {
+      status: "waiting_input",
+      trigger: "user",
+      sourceMessageId: asked.id,
+    });
+    const card = await system(async () => {
+      const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+        INSERT INTO "owner_inbox_items" ("id", "spaceId", "userId", "kind", "blockKind", "title",
+          "question", "rule", "askers", "createdAt", "updatedAt")
+        VALUES (${randomUUID()}, ${w.spaceId}, ${w.userId}, 'ask', 'ask', 't', 'Which colour?',
+          'must_ask', jsonb_build_array(jsonb_build_object('botId', ${w.botId}::text,
+          'threadId', ${w.threadId}::text, 'runId', ${asking.id}::text, 'state', 'waiting')),
+          now(), now())
+        RETURNING "id"`;
+      return rows[0]!.id;
+    });
+    await system(() =>
+      recordWorkFromMessage(deps(task("Pick the logo colour")), {
+        ...w,
+        messageId: asked.id,
+        text: "Pick a colour for the logo",
+        runIds: [asking.id],
+      }),
+    );
+    const linkedItem = await item(asked.id);
+    const linked = await system(
+      () => prisma.$queryRaw<Array<{ workItemId: string | null }>>`
+        SELECT "workItemId" FROM "owner_inbox_items" WHERE "id" = ${card}`,
+    );
+    expect(linked[0]?.workItemId).toBe(linkedItem?.id);
+    expect(linkedItem?.inboxItemId).toBe(card);
   });
 
   it("keeps an item for a task, with a title and a workstream; nothing for chat; once per message", async () => {

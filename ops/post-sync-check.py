@@ -292,7 +292,8 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # runs after its own message
             ("picks_task", 1), ("task_choice", 1),
             ("retireCardsOfOwnerEndedWork(", 2), ("work_ended_by_owner", 1),
-            ("noteRunsStoppedByOwner(", 2), ("RUN_STOPPED_BY_OWNER_REASON", 2)]
+            ("noteRunsStoppedByOwner(", 2), ("RUN_STOPPED_BY_OWNER_REASON", 2),
+            ("linkEarlierCards(", 1)]
 results = []
 
 

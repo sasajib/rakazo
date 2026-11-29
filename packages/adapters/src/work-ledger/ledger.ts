@@ -669,6 +669,12 @@ export async function recordWorkFromMessage(
     return { tracked: true, basis: "existing", itemId: row.id, created: false };
   }
   getLogger().info("work.intake", { ...log, "work.tracked": true, "work.item_id": itemId });
+  // Fork (FORK.md 1.56, N9): a question its run put to him before this item was written (the
+  // intake judge is late) is linked now, so the item's own paths (1.54 trigger, D12) find it.
+  if (runId && !attached && !withdrawn && !message.backfill)
+    await linkEarlierCards(prisma, { spaceId: message.spaceId, itemId, runId }).catch((error) =>
+      getLogger().warn("work.card_link_failed", { "work.item_id": itemId, error: String(error) }),
+    );
   // Fork (integration 1129): a brief (1.49) written for this message before the judge answered is
   // linked now; while it waits for him the item reads "waiting on owner: brief".
   if (!message.backfill) {
@@ -1208,6 +1214,26 @@ async function editedRequest(
   });
   const brief = run?.task?.prompt ? queueBriefText(run.task.prompt).trim() : "";
   return brief || undefined;
+}
+
+/** Open inbox items a run asked before its work item existed: linked to the item (N9). */
+async function linkEarlierCards(
+  prisma: PrismaClient,
+  input: { spaceId: string; itemId: string; runId: string },
+): Promise<number> {
+  const linked = await prisma.$queryRaw<Array<{ id: string }>>`
+    UPDATE "owner_inbox_items" SET "workItemId" = ${input.itemId}, "updatedAt" = now()
+     WHERE "spaceId" = ${input.spaceId} AND "state" = 'open' AND "workItemId" IS NULL
+       AND "kind" NOT IN ('brief', 'direction')
+       AND "askers" @> jsonb_build_array(jsonb_build_object('runId', ${input.runId}::text))
+    RETURNING "id"`;
+  const first = linked[0];
+  if (first)
+    await prisma.workItem.updateMany({
+      where: { id: input.itemId, inboxItemId: null },
+      data: { inboxItemId: first.id },
+    });
+  return linked.length;
 }
 
 /** Fork (FORK.md 1.54): he removed this message from the chat queue (1.48). */

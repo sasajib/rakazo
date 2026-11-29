@@ -196,7 +196,9 @@ export async function ingestOwnerAttention(
       costOfDelay: "medium",
       askers: [asker],
       workItemId: item.workItemId,
-      createdAt: new Date(item.since),
+      // Fork (FORK.md 1.56, N10): a need read from an agent's note waits on him from now, not
+      // from the note's last change (which can be hours older).
+      createdAt: item.kind === "owner_need" ? new Date() : new Date(item.since),
     });
     fresh.push(row);
     created += 1;

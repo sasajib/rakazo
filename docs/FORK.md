@@ -3319,6 +3319,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   its intake judge was still reading is written with the edited brief's title (`editedRequest` + `taskTitle`), not
   the judge's title of his first words (the edit's own update in `editQueueItem` found no item yet). Additions are
   untouched (their edit rewrites the message itself).
+  (N9) the intake links open cards its new task's run asked before the item was written (`linkEarlierCards`: card
+  `workItemId`, item `inboxItemId`), so the item's own paths find them. (N10) an `owner_need` card is dated when it
+  is filed, not at the note's last change.
 - **Files/seams:** `core/decisions/decision-policy.ts` (prompt, parse, resolve), `decisions/eval/decision-eval-set.json`,
   `ops/post-sync-check.py`, `decisions/inbox.ts`, `decisions/recheck.ts`, `apps/api/src/work/work-ledger.ts` (+ the
   `inbox` option in `routes/threads.ts`, `routes/memory.ts`), `work-ledger/links.ts`, `work-ledger/ledger.ts`
