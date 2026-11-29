@@ -45,6 +45,7 @@ import {
   reduceComputerStatus,
 } from "../../../lib/query/thread-events";
 import { useEventListener } from "../../../lib/use-event-listener";
+import { signalChatQueue } from "../composer/queue-signal";
 import type { ComputerState } from "../computers/use-computer";
 import type { useBrowserNotifications } from "../use-browser-notifications";
 import type { ThreadState } from "./use-thread-state";
@@ -442,6 +443,8 @@ export function useThreadSync({
           undefined,
         );
         if (event.type === "thread.cleared") resetHistory();
+        // Fork (FORK.md 1.48): the queue strip reads again on events that can change the queue.
+        signalChatQueue(active.id, event);
         if (event.type === "bot.archived") {
           void refreshBots(true).catch(() => undefined);
         } else if (

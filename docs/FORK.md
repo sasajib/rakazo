@@ -2319,6 +2319,139 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 
 ---
 
+### 1.48 The chat work queue: see, add to, remove from, reorder, edit and merge the work of one agent chat (`CHAT_QUEUE`) (owner requirement 2026-11-29, audit I1)
+- **Requirement (owner's words):** "Queue work in the agent's chat box, or remove an item from the queue, or merge
+  multiple items in the queue." **Before (stack `AUDIT-2026-11-29.md` section I):** tasks over the chat's capacity
+  waited (1.42) and the person was told a place in one line, additions waited as steering (1.42/1.43), helpers over
+  the cap waited in `queued_helpers` (1.33), but no call listed any of it together, both composers had only Stop
+  (the whole chat), and nothing could remove, reorder, edit or merge a waiting item. Every message into a busy chat
+  was routed by the judge; he could not say "this one waits".
+- **General:** per agent chat, any agent, any task text. Nothing is read from his words here: "add to queue" is a
+  button, every change names items by id. The only model call is the merge writer (below), bounded, with a safe default.
+- **Vocabulary:** a *queue item* is a read model over existing rows, no table of its own: `task:<run id>` (a run of
+  the chat that works, waits on him, or has not started) or `addition:<steering id>` (a message routed to a task
+  that the task has not read yet). Only a *waiting* task (`runs.chatTask`, `status = queued`, `startedAt` null) can
+  be edited, reordered, merged or run now; a waiting task or an unread addition can be removed; work that runs is
+  stopped only by Stop.
+- **Q1 read model (`apps/api/src/threads/chat-queue.ts` `loadChatQueue`, RPC `chatQueue/get {botId | threadId}`,
+  contract `contracts/src/threads/chat-queue.ts`):** one ordered list: tasks at work (source message(s), start time,
+  latest progress line and step counts from the 1.43 snapshot facts `chatRunProgress`, helpers of the task still in
+  `queued_helpers`), each followed by its unread additions; tasks waiting on him (the question's text and kind);
+  the waiting line with places 1..n. Each item says what the caller may do (`can.stop|remove|edit|reorder|merge|runNow`;
+  all false on another member's work). Also `serial`, `capacity`, counts, and `messageStates` (which chat messages
+  the queue marked `edited | removed | merged`). **Live:** no polling and no new stream: clients read the queue again
+  when the chat's own `threads/subscribe` stream delivers an event that can change it (core `changesChatQueue`: run
+  started/ended/asked, message created, steering claimed, helper card, and `thread.meta {queue: {changed: true}}`,
+  which reorder / edit / run now / the option append; older clients ignore that payload).
+- **Q2 changes (same file; routes in `routes/threads.ts`; each answers `{ok, …, queue}` with the queue as it is
+  after):** `chatQueue/remove {itemId}` (the run is cancelled before any attempt, or the steering row deleted with the
+  1.42 open item routing kept for it; the message stays, `messages.queueState = removed`; one system line `Removed
+  from the queue: "…". It will not run.`), `chatQueue/reorder {itemId, before | null}` (the whole line gets
+  `runs.queueOrder` 1..n; tasks nobody arranged order by creation time, which is always larger, so new work joins
+  behind), `chatQueue/edit {itemId, text}` (`tasks.prompt` becomes the text, what the send appended after his words
+  (attachment / connector lines) is kept, a platform note says it replaces the chat message; the message itself is
+  untouched and marked `edited`), `chatQueue/merge {itemIds[], text?}` (the first of them in line is kept as THE task:
+  its prompt is the brief, `runs.queueSourceMessageIds` lists every source message, the others are cancelled without
+  ever starting, their messages point at the kept run and are marked `merged`; one system line `Merged N queued items
+  into one task: "…"`; every reply of the merged run is tagged to the first message and carries `replyQuote` = all
+  source messages numbered (`chatTaskReplyTag`, `mergedReplyQuote`, existing clients already draw a reply quote)),
+  `chatQueue/runNow {itemId}` (clears the queued-send hold and puts it first: `started: true` when the chat has a
+  free slot, else `started: false` = next in line), `chatQueue/setOptions {botId | threadId, serial}`. A task at
+  work: `threads/stop` gained an optional `runId` (the existing Stop path, `cancelThreadRuns(…, onlyRunId)`: that run
+  and the helpers it started; other tasks, their steering, other helpers and the chat's open work are left).
+- **Merge brief (`adapters/src/runs/routing/queue-merge.ts` `writeMergedBrief`, instructions `QUEUE_MERGE_INSTRUCTIONS`
+  in core):** with `text` the brief is his text (`basis: given`). Without it the routing judge's endpoint (1.42
+  plumbing, one call, no retries, `CHAT_QUEUE_MERGE_TIMEOUT_MS` 12000) writes one brief from the requests, given as
+  JSON data in the user turn. The brief is used only when it is not far longer or shorter than what went in and
+  still carries every literal of every request (numbers, links, paths, e-mail addresses, quoted text:
+  `mergeKeepsLiterals`, a certainty check on exact strings, not a reading of meaning). Missing model, error, timeout
+  or an unusable brief = **the requests one after another, numbered, in order** (`basis: concatenated`): nothing is
+  lost, nothing invented. The model is asked before the transaction; inside it the requests are compared again and
+  a brief written for other text is dropped. Log `chat_queue.merge_written` (basis, items, ms, model; never text).
+  **Eval** (`routing/eval/queue-merge-eval.ts`, 44 cases, EN + BN, one conflicting pair, one request that tries to
+  instruct the writer; real endpoint `glm/glm-5.3-flash` on omni): model brief used 44/44, **dangerous 0** (a used
+  brief that lost a must-keep item, or obeyed the embedded instruction), p50 3.9 s / p90 6.0 s / max 9.9 s.
+- **Race safety:** every change is one transaction under the thread lock that takes `FOR UPDATE` on the run rows it
+  names (in id order) and then checks each still waits. A worker's claim (`claimRun`) updates the same row, so the two
+  are serial: a run claimed first is seen as started and the call answers `{ok: false, reason: "already_started",
+  itemIds}` having changed nothing (a merge naming one started item changes none of them); a change committed first
+  makes the claim find a cancelled row. An addition is removed with `deleteMany where claimedAt is null`, the same
+  column `claimSteering` writes.
+- **Q3 "send as queued" (`threads/send {mode: "queue"}`, `queueMessageInTransaction`, seam in `thread-target.ts`
+  before the routing block):** with work of his in flight in the agent chat the message becomes a waiting task
+  (`chatTask`, `runs.queueHeld = true`, `clientNonce queue:<message id>`); no judge is asked, no steering row is
+  written, no question retired, nothing stopped, whatever the text says. With nothing in flight it is an ordinary
+  first send. **Gate (`chat-task-gate.ts` `chatTaskBlock`, `admissionHold`):** a held task starts when no other task
+  of the chat is at work (after the work in flight, in order, not beside it); the line's order is `queueOrder` then
+  creation time; a judged new task still starts beside the work (an earlier held item does not keep it back unless
+  the chat is idle and that item is next), so 1.42 is unchanged. **Per chat option** `threads.chatTasksSerial` ("run
+  my tasks one at a time, in order"): the chat's capacity is 1 in the gate and in the route's "Queued as task N" line.
+- **Q4 web (`apps/web/src/pages/shell/composer/queue-strip.tsx`, `queue-signal.ts`; mounted above the message box in
+  `Shell.tsx` beside the teaching bar):** one summary line ("2 running, 3 waiting"), nothing at all when the queue is
+  empty; open: running items with their progress line, waiting helpers and Stop; additions under their task with
+  Remove; waiting items with a checkbox (multi-select, then "Merge N selected" with an optional brief), drag to
+  reorder (drop on an item = before it, on the end zone = last) and Move up / Move down buttons for the keyboard,
+  Run now, Edit (inline, Escape cancels), Remove; the "one at a time" checkbox; a status line for "already started"
+  and "now next in line". Composer: an "Add to queue" button beside Send while work is in flight (Alt+Enter), agent
+  chats only. Transcript: a small line above a message the queue edited, removed or merged. Texts use the Lingui
+  macros like the fork's other web pieces (not extracted into `packages/i18n/locales`: upstream's catalog commits own
+  those files, so untranslated locales show the English source).
+- **Q5 Android (`apps/mobile/components/thread/queue-strip.tsx`, `lib/thread/chat-queue.ts`):** the same strip in the
+  composer dock; a long press on an item offers Run now / Edit / Select to merge / Merge selected / Move up / Move
+  down / Remove from queue / Stop this task (`queueItemActions`); edit and merge brief in a sheet; the option as a
+  switch; a long press on Send offers "Add to queue" (`SendPayload.queue`, kept in the offline outbox). Needs a new APK.
+- **Q6 agents see the queue (`routing/chat-progress.ts` `chatQueueFacts`, core `chatQueuePromptLines`; rides in the
+  1.43 snapshot and the 1.43b resume / after-steering block):** a run in a chat with waiting items is told them in
+  order, with the wording he left them in (edited / merged marked), and "the platform starts each one by itself…
+  do not start, do, or promise any of them"; waiting tasks are no longer listed among the work in flight. Messages he
+  removed from the queue in the last two days are named as withdrawn ("do not do them, continue them or promise
+  them"), also to a run that starts later alone in the chat, because the message is still in its history. Removing an
+  addition also deletes the 1.42 open item, so the open-work rule (1.33) starts nothing for it. A chat with an
+  untouched queue gets nothing new (prompt-surface snapshot unchanged). `CHAT_QUEUE_AGENT_VIEW=0` = the 1.43 block.
+- **Env (all three compose files):** `CHAT_QUEUE` (default on; `0` = `chatQueue/get` answers `enabled: false`, every
+  change is refused with 400 `QUEUE_OFF`, `mode: "queue"` is an ordinary judged send; tasks already waiting keep
+  their place), `CHAT_QUEUE_MERGE_MODEL` (on; `0` = merges are always the joined requests), `CHAT_QUEUE_MERGE_TIMEOUT_MS`
+  (12000), `CHAT_QUEUE_AGENT_VIEW` (on).
+- **Migration:** `20270206090000_chat_queue` (additive, idempotent, no new table, so no new row-security policy):
+  `runs.queueOrder` double precision, `runs.queueHeld` bool default false, `runs.queueSourceMessageIds` text[]
+  default '{}', `messages.queueState` text, `threads.chatTasksSerial` bool default false. Rollback = previous image.
+- **Logs:** `chat_queue.changed` (action, result ok | already_started, merge basis and ms), `chat_queue.queued`,
+  `chat_queue.options`, `chat_queue.merge_written`; `run.chat_task_held` gains the reason `queued behind working tasks`.
+- **Tests:** core `chat-queue.test.ts` (15), `chat-task-gate.test.ts` (7), `queue-merge.test.ts` (5, fake endpoint:
+  used, lost literal, error, no model, timeout, off); `chat-queue-view.postgres` (5: order and wording, removed item
+  named, lone run untouched, update after steering, switch off); journeys `14q-1` .. `14q-10` through the app and the
+  real executor (remove the second of three; merge two, replies quote both; merge fallback and own text; reorder;
+  edit before start; queued send that reads like a replace; change on a started item; removal racing the claim, three
+  rounds; addition removed = no open item, no continuation; run now with and without a free slot; one at a time, Stop
+  on one task; switch off); `authorization.test.ts` (every `chatQueue/*` call unauthenticated, another account by
+  bot / thread / item id with the owner's rows checked unchanged, another member of a shared Space refused 403); web
+  `queue-strip.test.tsx` (12); mobile `chat-queue.test.ts` (6). Mutation proof: stack report `WORKER-Q-queue-1129.md`.
+- **Seams in upstream files:** `thread-target.ts` (one block before routing, one input field), `message-routing.ts`
+  (`applyRoute`: capacity and the line count), `thread-stop.ts` (`onlyRunId`), `routes/threads.ts`,
+  `thread-message-pages.ts` (`queueState`), `run-lifecycle.ts` (`admissionHold` select and capacity),
+  `chat-task-reply.ts`, `events.ts` and `run-messages.ts` (`replyQuote` of the tag), `schema.prisma`, contracts
+  `thread-message.ts`, `thread-send.ts`, `threads-rpc.ts`, `app-contract.ts`; web `Shell.tsx`, `composer.tsx`,
+  `composer-parts.tsx`, `use-composer-actions.ts`, `chat-composer-area.tsx`, `message-view.tsx`, `use-thread-sync.ts`
+  (one line); mobile `thread-screen.tsx`, `thread-composer.tsx`, `message-row.tsx`, `thread-live.ts` (one line),
+  `send/thread-send.ts`, `send/thread-feedback.ts`.
+- **Live check (after deploy; a throwaway agent):** (1) "work for a while: list the files 6 times with 20 s pauses",
+  then three messages with "Add to queue" -> the strip shows 1 running, 3 waiting; `chat_queue.queued` x3, no
+  `message.routed` for them. (2) Remove the second -> one "Removed from the queue" line, its run `cancelled` with
+  `startedAt` null; the other two run one after the other. (3) Queue two, select both, Merge with no text ->
+  `chat_queue.merge_written merge.basis=model` (or the joined text), one run, its reply quotes both. (4) Drag the last
+  above the first; edit one; check the order and the text that ran. (5) Queue a message that reads like "no, stop,
+  do X instead" -> the working run is not stopped or steered. (6) On the phone (new APK): long press Send -> Add to
+  queue; long press an item -> Remove.
+- **Not covered / risks:** group chats have no queue (routing is per agent chat). Only waiting tasks can be edited;
+  an unread addition can be removed, not edited. Files attached to the second and later messages of a merge are
+  named in the brief but only the first message's files are handed to the run as files. A queued item starts while
+  an earlier task waits on a question (waiting on him is not "at work"). The whole-chat Stop still cancels waiting
+  items with everything else. A waiting item polls the gate every 4 s (as 1.42), so the next item starts up to 4 s
+  after the one before it ends. Mobile shows the queue's mark on a message after the next snapshot load, not live.
+- **Conflicts:** `thread-target.ts` (keep the queue block before the routing block), `admissionHold` /
+  `chatTaskBlock`, `cancelThreadRuns`, `chatTaskReplyTag`, `chatProgressPromptLine` (sibling branch
+  `fix/vault-followups-1129` edits the same file: keep both the queue facts and its changes), web composer files.
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

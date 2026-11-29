@@ -43,6 +43,7 @@ import { useThreadState } from "./shell/chat/use-thread-state";
 import { useThreadSync } from "./shell/chat/use-thread-sync";
 import { useTranscriptView } from "./shell/chat/use-transcript-view";
 import { ChatComposerArea } from "./shell/composer/chat-composer-area";
+import { ChatQueueStrip } from "./shell/composer/queue-strip";
 import { useComposerActions } from "./shell/composer/use-composer-actions";
 import { useComposerMentions } from "./shell/composer/use-composer-mentions";
 import { useComposerModelShortcuts } from "./shell/composer/use-composer-model-shortcuts";
@@ -757,7 +758,13 @@ function SpaceShell({ sidebarScrollRef }: { sidebarScrollRef: Ref<HTMLDivElement
         }
         // Fork: an open chat lesson (skill curator) shows above the composer.
         lesson={
-          !inGroup ? <TeachingBar botId={active?.id} threadId={activeSnapshot?.threadId} /> : null
+          !inGroup ? (
+            <>
+              <TeachingBar botId={active?.id} threadId={activeSnapshot?.threadId} />
+              {/* Fork (FORK.md 1.48): the chat's work queue, above the message box. */}
+              <ChatQueueStrip botId={active?.id} />
+            </>
+          ) : null
         }
         composer={
           <ChatComposerArea

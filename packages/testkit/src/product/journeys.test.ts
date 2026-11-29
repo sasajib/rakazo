@@ -23,6 +23,7 @@ import {
   runWorkLedgerPass,
   startBackgroundHelper,
   toComputerRef,
+  wakeRun,
 } from "@rakazo/adapters";
 import type { createApp } from "@rakazo/api/app";
 import type { MessageBlock, ThreadSnapshot } from "@rakazo/contracts";
@@ -2723,6 +2724,7 @@ describeJourneys("required product journeys", () => {
   describe("14: a message into a busy chat is routed, never aborts work on a guess", () => {
     let judgeServer: Server | undefined;
     const judged: string[] = [];
+    const merges: string[][] = [];
     const saved: Record<string, string | undefined> = {};
     const setEnv = (values: Record<string, string | undefined>) => {
       for (const [key, value] of Object.entries(values)) {
@@ -2743,6 +2745,7 @@ describeJourneys("required product journeys", () => {
             new_message: string;
             item?: { his_words?: string };
             run?: { final_reply?: string };
+            requests?: Array<{ n: number; text: string }>;
           };
           const reply = (content: object) => {
             response.setHeader("content-type", "application/json");
@@ -2779,6 +2782,30 @@ describeJourneys("required product journeys", () => {
               confidence: 0.95,
               progress: done ? "done and reported" : "not started",
             });
+          }
+          // Fork (FORK.md 1.48): the same endpoint writes the brief of merged queue items. A
+          // request marked zz-badmerge gets a brief that lost its content (the fallback's case).
+          if (input.requests) {
+            merges.push(input.requests.map((request) => request.text));
+            const lost = input.requests.some((request) => request.text.includes("zz-badmerge"));
+            response.setHeader("content-type", "application/json");
+            response.end(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      content: lost
+                        ? "Do the things that were asked."
+                        : `Do all of this as one task:\n${input.requests
+                            .map((request) => `${request.n}. ${request.text}`)
+                            .join("\n")}`,
+                    },
+                    finish_reason: "stop",
+                  },
+                ],
+              }),
+            );
+            return;
           }
           const text = input.new_message;
           judged.push(text);
@@ -3192,6 +3219,528 @@ describeJourneys("required product journeys", () => {
           where: { threadId: chat.id, trigger: { in: ["user", "follow_up"] }, id: { not: runId } },
         }),
       ).toBe(0);
+    });
+
+    // Fork (FORK.md 1.48): the chat work queue. The person sees what runs and what waits, adds
+    // work without interrupting, and removes, reorders, edits or merges what has not started.
+    describe("14q: the chat work queue", () => {
+      type Queue = {
+        enabled: boolean;
+        serial: boolean;
+        capacity: number;
+        counts: { running: number; waiting: number; questions: number; additions: number };
+        items: Array<{
+          id: string;
+          kind: string;
+          state: string;
+          runId: string;
+          parentId?: string;
+          position?: number;
+          title: string;
+          text: string;
+          edited: boolean;
+          merged: boolean;
+          held: boolean;
+          sourceMessages: Array<{ id: string; text: string }>;
+          can: Record<string, boolean>;
+        }>;
+        messageStates: Record<string, string>;
+      };
+      type Change = {
+        ok: boolean;
+        reason?: string;
+        itemIds?: string[];
+        itemId?: string;
+        started?: boolean;
+        basis?: string;
+        queue: Queue;
+      };
+      const queueOf = (cookie: string, botId: string) =>
+        rpc<Queue>(app, cookie, "chatQueue/get", { botId });
+      const change = (cookie: string, action: string, input: object) =>
+        rpc<Change>(app, cookie, `chatQueue/${action}`, input);
+      const item = (runId: string) => `task:${runId}`;
+      const enqueue = async (cookie: string, botId: string, text: string) =>
+        (await send(cookie, botId, text, { mode: "queue" })).runId;
+      const runRow = (id: string) => prisma.run.findUniqueOrThrow({ where: { id } });
+      /** The line moves when a worker looks again (every few seconds), so these wait longer. */
+      async function waitLong(pred: () => Promise<boolean>, timeout = 40_000) {
+        await vi.waitFor(
+          async () => {
+            if (!(await pred())) throw new Error("timeout waiting for the queue");
+          },
+          { timeout, interval: 50 },
+        );
+      }
+      const ended = (runId: string, statuses = ["completed"]) =>
+        waitLong(async () => statuses.includes((await runRow(runId)).status));
+      const systemLines = async (threadId: string, text: string) =>
+        (await prisma.message.findMany({ where: { threadId, role: "system" } })).filter((row) =>
+          JSON.stringify(row.blocks).includes(text),
+        );
+
+      it("14q-1: of three waiting tasks the second is removed: it never runs, the others run in order", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Remove");
+        const first = await send(cookie, bot.id, "work for 3 seconds on the q1 base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "work for 1 seconds on q1 alpha");
+        const b = await enqueue(cookie, bot.id, "work for 1 seconds on q1 beta");
+        const c = await enqueue(cookie, bot.id, "work for 1 seconds on q1 gamma");
+        // No judge read them: the person pressed the button.
+        expect(judged.filter((text) => text.includes("q1 "))).toEqual([]);
+        const before = await queueOf(cookie, bot.id);
+        expect(before.counts).toMatchObject({ running: 1, waiting: 3 });
+        expect(
+          before.items
+            .filter((row) => row.state === "waiting")
+            .map((row) => [row.runId, row.position]),
+        ).toEqual([
+          [a, 1],
+          [b, 2],
+          [c, 3],
+        ]);
+        expect(before.items[0]).toMatchObject({ state: "running", runId: first.runId });
+        expect(before.items[0]!.sourceMessages[0]!.text).toContain("q1 base");
+        const removed = await change(cookie, "remove", { itemId: item(b) });
+        expect(removed).toMatchObject({ ok: true });
+        expect(
+          removed.queue.items.filter((row) => row.state === "waiting").map((row) => row.runId),
+        ).toEqual([a, c]);
+        expect(await systemLines(chat.id, "Removed from the queue")).toHaveLength(1);
+        await ended(a);
+        await ended(c);
+        const rows = Object.fromEntries(
+          (await prisma.run.findMany({ where: { id: { in: [first.runId, a, b, c] } } })).map(
+            (row) => [row.id, row],
+          ),
+        );
+        expect(rows[b]).toMatchObject({ status: "cancelled", startedAt: null });
+        expect(await prisma.attempt.count({ where: { runId: b } })).toBe(0);
+        expect(await prisma.message.count({ where: { runId: b, role: "bot" } })).toBe(0);
+        // In order, one after the other: queued work does not run beside the work ahead of it.
+        expect(rows[a]!.startedAt!.getTime()).toBeGreaterThanOrEqual(
+          rows[first.runId]!.completedAt!.getTime(),
+        );
+        expect(rows[c]!.startedAt!.getTime()).toBeGreaterThanOrEqual(
+          rows[a]!.completedAt!.getTime(),
+        );
+        const gone = await messageOf(chat.id, "q1 beta");
+        expect(gone.queueState).toBe("removed");
+        const snap = await rpc<Snap>(app, cookie, "threads/get", { botId: bot.id });
+        expect(
+          (snap.messages.find((row) => row.id === gone.id) as { queueState?: string }).queueState,
+        ).toBe("removed");
+        expect((await queueOf(cookie, bot.id)).counts).toMatchObject({ running: 0, waiting: 0 });
+      });
+
+      it("14q-2: two waiting items merged: one run does both and its replies quote both messages", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Merge");
+        const first = await send(cookie, bot.id, "work for 3 seconds on the q2 base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "run the shell command echo q2-alpha");
+        const b = await enqueue(cookie, bot.id, "also remember 42 crates for q2-beta");
+        const merged = await change(cookie, "merge", { itemIds: [item(b), item(a)] });
+        expect(merged).toMatchObject({ ok: true, itemId: item(a), basis: "model" });
+        expect(merges.at(-1)).toEqual([
+          "run the shell command echo q2-alpha",
+          "also remember 42 crates for q2-beta",
+        ]);
+        const waiting = merged.queue.items.filter((row) => row.state === "waiting");
+        expect(waiting).toHaveLength(1);
+        expect(waiting[0]).toMatchObject({ runId: a, merged: true });
+        expect(waiting[0]!.sourceMessages.map((row) => row.text)).toEqual([
+          "run the shell command echo q2-alpha",
+          "also remember 42 crates for q2-beta",
+        ]);
+        expect(await systemLines(chat.id, "Merged 2 queued items into one task")).toHaveLength(1);
+        const task = await prisma.task.findUniqueOrThrow({
+          where: { id: (await runRow(a)).taskId },
+        });
+        expect(task.prompt).toContain("q2-alpha");
+        expect(task.prompt).toContain("42 crates for q2-beta");
+        expect(task.prompt).toContain("merged 2 queued requests");
+        await ended(a);
+        expect(await runRow(b)).toMatchObject({ status: "cancelled", startedAt: null });
+        // One run answered for both; every reply of it quotes both of the person's messages.
+        expect(
+          await prisma.run.count({
+            where: { threadId: chat.id, trigger: "user", startedAt: { not: null } },
+          }),
+        ).toBe(2);
+        const firstMessage = await messageOf(chat.id, "q2-alpha");
+        const replies = await prisma.message.findMany({ where: { runId: a, role: "bot" } });
+        expect(replies.length).toBeGreaterThan(0);
+        for (const reply of replies) {
+          expect(reply.replyToMessageId).toBe(firstMessage.id);
+          expect(reply.replyQuote).toContain("1. run the shell command echo q2-alpha");
+          expect(reply.replyQuote).toContain("2. also remember 42 crates for q2-beta");
+        }
+        expect((await messageOf(chat.id, "q2-beta")).queueState).toBe("merged");
+        expect((await messageOf(chat.id, "q2-beta")).runId).toBe(a);
+      });
+
+      it("14q-2b: a merge brief that lost a requirement is not used: the requests are joined in order; the person's own text is taken as given", async () => {
+        const { cookie, bot } = await newChief("Queue Merge Safe");
+        const first = await send(cookie, bot.id, "work for 30 seconds on the q2b base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "zz-badmerge send 7 invoices");
+        const b = await enqueue(cookie, bot.id, "then file them under /srv/q2b/archive");
+        const c = await enqueue(cookie, bot.id, "and tell me when q2b is done");
+        const safe = await change(cookie, "merge", { itemIds: [item(a), item(b)] });
+        expect(safe).toMatchObject({ ok: true, basis: "concatenated", itemId: item(a) });
+        const joined = (
+          await prisma.task.findUniqueOrThrow({
+            where: { id: (await runRow(a)).taskId },
+          })
+        ).prompt;
+        expect(
+          joined.startsWith(
+            "1. zz-badmerge send 7 invoices\n\n2. then file them under /srv/q2b/archive",
+          ),
+        ).toBe(true);
+        const before = merges.length;
+        const own = await change(cookie, "merge", {
+          itemIds: [item(a), item(c)],
+          text: "Send the 7 invoices, file them, report once.",
+        });
+        expect(own).toMatchObject({ ok: true, basis: "given" });
+        expect(merges.length).toBe(before);
+        expect(own.queue.items.filter((row) => row.state === "waiting")).toHaveLength(1);
+        expect(own.queue.items.find((row) => row.runId === a)).toMatchObject({
+          text: "Send the 7 invoices, file them, report once.",
+          merged: true,
+        });
+        expect(own.queue.items.find((row) => row.runId === a)!.sourceMessages).toHaveLength(3);
+        await rpc(app, cookie, "threads/stop", { botId: bot.id });
+      });
+
+      it("14q-3: reordering the waiting line changes the order the tasks run in", async () => {
+        const { cookie, bot } = await newChief("Queue Reorder");
+        const first = await send(cookie, bot.id, "work for 3 seconds on the q3 base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "work for 1 seconds on q3 alpha");
+        const b = await enqueue(cookie, bot.id, "work for 1 seconds on q3 beta");
+        const c = await enqueue(cookie, bot.id, "work for 1 seconds on q3 gamma");
+        const moved = await change(cookie, "reorder", { itemId: item(c), before: item(a) });
+        expect(moved.ok).toBe(true);
+        expect(
+          moved.queue.items.filter((row) => row.state === "waiting").map((row) => row.runId),
+        ).toEqual([c, a, b]);
+        const last = await change(cookie, "reorder", { itemId: item(c), before: null });
+        expect(
+          last.queue.items.filter((row) => row.state === "waiting").map((row) => row.runId),
+        ).toEqual([a, b, c]);
+        await change(cookie, "reorder", { itemId: item(b), before: item(a) });
+        for (const id of [a, b, c]) await ended(id);
+        const rows = await prisma.run.findMany({
+          where: { id: { in: [a, b, c] } },
+          orderBy: { startedAt: "asc" },
+          select: { id: true, startedAt: true, completedAt: true },
+        });
+        expect(rows.map((row) => row.id)).toEqual([b, a, c]);
+        expect(rows[1]!.startedAt!.getTime()).toBeGreaterThanOrEqual(
+          rows[0]!.completedAt!.getTime(),
+        );
+        expect(rows[2]!.startedAt!.getTime()).toBeGreaterThanOrEqual(
+          rows[1]!.completedAt!.getTime(),
+        );
+      });
+
+      it("14q-4: a waiting item edited before it starts runs the edited text; the message stays, marked edited", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Edit");
+        const first = await send(cookie, bot.id, "work for 3 seconds on the q4 base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "fail this run with a rejected key q4-old");
+        const edited = await change(cookie, "edit", {
+          itemId: item(a),
+          text: "run the shell command echo q4-new",
+        });
+        expect(edited.ok).toBe(true);
+        const row = edited.queue.items.find((entry) => entry.runId === a)!;
+        expect(row).toMatchObject({
+          text: "run the shell command echo q4-new",
+          title: "run the shell command echo q4-new",
+          edited: true,
+          state: "waiting",
+        });
+        const message = await messageOf(chat.id, "q4-old");
+        expect(edited.queue.messageStates[message.id]).toBe("edited");
+        // The person's message is still what they wrote; only the task changed.
+        expect(JSON.stringify(message.blocks)).toContain("rejected key q4-old");
+        expect(message.queueState).toBe("edited");
+        // The original text fails a run; the edited one completes: the edited text is what ran.
+        await ended(a, ["completed", "failed"]);
+        expect((await runRow(a)).status).toBe("completed");
+        const task = await prisma.task.findUniqueOrThrow({
+          where: { id: (await runRow(a)).taskId },
+        });
+        expect(task.prompt.startsWith("run the shell command echo q4-new")).toBe(true);
+        expect(task.prompt).not.toContain("q4-old");
+      });
+
+      it("14q-5: a message sent as queued while a task runs neither steers nor stops it, even when it reads like a redirect", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Send");
+        const first = await send(cookie, bot.id, "work for 3 seconds and take messages on q5");
+        await waitStatus(first.runId, ["running"]);
+        const queued = await enqueue(
+          cookie,
+          bot.id,
+          "zz-replace no, stop that and work for 1 seconds on q5 march",
+        );
+        const message = await messageOf(chat.id, "q5 march");
+        // Never judged, never steering, nothing stopped.
+        expect(judged.filter((text) => text.includes("q5 march"))).toEqual([]);
+        expect(await prisma.steeringMessage.count({ where: { messageId: message.id } })).toBe(0);
+        expect(await runRow(queued)).toMatchObject({
+          status: "queued",
+          chatTask: true,
+          queueHeld: true,
+          startedAt: null,
+          sourceMessageId: message.id,
+        });
+        expect((await runRow(first.runId)).status).toBe("running");
+        await ended(first.runId);
+        expect(
+          await prisma.event.count({ where: { runId: first.runId, type: "run.steering.claimed" } }),
+        ).toBe(0);
+        await ended(queued);
+        expect((await runRow(queued)).startedAt!.getTime()).toBeGreaterThanOrEqual(
+          (await runRow(first.runId)).completedAt!.getTime(),
+        );
+        expect(await prisma.run.count({ where: { threadId: chat.id, status: "cancelled" } })).toBe(
+          0,
+        );
+        expect(await systemLines(chat.id, "Stopped")).toHaveLength(0);
+        // With nothing in flight, "add to queue" is an ordinary send: it starts at once.
+        const idle = await enqueue(cookie, bot.id, "run the shell command echo q5-idle");
+        expect(await runRow(idle)).toMatchObject({ chatTask: false, queueHeld: false });
+        await ended(idle);
+      });
+
+      it("14q-6: a change to an item that just started answers 'already started' and changes nothing", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Started");
+        const first = await send(cookie, bot.id, "work for 1 seconds on the q6 base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "work for 6 seconds on q6 alpha");
+        const b = await enqueue(cookie, bot.id, "work for 1 seconds on q6 beta");
+        await waitLong(async () => (await runRow(a)).status === "running");
+        // The list the person still looks at says "waiting"; the item has started meanwhile.
+        for (const [action, input] of [
+          ["remove", { itemId: item(a) }],
+          ["edit", { itemId: item(a), text: "something else entirely" }],
+          ["reorder", { itemId: item(a), before: null }],
+          ["runNow", { itemId: item(a) }],
+          ["merge", { itemIds: [item(b), item(a)] }],
+          ["merge", { itemIds: [item(b), item(a)], text: "both" }],
+        ] as const) {
+          const result = await change(cookie, action, input);
+          expect(result, action).toMatchObject({
+            ok: false,
+            reason: "already_started",
+            itemIds: [item(a)],
+          });
+          expect(result.queue.items.find((row) => row.runId === a)?.state, action).toBe("running");
+        }
+        // Nothing half-done: the started task works on with its own text, the other still waits.
+        expect(await runRow(a)).toMatchObject({ status: "running" });
+        expect(await runRow(b)).toMatchObject({
+          status: "queued",
+          startedAt: null,
+          queueOrder: null,
+        });
+        const prompts = await prisma.task.findMany({
+          where: { id: { in: [(await runRow(a)).taskId, (await runRow(b)).taskId] } },
+          select: { prompt: true },
+        });
+        expect(prompts.map((row) => row.prompt).sort()).toEqual([
+          "work for 1 seconds on q6 beta",
+          "work for 6 seconds on q6 alpha",
+        ]);
+        expect(await systemLines(chat.id, "queue")).toHaveLength(0);
+        await ended(a);
+        await ended(b);
+      });
+
+      it("14q-6b: a removal that races the start of its item ends one way or the other, never half", async () => {
+        const { cookie, bot } = await newChief("Queue Race");
+        const outcomes: string[] = [];
+        for (let round = 0; round < 3; round++) {
+          const first = await send(cookie, bot.id, `work for 1 seconds on the q6b base ${round}`);
+          await waitStatus(first.runId, ["running"]);
+          const a = await enqueue(cookie, bot.id, `work for 1 seconds on q6b item ${round}`);
+          // The moment the work ahead ends, the worker claims the item; remove it right then.
+          await waitLong(async () => ["completed"].includes((await runRow(first.runId)).status));
+          const [result] = await Promise.all([
+            change(cookie, "remove", { itemId: item(a) }),
+            wakeRun(jobs, a),
+          ]);
+          await ended(a, ["completed", "cancelled"]);
+          const row = await runRow(a);
+          if (result.ok) {
+            expect(row).toMatchObject({ status: "cancelled", startedAt: null });
+            expect(await prisma.attempt.count({ where: { runId: a } })).toBe(0);
+          } else {
+            expect(result.reason).toBe("already_started");
+            expect(row.status).toBe("completed");
+            expect(row.startedAt).not.toBeNull();
+          }
+          outcomes.push(result.ok ? "removed" : "started");
+        }
+        expect(outcomes).toHaveLength(3);
+      });
+
+      it("14q-7: an addition removed before its task read it is never done: no open item, no continuation (FORK 1.33/1.42)", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Addition");
+        const { runId } = await send(cookie, bot.id, "work for 12 seconds on the q7 report");
+        await waitStatus(runId, ["running"]);
+        // The run reads pending messages when its first step returns; send after that, so the
+        // addition waits unread for as long as the task works on.
+        await waitForDatabase(
+          async () =>
+            (await prisma.event.count({ where: { runId, type: "agent.tool.completed" } })) > 0,
+        );
+        await send(cookie, bot.id, "also add a summary at the top of q7");
+        const message = await messageOf(chat.id, "summary at the top of q7");
+        await heldSettled(message.id);
+        expect(
+          await prisma.scratchpadItem.count({
+            where: { botId: bot.id, threadId: chat.id, status: "open" },
+          }),
+        ).toBe(1);
+        const queue = await queueOf(cookie, bot.id);
+        const addition = queue.items.find((row) => row.kind === "addition");
+        expect(addition).toMatchObject({
+          state: "attached",
+          runId,
+          parentId: item(runId),
+          can: { remove: true, edit: false },
+        });
+        expect(queue.counts.additions).toBe(1);
+        const removed = await change(cookie, "remove", { itemId: addition!.id });
+        expect(removed.ok).toBe(true);
+        expect(removed.queue.counts.additions).toBe(0);
+        expect(await prisma.steeringMessage.count({ where: { messageId: message.id } })).toBe(0);
+        expect(
+          await prisma.scratchpadItem.count({ where: { botId: bot.id, threadId: chat.id } }),
+        ).toBe(0);
+        expect(await systemLines(chat.id, "Removed from the queue")).toHaveLength(1);
+        await ended(runId);
+        expect(await prisma.event.count({ where: { runId, type: "run.steering.claimed" } })).toBe(
+          0,
+        );
+        // Long enough for the open-work rule to have started a continuation, had an item stayed.
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        expect(
+          await prisma.run.count({
+            where: { threadId: chat.id, clientNonce: { startsWith: "open-work:" } },
+          }),
+        ).toBe(0);
+        expect(
+          await prisma.run.count({
+            where: {
+              threadId: chat.id,
+              trigger: { in: ["user", "follow_up"] },
+              id: { not: runId },
+            },
+          }),
+        ).toBe(0);
+        expect((await messageOf(chat.id, "summary at the top of q7")).queueState).toBe("removed");
+        // A second removal of the same item finds nothing to remove.
+        const again = await change(cookie, "remove", { itemId: addition!.id }).catch(
+          (error: Error) => error.message,
+        );
+        expect(typeof again === "string" ? again : again.reason).toMatch(/404|already_started/);
+      });
+
+      it("14q-8: run now starts a queued item beside the work when a slot is free, and makes it next when none is", async () => {
+        const { cookie, bot } = await newChief("Queue Run Now");
+        const first = await send(cookie, bot.id, "work for 8 seconds on the q8 base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "work for 1 seconds on q8 alpha");
+        const b = await enqueue(cookie, bot.id, "work for 1 seconds on q8 beta");
+        const now = await change(cookie, "runNow", { itemId: item(b) });
+        expect(now).toMatchObject({ ok: true, started: true });
+        await ended(b);
+        // It ran beside the first task; the other queued item still waits its turn.
+        expect((await runRow(first.runId)).status).toBe("running");
+        expect(await runRow(a)).toMatchObject({ status: "queued", startedAt: null });
+        // One at a time: no free slot while a task works, so run now makes it the next one.
+        const serial = await rpc<Queue>(app, cookie, "chatQueue/setOptions", {
+          botId: bot.id,
+          serial: true,
+        });
+        expect(serial).toMatchObject({ serial: true, capacity: 1 });
+        const c = await enqueue(cookie, bot.id, "work for 1 seconds on q8 gamma");
+        const next = await change(cookie, "runNow", { itemId: item(c) });
+        expect(next).toMatchObject({ ok: true, started: false });
+        expect(
+          next.queue.items.filter((row) => row.state === "waiting").map((row) => row.runId),
+        ).toEqual([c, a]);
+        expect(await runRow(c)).toMatchObject({ status: "queued", startedAt: null });
+        await ended(c);
+        await ended(a);
+        expect((await runRow(c)).startedAt!.getTime()).toBeGreaterThanOrEqual(
+          (await runRow(first.runId)).completedAt!.getTime(),
+        );
+        expect((await runRow(a)).startedAt!.getTime()).toBeGreaterThanOrEqual(
+          (await runRow(c)).completedAt!.getTime(),
+        );
+      });
+
+      it("14q-9: with 'one at a time' on, a new task the judge starts waits its turn; Stop on one task leaves the others", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Serial");
+        await rpc(app, cookie, "chatQueue/setOptions", { botId: bot.id, serial: true });
+        const first = await send(cookie, bot.id, "work for 3 seconds on the q9 base");
+        await waitStatus(first.runId, ["running"]);
+        await send(cookie, bot.id, "zz-new work for 30 seconds on q9 colours");
+        const asked = await messageOf(chat.id, "q9 colours");
+        const second = await routedRun(asked.id);
+        expect(second.chatTask).toBe(true);
+        await waitForDatabase(
+          async () => (await systemLines(chat.id, "Queued as task 1 in line")).length === 1,
+        );
+        expect((await runRow(second.id)).startedAt).toBeNull();
+        await ended(first.runId);
+        await waitLong(async () => (await runRow(second.id)).status === "running");
+        expect((await runRow(second.id)).startedAt!.getTime()).toBeGreaterThanOrEqual(
+          (await runRow(first.runId)).completedAt!.getTime(),
+        );
+        // Back to tasks side by side: a third one runs beside the second.
+        await rpc(app, cookie, "chatQueue/setOptions", { botId: bot.id, serial: false });
+        await send(cookie, bot.id, "zz-new work for 30 seconds on q9 shapes");
+        const third = await routedRun((await messageOf(chat.id, "q9 shapes")).id);
+        await waitLong(async () => (await runRow(third.id)).status === "running");
+        const queue = await queueOf(cookie, bot.id);
+        expect(queue.counts.running).toBe(2);
+        expect(queue.items.every((row) => row.can.stop && !row.can.remove)).toBe(true);
+        // The strip's Stop on one task is the Stop path, narrowed to that task.
+        await rpc(app, cookie, "threads/stop", { botId: bot.id, runId: third.id });
+        await ended(third.id, ["cancelled"]);
+        expect((await runRow(second.id)).status).toBe("running");
+        await rpc(app, cookie, "threads/stop", { botId: bot.id });
+        await ended(second.id, ["cancelled"]);
+      });
+
+      it("14q-10: with CHAT_QUEUE=0 there is no queue: 'add to queue' is an ordinary judged send and changes are refused", async () => {
+        setEnv({ CHAT_QUEUE: "0" });
+        try {
+          const { cookie, bot, chat } = await newChief("Queue Off");
+          const first = await send(cookie, bot.id, "work for 3 seconds on the q10 base");
+          await waitStatus(first.runId, ["running"]);
+          await send(cookie, bot.id, "also add a q10 summary", { mode: "queue" });
+          const message = await messageOf(chat.id, "q10 summary");
+          await heldSettled(message.id);
+          expect(judged.filter((text) => text.includes("q10 summary"))).toHaveLength(1);
+          expect(await queueOf(cookie, bot.id)).toMatchObject({ enabled: false, items: [] });
+          const refused = await raw(app, cookie, "chatQueue/remove", {
+            itemId: item(first.runId),
+          });
+          expect(refused.status).toBe(400);
+          await ended(first.runId);
+        } finally {
+          setEnv({ CHAT_QUEUE: undefined });
+        }
+      });
     });
   });
 

@@ -21,6 +21,7 @@ import { currentSessionGeneration } from "../api/session";
 import { errorText } from "../api/user-error";
 import { getHapticsEnabled, hapticSuccess } from "../native/haptics";
 import { noteRunCompleted } from "../platform/store-review";
+import { signalChatQueue } from "./chat-queue";
 import type { ThreadJumpAnchor } from "./thread-jump";
 import type { PinnedThreadWindow } from "./thread-window";
 
@@ -264,6 +265,8 @@ export function useThreadLiveSubscription({
               if (event.type === "bot.updated") {
                 void refreshMentionBots();
               }
+              // Fork (FORK.md 1.48): the queue strip reads again on events that can change it.
+              if (botId && newEvent) signalChatQueue(botId, event);
               if (
                 event.type === "thread.message.created" &&
                 messageUnreadFor(event.payload ?? {}, userId)

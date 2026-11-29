@@ -1253,6 +1253,8 @@ model Thread {
   historyCompactionGeneration Int        @default(0)
   /// After a summary came back over the size limit, compaction waits until nextMessageSeq reaches this.
   historyCompactionRetryAfterSeq Int?
+  /// Fork (FORK.md 1.48): the person asked for this chat's tasks one at a time, in order.
+  chatTasksSerial             Boolean    @default(false)
   reads                       ThreadRead[]
   messages                    Message[]
   prunedMessageNonces         PrunedMessageNonce[]
@@ -1303,6 +1305,8 @@ model Message {
   authorUserId     String?
   replyToMessageId String?
   replyQuote       String?
+  /// Fork (FORK.md 1.48): what the chat queue did to this message of the person: edited | removed | merged.
+  queueState       String?
   replyTo          Message?  @relation("MessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull)
   replies          Message[] @relation("MessageReplies")
   runId            String?
@@ -1423,6 +1427,13 @@ model Run {
   chatTask             Boolean           @default(false)
   /// Fork (FORK.md 1.42): times put back in the queue after a transient model/provider failure.
   transientRetries     Int               @default(0)
+  /// Fork (FORK.md 1.48): place of a waiting chat task in its chat's line once the person arranged
+  /// it; null = by creation time (after every arranged one).
+  queueOrder           Float?
+  /// Fork (FORK.md 1.48): sent as "add to queue": starts when no other task of the chat works.
+  queueHeld            Boolean           @default(false)
+  /// Fork (FORK.md 1.48): the person's messages a merged task answers, in order.
+  queueSourceMessageIds String[]         @default([])
   modelProvider        String?
   modelId              String?
   thinkingLevel        String?

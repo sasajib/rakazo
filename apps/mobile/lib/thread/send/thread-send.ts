@@ -141,7 +141,8 @@ export function useThreadSend({
     scroll.follow(scroll.behavior.current.onOwnSend());
   }
 
-  async function send() {
+  /** `queue` (fork, FORK.md 1.48): "add to queue" behind the work in flight, in an agent chat. */
+  async function send(options?: { queue?: boolean }) {
     if (readOnly || importingShare.current) return;
     const initialBotTarget = botId;
     const initialGroupTarget = groupId;
@@ -213,6 +214,7 @@ export function useThreadSend({
         replyTargetId: pageCard?.id ?? replyTarget?.id,
         replyQuote: pageCard ? null : replyQuote,
         fromPage: pageCard ? true : undefined,
+        ...(options?.queue && botTarget && !groupTarget ? { queue: true as const } : {}),
       });
     } catch (error) {
       Alert.alert(t`Failed to send message`, errorText(error));

@@ -43,6 +43,8 @@ export type SendPayload = {
   replyQuote: string | null;
   /** A reply to a page's card, sent from the page: it quotes nothing. */
   fromPage?: true;
+  /** Fork (FORK.md 1.48): sent as "add to queue": a waiting task behind the work in flight. */
+  queue?: true;
 };
 
 export type SendAttempt = {
@@ -115,6 +117,7 @@ export async function deliverSend(
     replyQuote: reroutedToGroup ? undefined : (payload.replyQuote ?? undefined),
     fromPage: reroutedToGroup ? undefined : payload.fromPage,
     ...(deviceKey && { nativeCalendarDeviceKey: deviceKey }),
+    ...(payload.queue && botTarget && !groupTarget ? { mode: "queue" as const } : {}),
   } as const;
   // The routines run in the same server operation as the message: both or neither.
   const sent = plan.shouldRunRoutines

@@ -1,5 +1,5 @@
 import type { ReplyPreview } from "@rakazo/contracts";
-import { ACTIVE_RUN_STATUSES } from "@rakazo/core";
+import { ACTIVE_RUN_STATUSES, mergedReplyQuote } from "@rakazo/core";
 import { messageReplyPreview } from "@rakazo/core/message-quote";
 import type { Prisma } from "../database/client.js";
 import { readMessageBlocks } from "./message-blocks.js";
@@ -19,13 +19,21 @@ function concurrentTasksOn(): boolean {
 export async function chatTaskReplyTag(
   tx: Prisma.TransactionClient,
   run: { id: string; threadId: string; botId: string },
-): Promise<{ replyToMessageId: string; replyPreview: ReplyPreview | null } | undefined> {
+): Promise<
+  | {
+      replyToMessageId: string;
+      replyPreview: ReplyPreview | null;
+      /** Fork (FORK.md 1.48): a merged task's replies quote every message it answers. */
+      replyQuote?: string;
+    }
+  | undefined
+> {
   if (!concurrentTasksOn()) return undefined;
   // Hand-rolled transaction doubles in unit tests carry no run delegate.
   if (typeof tx.run?.findUnique !== "function") return undefined;
   const own = await tx.run.findUnique({
     where: { id: run.id },
-    select: { chatTask: true, taskId: true, sourceMessageId: true },
+    select: { chatTask: true, taskId: true, sourceMessageId: true, queueSourceMessageIds: true },
   });
   if (!own?.sourceMessageId) return undefined;
   const beside =
@@ -49,7 +57,26 @@ export async function chatTaskReplyTag(
   if (!source) return undefined;
   const { blocks, intact } = readMessageBlocks(source);
   const author = source.authorUserId ? await loadMessageAuthor(tx, source.authorUserId) : undefined;
+  const mergedIds = own.queueSourceMessageIds ?? [];
+  let replyQuote: string | undefined;
+  if (mergedIds.length > 1) {
+    const rows = await tx.message.findMany({
+      where: { id: { in: mergedIds }, threadId: run.threadId, role: "user" },
+      select: { id: true, blocks: true },
+    });
+    const texts = mergedIds.flatMap((id) => {
+      const row = rows.find((candidate) => candidate.id === id);
+      if (!row) return [];
+      const text = readMessageBlocks(row)
+        .blocks.flatMap((block) => (block.kind === "text" ? [block.text] : []))
+        .join("\n")
+        .trim();
+      return text ? [text] : [];
+    });
+    if (texts.length > 1) replyQuote = mergedReplyQuote(texts);
+  }
   return {
+    ...(replyQuote ? { replyQuote } : {}),
     replyToMessageId: source.id,
     replyPreview: intact
       ? messageReplyPreview(blocks, "user", undefined, author ?? undefined)

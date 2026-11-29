@@ -134,6 +134,7 @@ export function ChatComposerArea({
         onAttachmentPick={composer.onAttachmentPick}
         onRemoveAttachment={composer.removeAttachment}
         onSend={composer.sendMessage}
+        queueSend={Boolean(active) && !inGroup}
         onStop={composer.stopRun}
         phoneCallsEnabled={phoneCallsEnabled}
         dictationTranscribe={dictationTranscribe}

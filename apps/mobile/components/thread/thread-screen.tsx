@@ -84,6 +84,7 @@ import { ThreadComposer } from "../composer/thread-composer";
 import { SelectTextSheet } from "../messages/select-text-sheet";
 import { FailedSendBubble } from "./failed-send-bubble";
 import { createThreadHeaderStyles } from "./header/thread-header-styles";
+import { QueueStrip } from "./queue-strip";
 import { QuoteSheet } from "./quote-sheet";
 import { SelectionBar } from "./selection-bar";
 import { ThreadComposerDock } from "./thread-composer-dock";
@@ -663,7 +664,13 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
             hidden={readOnly}
             keyboardProgress={keyboard.progress}
             columnPadding={columnPadding}
-            notice={<ThreadFetchErrorNotice error={error} showingSaved={showingSaved} />}
+            notice={
+              <>
+                <ThreadFetchErrorNotice error={error} showingSaved={showingSaved} />
+                {/* Fork (FORK.md 1.48): the chat's work queue, above the message box. */}
+                {botId && !groupId && !readOnly ? <QueueStrip botId={botId} /> : null}
+              </>
+            }
             onHeight={setDockHeight}
             replyTarget={replyTarget}
             replyAuthor={
@@ -718,6 +725,7 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
               attachActions={attachments.attachActions}
               attachFrom={attachments.attachFrom}
               send={composer.send}
+              sendQueued={botId && !groupId ? () => void composer.send({ queue: true }) : undefined}
               startVoiceCall={startVoiceCall}
               onSlashAction={composer.runSlashAction}
               onEmptied={composer.composerEmptied}

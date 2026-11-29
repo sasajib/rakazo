@@ -3,7 +3,7 @@ import type { AgentSkillCatalogEntry } from "@rakazo/contracts";
 import type { ComposerMention, SLASH_ACTIONS, SlashActionId } from "@rakazo/core";
 import { mentionChipKey, truncateSlashDescription } from "@rakazo/core";
 import { Button } from "@rakazo/ui-web";
-import { ArrowUp, Box, Paperclip, Settings, Square, X } from "lucide-react";
+import { ArrowUp, Box, ListPlus, Paperclip, Settings, Square, X } from "lucide-react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { PendingAttachment } from "../chat/chat-shared";
 import { MentionOptionIcon, slashActionLabel } from "./composer-mentions";
@@ -218,6 +218,7 @@ export function ComposerActions({
   sendColors,
   modelPicker,
   onSend,
+  onQueue,
   onStop,
 }: {
   actionsRef: RefObject<HTMLDivElement | null>;
@@ -233,6 +234,11 @@ export function ComposerActions({
   sendColors?: { background: string; foreground: string };
   modelPicker?: ReactNode;
   onSend: () => void;
+  /**
+   * Fork (FORK.md 1.48): while work is in flight, "Add to queue" sends the message as a waiting
+   * task behind it (no judge, nothing steered or stopped). Absent where a chat has no queue.
+   */
+  onQueue?: (() => void) | undefined;
   onStop: () => void;
 }) {
   const { t } = useLingui();
@@ -268,6 +274,20 @@ export function ComposerActions({
           >
             <ArrowUp size={16} strokeWidth={2.2} />
           </Button>
+          {onQueue ? (
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={t`Add to queue`}
+              title={t`Add to queue: runs after the current work (Alt+Enter)`}
+              aria-keyshortcuts="Alt+Enter"
+              disabled={sendDisabled}
+              onClick={onQueue}
+              className="rounded-full border border-border bg-muted text-foreground/80 shadow-sm transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <ListPlus size={15} strokeWidth={2} />
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="icon"

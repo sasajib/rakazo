@@ -437,6 +437,14 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ],
       ["threads/stop", { botId: "missing-bot" }],
       ["threads/stopHelper", { botId: "missing-bot", messageId: "missing-message" }],
+      // Fork (FORK.md 1.48): the chat work queue.
+      ["chatQueue/get", { botId: "missing-bot" }],
+      ["chatQueue/remove", { itemId: "task:missing-run" }],
+      ["chatQueue/reorder", { itemId: "task:missing-run", before: null }],
+      ["chatQueue/edit", { itemId: "task:missing-run", text: "Nope" }],
+      ["chatQueue/merge", { itemIds: ["task:missing-run", "task:missing-other"] }],
+      ["chatQueue/runNow", { itemId: "task:missing-run" }],
+      ["chatQueue/setOptions", { botId: "missing-bot", serial: true }],
       ["threads/retry", { botId: "missing-bot", runId: "missing-run" }],
       ["threads/clear", { botId: "missing-bot" }],
       ["threads/followUp", { botId: "missing-bot", text: "Nope" }],
@@ -877,7 +885,41 @@ describeWithDatabase("API authorization and resource isolation", () => {
       },
     });
 
+    // Fork (FORK.md 1.48): a task of the owner's that waits in the chat's queue, and an addition
+    // their working task has not read.
+    const ownerQueuedTask = await asSystem(handles.prisma).task.create({
+      data: {
+        spaceId: ownerActor.spaceId,
+        userId: ownerActor.userId,
+        botId: ownerBot.id,
+        threadId: ownerThread.id,
+        prompt: "owner queued prompt",
+        status: "queued",
+      },
+    });
+    const ownerQueuedRun = await asSystem(handles.prisma).run.create({
+      data: {
+        spaceId: ownerActor.spaceId,
+        userId: ownerActor.userId,
+        botId: ownerBot.id,
+        threadId: ownerThread.id,
+        taskId: ownerQueuedTask.id,
+        status: "queued",
+        trigger: "user",
+        chatTask: true,
+        queueHeld: true,
+        // Far in the future, so no worker starts it during the test.
+        wakeAt: new Date(Date.now() + 3_600_000),
+      },
+    });
+    const ownerQueueItem = `task:${ownerQueuedRun.id}`;
+
     const botIdCalls: Array<[string, unknown]> = [
+      ["chatQueue/get", { botId: ownerBot.id }],
+      ["chatQueue/get", { threadId: ownerThread.id }],
+      ["chatQueue/setOptions", { botId: ownerBot.id, serial: true }],
+      ["chatQueue/setOptions", { threadId: ownerThread.id, serial: true }],
+      ["threads/stop", { botId: ownerBot.id, runId: ownerQueuedRun.id }],
       ["bots/get", { botId: ownerBot.id }],
       ["bots/duplicate", { botId: ownerBot.id }],
       ["bots/update", { botId: ownerBot.id, name: "Stolen Bot" }],
@@ -978,6 +1020,12 @@ describeWithDatabase("API authorization and resource isolation", () => {
     });
 
     const resourceIdCalls = [
+      // Fork (FORK.md 1.48): a queue item is reached by its id alone; the id is not a capability.
+      ["chatQueue/remove", { itemId: ownerQueueItem }],
+      ["chatQueue/reorder", { itemId: ownerQueueItem, before: null }],
+      ["chatQueue/edit", { itemId: ownerQueueItem, text: "stolen brief" }],
+      ["chatQueue/merge", { itemIds: [ownerQueueItem, `task:${ownerRun.id}`] }],
+      ["chatQueue/runNow", { itemId: ownerQueueItem }],
       ["routines/update", { routineId: ownerRoutine.id, name: "Stolen Routine" }],
       ["routines/remove", { routineId: ownerRoutine.id }],
       ["routines/testRun", { routineId: ownerRoutine.id }],
@@ -1028,6 +1076,29 @@ describeWithDatabase("API authorization and resource isolation", () => {
     await Promise.all(
       resourceIdCalls.map(([procedure, input]) => expectDenied(app, intruder, procedure, input)),
     );
+    // The owner's queue is exactly as it was: still waiting, same brief, same options.
+    expect(
+      await asSystem(handles.prisma).run.findUniqueOrThrow({
+        where: { id: ownerQueuedRun.id },
+        select: { status: true, queueHeld: true, queueOrder: true },
+      }),
+    ).toEqual({ status: "queued", queueHeld: true, queueOrder: null });
+    expect(
+      (await asSystem(handles.prisma).task.findUniqueOrThrow({ where: { id: ownerQueuedTask.id } }))
+        .prompt,
+    ).toBe("owner queued prompt");
+    expect(
+      (await db.thread.findUniqueOrThrow({ where: { id: ownerThread.id } })).chatTasksSerial,
+    ).toBe(false);
+    // The owner sees it and may change it.
+    const ownerQueue = await rpc<RpcOutput<"chatQueue/get">>(app, owner, "chatQueue/get", {
+      threadId: ownerThread.id,
+    });
+    expect(ownerQueue.items.find((item) => item.id === ownerQueueItem)).toMatchObject({
+      state: "waiting",
+      mine: true,
+      can: { remove: true, edit: true },
+    });
 
     expect(await rpc<unknown[]>(app, intruder, "memory/list", { botId: ownerBot.id })).toEqual([]);
     expect(await rpc<string>(app, intruder, "memory/exportMarkdown", { botId: ownerBot.id })).toBe(
@@ -1410,6 +1481,92 @@ describeWithDatabase("API authorization and resource isolation", () => {
         where: { id: ownerRule.id },
       }),
     ).not.toBeNull();
+  });
+
+  // Fork (FORK.md 1.48): in a shared Space another member may see an agent's queue when they can
+  // open its chat, but only the person who gave a piece of work can remove, edit, merge or move it.
+  it("lets only the person who queued work change it in a shared Space", async () => {
+    const owner = await signup(app, `queue-owner-${stamp}@rakazo.test`, "Queue Owner");
+    const member = await signup(app, `queue-member-${stamp}@rakazo.test`, "Queue Member");
+    const ownerActor = await rpc<Actor>(app, owner, "me");
+    const memberActor = await rpc<Actor>(app, member, "me");
+    const ownerBot = await rpc<Bot>(app, owner, "bots/create", botInput("Queue Bot"));
+    await handles.prisma.member.deleteMany({ where: { userId: memberActor.userId } });
+    await handles.prisma.member.create({
+      data: {
+        id: `queue-member-${stamp}`,
+        organizationId: ownerActor.spaceId,
+        userId: memberActor.userId,
+        role: "member",
+        createdAt: new Date(),
+      },
+    });
+    const thread = await db.thread.findUniqueOrThrow({ where: { botId: ownerBot.id } });
+    const runs: string[] = [];
+    for (const prompt of ["first queued", "second queued"]) {
+      const task = await asSystem(handles.prisma).task.create({
+        data: {
+          spaceId: ownerActor.spaceId,
+          userId: ownerActor.userId,
+          botId: ownerBot.id,
+          threadId: thread.id,
+          prompt,
+          status: "queued",
+        },
+      });
+      const run = await asSystem(handles.prisma).run.create({
+        data: {
+          spaceId: ownerActor.spaceId,
+          userId: ownerActor.userId,
+          botId: ownerBot.id,
+          threadId: thread.id,
+          taskId: task.id,
+          status: "queued",
+          trigger: "user",
+          chatTask: true,
+          queueHeld: true,
+          // Far in the future, so no worker starts them during the test.
+          wakeAt: new Date(Date.now() + 3_600_000),
+        },
+      });
+      runs.push(`task:${run.id}`);
+    }
+    const [first, second] = runs as [string, string];
+    const seen = await raw(app, member, "chatQueue/get", { botId: ownerBot.id });
+    if (seen.status === 200) {
+      const queue = ((await seen.json()) as { json: RpcOutput<"chatQueue/get"> }).json;
+      for (const item of queue.items) {
+        expect(item.mine).toBe(false);
+        expect(
+          Object.values(item.can).filter((allowed) => allowed && item.state === "waiting"),
+        ).toEqual([]);
+      }
+    }
+    const calls: Array<[string, unknown]> = [
+      ["chatQueue/remove", { itemId: first }],
+      ["chatQueue/reorder", { itemId: second, before: first }],
+      ["chatQueue/edit", { itemId: first, text: "member's words" }],
+      ["chatQueue/merge", { itemIds: [first, second], text: "member's merge" }],
+      ["chatQueue/runNow", { itemId: second }],
+    ];
+    for (const [procedure, input] of calls) {
+      const response = await raw(app, member, procedure, input);
+      // Refused as "not yours" where the member can open the chat, as "not found" where not.
+      expect([403, 404], procedure).toContain(response.status);
+      if (seen.status === 200) expect(response.status, procedure).toBe(403);
+    }
+    const after = await rpc<RpcOutput<"chatQueue/get">>(app, owner, "chatQueue/get", {
+      botId: ownerBot.id,
+    });
+    expect(after.items.filter((item) => item.state === "waiting").map((item) => item.text)).toEqual(
+      ["first queued", "second queued"],
+    );
+    // The owner's own change goes through.
+    const removed = await rpc<RpcOutput<"chatQueue/remove">>(app, owner, "chatQueue/remove", {
+      itemId: first,
+    });
+    expect(removed.ok).toBe(true);
+    expect(removed.queue.items.map((item) => item.id)).toEqual([second]);
   });
 
   it("rejects a rule edit after a Space stops following the displayed Account copy", async () => {

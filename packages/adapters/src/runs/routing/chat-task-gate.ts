@@ -1,3 +1,4 @@
+import { compareChatQueueOrder } from "@rakazo/core";
 import { routingConfig } from "./routing-config.js";
 
 /**
@@ -17,6 +18,10 @@ export type ChatTaskGateRun = {
   trigger: string;
   chatTask: boolean;
   createdAt: Date;
+  /** Fork (FORK.md 1.48): the place the person gave it in the line; null = by creation time. */
+  queueOrder?: number | null;
+  /** Fork (FORK.md 1.48): sent as "add to queue": waits until no other task of the chat works. */
+  queueHeld?: boolean;
 };
 
 /** Triggers that count as a task working in the chat. */
@@ -45,13 +50,18 @@ export function chatTaskBlock(
       countsAsChatTask(run),
   );
   if (working.length >= Math.max(1, max)) return "chat tasks full";
+  // Fork (FORK.md 1.48): a task the person only queued starts after the work in flight, not beside it.
+  if (candidate.queueHeld && working.length > 0) return "queued behind working tasks";
+  // The line's order is the person's (`queueOrder`) and then creation time. A task that waits only
+  // for a free slot is not kept back by an earlier one that waits for the chat to be idle, unless
+  // the chat is idle now and that one is therefore next.
   const older = queued.find(
     (run) =>
       run.id !== candidate.id &&
       run.chatTask &&
       run.threadId === candidate.threadId &&
-      (run.createdAt.getTime() < candidate.createdAt.getTime() ||
-        (run.createdAt.getTime() === candidate.createdAt.getTime() && run.id < candidate.id)),
+      compareChatQueueOrder(run, candidate) < 0 &&
+      (candidate.queueHeld || !run.queueHeld || working.length === 0),
   );
   return older ? "older chat task first" : undefined;
 }
