@@ -37,6 +37,11 @@ msgstr "{0, plural, one {Получен # бесплатный месяц} few {
 msgid "{0, plural, one {# free month} other {# free months}}"
 msgstr "{0, plural, one {# бесплатный месяц} few {# бесплатных месяца} many {# бесплатных месяцев} other {# бесплатного месяца}}"
 
+#. placeholder {0}: item.queuedHelpers
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "{0, plural, one {# helper waiting} other {# helpers waiting}}"
+msgstr ""
+
 #. placeholder {0}: images.length
 #: apps/mobile/components/media/image-attachment-deck.tsx
 msgid "{0, plural, one {# image} other {# images}}"
@@ -95,6 +100,16 @@ msgstr "{0} (макс. {ATTACHMENT_MAX_COUNT} вложений)"
 msgid "{0} (over {1})"
 msgstr "{0} (более {1})"
 
+#. placeholder {0}: label[option]
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "{0} (recommended)"
+msgstr ""
+
+#. placeholder {0}: counts.additions
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "{0} added"
+msgstr ""
+
 #. placeholder {0}: block.name
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "{0} connection"
@@ -151,10 +166,27 @@ msgstr "Осталось: {0}"
 msgid "{0} MB"
 msgstr "{0} МБ"
 
+#. placeholder {0}: shown.budget.minutes
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "{0} minutes"
+msgstr ""
+
+#. placeholder {0}: status.notes
+#. placeholder {1}: status.chunks
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "{0} notes, {1} sections indexed"
+msgstr ""
+
 #. placeholder {0}: recurrence.count
 #: apps/mobile/lib/personal-calendar/device-calendar.ts
 msgid "{0} occurrences"
 msgstr "Повторений: {0}"
+
+#. placeholder {0}: row.approvals
+#. placeholder {1}: row.threshold
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "{0} of {1} approvals"
+msgstr ""
 
 #. placeholder {0}: usd(media.leftCents / 100)
 #. placeholder {1}: usd(media.limitCents / 100)
@@ -167,10 +199,56 @@ msgstr "Осталось: {0} из {1}"
 msgid "{0} rollup hours"
 msgstr "{0} ч. сводки"
 
+#. placeholder {0}: counts.running
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "{0} running"
+msgstr ""
+
+#. placeholder {0}: shown.budget.runs
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "{0} runs"
+msgstr ""
+
+#. placeholder {0}: shown.spent.runs
+#. placeholder {1}: Math.round(shown.spent.minutes)
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "{0} runs · {1} minutes"
+msgstr ""
+
+#. placeholder {0}: note.chunks
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "{0} sections"
+msgstr ""
+
+#. placeholder {0}: note.missingEmbeddings
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "{0} sections wait for the embedding service"
+msgstr ""
+
+#. placeholder {0}: status.missingEmbeddings
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "{0} sections wait for the embedding service and are found by words until then."
+msgstr ""
+
 #. placeholder {0}: parts.amount
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "{0} TB"
 msgstr "{0} ТБ"
+
+#. placeholder {0}: counts.waiting
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "{0} waiting"
+msgstr ""
+
+#. placeholder {0}: counts.questions
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "{0} waiting on you"
+msgstr ""
+
+#. placeholder {0}: item.title
+#: apps/mobile/app/work.tsx
+msgid "{0}, {stateText}, {agent}"
+msgstr ""
 
 #. placeholder {0}: schedule(routine.crons)
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -309,6 +387,10 @@ msgstr "{count, plural, one {# навык} few {# навыка} many {# навы
 msgid "{count, plural, one {Switch # bot to the space default?} other {Switch # bots to the space default?}}"
 msgstr "{count, plural, one {Переключить # бота на модель пространства по умолчанию?} few {Переключить # бота на модель пространства по умолчанию?} many {Переключить # ботов на модель пространства по умолчанию?} other {Переключить # бота на модель пространства по умолчанию?}}"
 
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "{count} added"
+msgstr ""
+
 #: apps/mobile/components/thread/thread-list-controls.tsx
 msgid "{count} agents working"
 msgstr "Работает агентов: {count}"
@@ -349,9 +431,21 @@ msgstr "Требуют внимания: {count}"
 msgid "{count} on"
 msgstr "Вкл.: {count}"
 
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "{count} running"
+msgstr ""
+
 #: apps/mobile/components/inbox/unread-jump-overlay.tsx
 msgid "{count} unread"
 msgstr "Непрочитанных: {count}"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "{count} waiting"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "{count} waiting on you"
+msgstr ""
 
 #: packages/i18n/src/billing.ts
 msgid "{count} weeks"
@@ -549,6 +643,10 @@ msgstr "{names} и ещё {more} могут остановиться, пока �
 #: packages/i18n/src/model-disconnect.ts
 msgid "{names} may stop until you reconnect."
 msgstr "{names}: работа может прерваться, пока вы не подключитесь снова."
+
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "{option} (recommended)"
+msgstr ""
 
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "{owner}'s {peer} wants to connect to {agent}"
@@ -791,6 +889,17 @@ msgstr "{variable} зарезервировано. Выберите другое
 msgid "{vcpus} vCPU, {memoryGb} GB, {hours} computer hours a month"
 msgstr "{vcpus} vCPU, {memoryGb} ГБ, {hours} часов компьютера в месяц"
 
+#. placeholder {0}: row.approvals
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "{who} runs it without asking (approved {0} times)"
+msgstr ""
+
+#. placeholder {0}: row.approvals
+#. placeholder {1}: row.threshold
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "{who}: approved {0} of {1} times"
+msgstr ""
+
 #. placeholder {0}: mention.name
 #: apps/web/src/pages/shell/composer/composer-parts.tsx
 msgid "@{0}"
@@ -907,6 +1016,11 @@ msgstr "**Четверг**\n"
 msgid "/ month"
 msgstr "/ месяц"
 
+#. placeholder {0}: item.position ?? 0
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "#{0}"
+msgstr ""
+
 #: apps/mobile/components/integrations/connected-apps.tsx
 msgid "1 connector"
 msgstr "1 коннектор"
@@ -953,6 +1067,18 @@ msgstr "Всего понемногу"
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "A command's output"
 msgstr "Вывод команды"
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "A first version was built before you approved this brief. Take it as a draft: approve to go on from it, or edit to say what must change."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "A first version was built before you approved this brief. Take it as a draft: approve to go on from it, or say what must change in the chat."
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "a helper"
+msgstr ""
 
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
@@ -1083,6 +1209,11 @@ msgstr "Активность"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Activity log"
 msgstr "Журнал активности"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Adapt"
+msgstr ""
 
 #: apps/mobile/app/(settings)/plugin.tsx
 #: apps/mobile/app/page-share.tsx
@@ -1287,6 +1418,19 @@ msgstr "Добавьте URL сервера"
 msgid "Add skills"
 msgstr "Добавить навыки"
 
+#: apps/mobile/components/composer/thread-composer.tsx
+#: apps/web/src/pages/shell/composer/composer-parts.tsx
+msgid "Add to queue"
+msgstr ""
+
+#: apps/mobile/components/composer/thread-composer.tsx
+msgid "Add to queue runs it after the current work."
+msgstr ""
+
+#: apps/web/src/pages/shell/composer/composer-parts.tsx
+msgid "Add to queue: runs after the current work (Alt+Enter)"
+msgstr ""
+
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Add to routine"
 msgstr "Добавить в задачу"
@@ -1299,6 +1443,11 @@ msgstr "Добавить триггер"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Add workspace"
 msgstr "Добавить рабочее пространство"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "added"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -1366,6 +1515,14 @@ msgstr "Расширенные"
 msgid "Advanced..."
 msgstr "Расширенные..."
 
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "After a correction or a lesson, it proposes a skill in the chat for you to keep, edit or discard."
+msgstr ""
+
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "After a correction or a lesson, it saves the skill and tells you in the chat. It still asks before changing a skill you wrote."
+msgstr ""
+
 #: apps/mobile/components/thread/thread-list-controls.tsx
 msgid "Agent"
 msgstr "Агент"
@@ -1377,6 +1534,10 @@ msgstr "Агент из другого приложения"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Agent messages"
 msgstr "Сообщения агента"
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "agents may only read"
+msgstr ""
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
@@ -1403,6 +1564,10 @@ msgstr "Все {credit} идут на использование моделей.
 msgid "All {price} goes to model usage."
 msgstr "Все {price} идут на использование моделей."
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "All agents"
+msgstr ""
+
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
@@ -1425,6 +1590,15 @@ msgstr "Все файлы"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "All models"
 msgstr "Все модели"
+
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
+msgid "All skills"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "All slots are busy: it is now next in line."
+msgstr ""
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -1470,6 +1644,7 @@ msgstr "Разрешить общение ботов из разных прос�
 msgid "Allow in this space"
 msgstr "Разрешить в этом пространстве"
 
+#: apps/mobile/lib/calls/livekit-call-session.ts
 #: apps/mobile/lib/voice/voice-clip.ts
 msgid "Allow microphone access to call a bot."
 msgstr "Разрешите доступ к микрофону, чтобы звонить боту."
@@ -1515,6 +1690,15 @@ msgstr "Разрешено один раз"
 msgid "Already connected"
 msgstr "Уже подключено"
 
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Already decided (covers this)"
+msgstr ""
+
+#. placeholder {0}: shown.reliesOn.map((item) => item.title).join(" · ")
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "Already decided: {0}"
+msgstr ""
+
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Already have an account?"
@@ -1524,6 +1708,10 @@ msgstr "У вас уже есть аккаунт?"
 #: packages/i18n/src/vault.ts
 msgid "Already saved"
 msgstr "Уже сохранено"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Already started"
+msgstr ""
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -1563,6 +1751,7 @@ msgstr "Всегда разрешено"
 
 #: apps/mobile/app/(settings)/approvals.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Always ask"
 msgstr "Всегда спрашивать"
 
@@ -1575,6 +1764,15 @@ msgstr "Всегда открывать {site}"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Amount"
 msgstr "Сумма"
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "an agent"
+msgstr ""
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "An agent that is gone"
+msgstr ""
 
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "An external memory service for storing and recalling context across chats."
@@ -1737,13 +1935,20 @@ msgstr "Внешний вид"
 msgid "Appearance: {label}"
 msgstr "Внешний вид: {label}"
 
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Applied."
+msgstr ""
+
 #: apps/mobile/app/(settings)/computers.tsx
 #: apps/web/src/components/computers/CloudComputerSizes.tsx
 msgid "Applies on its next start."
 msgstr "Применится при следующем запуске."
 
 #: apps/mobile/components/cards/AskActions.tsx
+#: apps/mobile/components/cards/BriefCard.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
 msgid "Apply"
 msgstr "Применить"
 
@@ -1768,8 +1973,16 @@ msgstr "Модель проверки действий"
 msgid "Approvals"
 msgstr "Подтверждения"
 
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Approvals before a workflow runs without asking"
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
 #: apps/mobile/components/cards/McpApprovalCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+#: apps/web/src/components/messages/PlanCard.tsx
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
+#: apps/web/src/pages/settings/BriefsSection.tsx
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Approve"
 msgstr "Утвердить"
@@ -1793,6 +2006,15 @@ msgstr "Одобрите этот сервер, чтобы ваш агент м�
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Approved"
 msgstr "Одобрено"
+
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Approved {via}."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Approved and locked by you."
+msgstr ""
 
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Approving…"
@@ -1843,6 +2065,7 @@ msgstr "Артефакты"
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
 #: apps/web/src/pages/plugins/tool-permissions.tsx
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
 msgid "Ask"
 msgstr "Спрашивать"
 
@@ -1856,6 +2079,10 @@ msgstr "Попросить бота доработать"
 msgid "Ask first"
 msgstr "Сначала спросить"
 
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Ask in your own words…"
+msgstr ""
+
 #: apps/web/src/components/pages/PageAppButton.tsx
 msgid "Ask the bot questions"
 msgstr "Задавать вопросы боту"
@@ -1863,6 +2090,10 @@ msgstr "Задавать вопросы боту"
 #: apps/mobile/app/routines.tsx
 msgid "Ask this Bot in chat to set up a routine."
 msgstr "Попросите этого бота в чате настроить задачу."
+
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Ask until trusted"
+msgstr ""
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -1941,6 +2172,7 @@ msgstr "Авторизуйте этот сервер, чтобы агенты м
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
 msgid "Auto"
 msgstr "Авто"
 
@@ -2008,6 +2240,7 @@ msgstr "Студия аватаров"
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Board.tsx
+#: apps/web/src/pages/space/Work.tsx
 msgid "Back"
 msgstr "Назад"
 
@@ -2081,6 +2314,15 @@ msgstr "Bearer-токен"
 #: apps/mobile/app/(settings)/mcp-server.tsx
 msgid "Bearer token (optional)"
 msgstr "Bearer-токен (необязательно)"
+
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Before it hands work to another agent it shows you a plan card; approve it on the card or say \"yes\" (also on a call), or say what to change."
+msgstr ""
+
+#. placeholder {0}: settings.threshold
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Before it hands work to another agent it shows you a plan card. A known workflow you approved as proposed {0} times runs without asking; it still posts the plan. Asking for changes starts the count again."
+msgstr ""
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
@@ -2278,6 +2520,35 @@ msgstr "Бабочка"
 msgid "Brain label"
 msgstr "Метка мозга"
 
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "Brand kit"
+msgstr ""
+
+#. placeholder {0}: shown.title
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Brand kit: {0}"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Brief for the merged task (optional)"
+msgstr ""
+
+#. placeholder {0}: shown.title
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Brief: {0}"
+msgstr ""
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "Briefs"
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Bring back"
+msgstr ""
+
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 msgid "Browse"
@@ -2288,12 +2559,27 @@ msgstr "Обзор"
 msgid "Browse MCP servers"
 msgstr "Просмотреть MCP-серверы"
 
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "budget"
+msgstr ""
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Budget"
+msgstr ""
+
+#. placeholder {0}: shown.title
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Budget spent: {0}"
+msgstr ""
+
 #: apps/mobile/components/cards/feedback-receipt-card.tsx
 #: apps/web/src/pages/shell/chat/message-view.tsx
 msgid "Bug report sent"
 msgstr "Отчёт об ошибке отправлен"
 
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Built-in"
 msgstr "Встроенный"
@@ -2302,6 +2588,10 @@ msgstr "Встроенный"
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Button “{button}” · read from the page, not checked"
 msgstr "Кнопка «{button}» · прочитано со страницы, не проверено"
+
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "by voice"
+msgstr ""
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Cached"
@@ -2416,8 +2706,10 @@ msgstr "Не может читать изображения"
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/server.tsx
 #: apps/mobile/app/space-members.tsx
+#: apps/mobile/app/work.tsx
 #: apps/mobile/components/bots/profile-edit-dialog.tsx
 #: apps/mobile/components/cards/AskActions.tsx
+#: apps/mobile/components/composer/thread-composer.tsx
 #: apps/mobile/components/computers/computer-home-versions.tsx
 #: apps/mobile/components/computers/computer-maintenance-actions.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
@@ -2429,6 +2721,7 @@ msgstr "Не может читать изображения"
 #: apps/mobile/components/settings/space-bots-model.tsx
 #: apps/mobile/components/thread/failed-send-bubble.tsx
 #: apps/mobile/components/thread/message-row.tsx
+#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/thread/quote-sheet.tsx
 #: apps/mobile/components/thread/selection-bar.tsx
 #: apps/mobile/components/ui/name-dialog-compose.tsx
@@ -2450,7 +2743,9 @@ msgstr "Не может читать изображения"
 #: apps/web/src/components/ConfirmDialog.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
 #: apps/web/src/components/messages/markdown-link-prompt.tsx
+#: apps/web/src/components/messages/PlanCard.tsx
 #: apps/web/src/components/pages/PageAppButton.tsx
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
@@ -2462,6 +2757,7 @@ msgstr "Не может читать изображения"
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 #: apps/web/src/pages/settings/PaymentWalletSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -2476,6 +2772,10 @@ msgstr "Отменить диктовку"
 #: apps/web/src/components/spaces/OrganizationMembersSettings.tsx
 msgid "Cancel invitation"
 msgstr "Отменить приглашение"
+
+#: apps/web/src/pages/shell/chat/teaching-bar.tsx
+msgid "Cancel lesson"
+msgstr ""
 
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Cancel new group"
@@ -2544,6 +2844,10 @@ msgstr "Карты"
 msgid "Category"
 msgstr "Категория"
 
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Change"
+msgstr ""
+
 #. placeholder {0}: titles[role]
 #: apps/web/src/pages/model-settings/media-model-settings.tsx
 msgid "Change {0}"
@@ -2581,6 +2885,12 @@ msgstr "Сменить тариф"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Change server"
 msgstr "Сменить сервер"
+
+#. placeholder {0}: when(note.mtime)
+#. placeholder {1}: when(note.indexedAt)
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "changed {0} · indexed {1}"
+msgstr ""
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Changing…"
@@ -2877,6 +3187,10 @@ msgstr "Закрыть организацию чатов"
 msgid "Close computer"
 msgstr "Закрыть компьютер"
 
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Close editor"
+msgstr ""
+
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 msgid "Close image"
 msgstr "Закрыть изображение"
@@ -3141,6 +3455,10 @@ msgstr "Подтвердите пароль"
 msgid "Confirm removal"
 msgstr "Подтвердить удаление"
 
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Confirm the plan before handing work on"
+msgstr ""
+
 #: apps/mobile/app/(settings)/integrations.tsx
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/app/(settings)/plugin.tsx
@@ -3305,6 +3623,7 @@ msgid "Connecting to the screen…"
 msgstr "Подключение к экрану…"
 
 #: apps/mobile/app/(settings)/plugin.tsx
+#: apps/mobile/lib/calls/livekit-call-session.ts
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
@@ -3382,6 +3701,11 @@ msgstr "Лимит контекста"
 msgid "Continue"
 msgstr "Продолжить"
 
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Continue (same budget again)"
+msgstr ""
+
 #: apps/mobile/components/computers/computer-update-progress.tsx
 #: apps/web/src/components/computers/ComputerUpdateProgress.tsx
 msgid "Continue in Background"
@@ -3390,6 +3714,11 @@ msgstr "Продолжить в фоне"
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Continue to checkout"
 msgstr "Перейти к оплате"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Continue unchanged"
+msgstr ""
 
 #. placeholder {0}: provider.name
 #: apps/web/src/components/account/SocialSignInButtons.tsx
@@ -3409,6 +3738,11 @@ msgstr "Продолжить с email"
 #: apps/web/src/components/account/SocialSignInButtons.tsx
 msgid "Continue with passkey"
 msgstr "Продолжить с ключом доступа"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Continued with the same budget once more."
+msgstr ""
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Control"
@@ -3583,6 +3917,10 @@ msgstr "Не удалось прикрепить файлы"
 msgid "Could not authorize this app"
 msgstr "Не удалось авторизовать это приложение"
 
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Could not be saved."
+msgstr ""
+
 #: apps/mobile/app/(settings)/organization-members.tsx
 msgid "Could not cancel invitation"
 msgstr "Не удалось отменить приглашение"
@@ -3619,6 +3957,15 @@ msgstr "Не удалось изменить роль"
 #: apps/web/src/pages/shell/composer/composer-model-picker.tsx
 msgid "Could not change the model"
 msgstr "Не удалось изменить модель"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Could not change the queue"
+msgstr ""
+
+#: apps/mobile/app/work.tsx
+msgid "Could not change the work"
+msgstr ""
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -3912,6 +4259,10 @@ msgstr "Не удалось экспортировать журнал."
 #: apps/mobile/lib/auth/use-subscription-sign-in.ts
 msgid "Could not finish sign-in"
 msgstr "Не удалось завершить вход"
+
+#: apps/web/src/pages/shell/chat/teaching-bar.tsx
+msgid "Could not finish the lesson"
+msgstr ""
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Could not grant access"
@@ -4411,6 +4762,10 @@ msgstr "Не удалось отменить соединение"
 msgid "Could not revoke grant"
 msgstr "Не удалось отозвать доступ"
 
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Could not revoke the trust"
+msgstr ""
+
 #: apps/mobile/app/routine.tsx
 #: apps/web/src/pages/shell/use-routine-editor.ts
 msgid "Could not run routine"
@@ -4437,6 +4792,10 @@ msgstr "Не удалось сохранить"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not save {0}"
 msgstr "Не удалось сохранить: {0}"
+
+#: apps/web/src/components/teach/SkillDraftCard.tsx
+msgid "Could not save as a skill"
+msgstr ""
 
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
 msgid "Could not save Auto Review"
@@ -4531,6 +4890,14 @@ msgstr "Не удалось сохранить учётные данные"
 msgid "Could not save the default space"
 msgstr "Не удалось сохранить пространство по умолчанию."
 
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "Could not save the learning setting"
+msgstr ""
+
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Could not save the plan setting"
+msgstr ""
+
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the previous server session"
 msgstr "Не удалось сохранить сеанс предыдущего сервера"
@@ -4538,6 +4905,14 @@ msgstr "Не удалось сохранить сеанс предыдущего
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the server URL"
 msgstr "Не удалось сохранить URL-адрес сервера."
+
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Could not save the skill"
+msgstr ""
+
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
+msgid "Could not save the skills"
+msgstr ""
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not save this choice"
@@ -4569,6 +4944,13 @@ msgstr "Не удалось отправить электронное письм
 #: apps/web/src/lib/calls/call-session.ts
 msgid "Could not send that"
 msgstr "Не удалось отправить это"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Could not send your decision"
+msgstr ""
 
 #: apps/mobile/components/media/audio-attachment.tsx
 msgid "Could not share file"
@@ -4642,8 +5024,14 @@ msgid "Could not start teaching"
 msgstr "Не удалось начать обучение"
 
 #: apps/mobile/lib/thread/thread-voice.ts
+#: apps/web/src/lib/calls/livekit-call-session.ts
 msgid "Could not start the call"
 msgstr "Не удалось начать звонок"
+
+#: apps/mobile/lib/calls/livekit-call-session.ts
+#: apps/mobile/lib/calls/voice-agent.ts
+msgid "Could not start the call."
+msgstr ""
 
 #: apps/mobile/components/cards/AskActions.tsx
 msgid "Could not submit answer"
@@ -5114,8 +5502,10 @@ msgstr "Отклонено"
 msgid "Default"
 msgstr "По умолчанию"
 
+#. placeholder {0}: modeLabel(settings.defaultMode ?? "until_trusted")
 #. placeholder {0}: thinkingLevelLabel(defaultThinkingLevel)
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Default ({0})"
 msgstr "По умолчанию ({0})"
 
@@ -5429,6 +5819,17 @@ msgstr "Вы имели в виду <0>{emailSuggestion}</0>?"
 msgid "Didn't catch that."
 msgstr "Не удалось разобрать."
 
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Direction changed"
+msgstr ""
+
+#. placeholder {0}: shown.title
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Directions: {0}"
+msgstr ""
+
 #: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
 msgid "Disable a tool"
 msgstr "Отключить инструмент"
@@ -5445,6 +5846,7 @@ msgstr "Отключена задача «{name}»"
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
 #: apps/web/src/components/messages/OutgoingDraftCard.tsx
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Discard"
@@ -5466,6 +5868,10 @@ msgstr "Отменить несохранённые изменения?"
 #: apps/web/src/components/messages/OutgoingDraftCard.tsx
 msgid "Discarded"
 msgstr "Отменено"
+
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Discarded."
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/app/(settings)/model-connection.tsx
@@ -5586,6 +5992,7 @@ msgstr "У вас нет учетной записи?"
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/bot-settings.tsx
+#: apps/mobile/app/work.tsx
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/mobile/components/cards/ImportSetupCard.tsx
 #: apps/mobile/components/messages/select-text-sheet.tsx
@@ -5601,10 +6008,22 @@ msgstr "У вас нет учетной записи?"
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 #: apps/web/src/pages/shell/bots/grok-bot-picker.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
+#: apps/web/src/pages/shell/chat/transcript.tsx
 #: apps/web/src/pages/space/ticket-status.ts
+#: apps/web/src/pages/space/Work.tsx
 #: packages/i18n/src/activity.ts
 msgid "Done"
 msgstr "Готово"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Done means"
+msgstr ""
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Done, not reported"
+msgstr ""
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Down"
@@ -5659,6 +6078,22 @@ msgstr "Черновик навыка"
 msgid "Drag, drop, or paste an image"
 msgstr "Перетащите или вставьте изображение"
 
+#: apps/mobile/app/work.tsx
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Drop"
+msgstr ""
+
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Drop here to run it last"
+msgstr ""
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Dropped"
+msgstr ""
+
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Duplicate"
@@ -5675,15 +6110,23 @@ msgstr "Более ранняя версия"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/bot-profile.tsx
 #: apps/mobile/components/cards/AskActions.tsx
+#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Edit"
 msgstr "Изменить"
+
+#. placeholder {0}: item.title
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Edit \"{0}\""
+msgstr ""
 
 #: apps/mobile/app/bot-settings.tsx
 msgid "Edit avatar"
@@ -5705,6 +6148,21 @@ msgstr "Редактировать профиль"
 #: apps/mobile/app/routine.tsx
 msgid "Edit routine"
 msgstr "Изменить задачу"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Edit the queued request"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "edited"
+msgstr ""
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-view.tsx
+msgid "Edited in the queue: the task runs the edited text"
+msgstr ""
 
 #: apps/mobile/app/(settings)/organization-members.tsx
 #: apps/mobile/app/bot-profile.tsx
@@ -5885,6 +6343,10 @@ msgstr "{n} {unit}"
 msgid "Every {n} hours at :{minute}"
 msgstr "Раз в {n} ч, на {minute}-й минуте"
 
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "Every agent always follows this skill (new agents too)"
+msgstr ""
+
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
 msgstr "Все боты в этом пространстве читают эти заметки и поддерживают их в актуальном состоянии."
@@ -5924,6 +6386,10 @@ msgstr "Все здесь видят чаты, ботов и память это
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Everyone in this bot's space can read the chats it gets from {app}."
 msgstr "Все в пространстве этого бота могут читать чаты, которые он получает из {app}."
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Everything"
+msgstr ""
 
 #: apps/mobile/app/new-group.tsx
 msgid "Ex: Project Falcon"
@@ -6073,6 +6539,10 @@ msgstr "Поля для сравнения (необязательно)"
 msgid "File"
 msgstr "Файл"
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "File {number}"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Files or folders on the computer"
 msgstr "Файлы или папки на компьютере"
@@ -6090,6 +6560,10 @@ msgstr "Здесь собираются файлы, которые создаю�
 msgid "Filter bots"
 msgstr "Фильтр ботов"
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "Filter by agent"
+msgstr ""
+
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by bot"
 msgstr "Фильтр по боту"
@@ -6098,10 +6572,22 @@ msgstr "Фильтр по боту"
 msgid "Filter by date"
 msgstr "Фильтр по дате"
 
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Filter by path or title"
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Filter by state"
+msgstr ""
+
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by who made it"
 msgstr "Фильтр по автору"
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Filter notes"
+msgstr ""
 
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 msgid "Filters"
@@ -6172,6 +6658,29 @@ msgstr "Цветок"
 msgid "Focus message"
 msgstr "Перейти к сообщению"
 
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "For whom"
+msgstr ""
+
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "For your information: started without waiting. Say what to change if you want it done differently."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "For your information: the agent locked this brief and is working."
+msgstr ""
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "For your information: the agent locked this brief and is working. Say what to change if you want it different."
+msgstr ""
+
+#. placeholder {0}: brief.audience
+#. placeholder {0}: shown.audience
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "For: {0}"
+msgstr ""
+
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Forgot password?"
@@ -6226,6 +6735,10 @@ msgstr "С {0}"
 #: apps/web/src/pages/plugins/github-import.tsx
 msgid "From GitHub"
 msgstr "С GitHub"
+
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "From what you taught in this chat."
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 msgid "Full access, nothing to pay"
@@ -6311,6 +6824,14 @@ msgstr "Git-событие"
 msgid "Give a friend {weeks} weeks free"
 msgstr "Подарите другу {weeks} недели бесплатно"
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "Give to another agent"
+msgstr ""
+
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Go ahead?"
+msgstr ""
+
 #: apps/web/src/pages/NotFound.tsx
 msgid "Go home"
 msgstr "На главную"
@@ -6318,6 +6839,10 @@ msgstr "На главную"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Go to bot"
 msgstr "Перейти к боту"
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Goal"
+msgstr ""
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Grant"
@@ -6599,6 +7124,21 @@ msgstr "https://example.com/mcp"
 msgid "https://example.com/openapi.json"
 msgstr "https://example.com/openapi.json"
 
+#. placeholder {0}: shown.name
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "I learned a new skill: {0}"
+msgstr ""
+
+#. placeholder {0}: shown.name
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "I updated a skill: {0}"
+msgstr ""
+
+#. placeholder {0}: shown.name
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "I'd like to update a skill: {0}"
+msgstr ""
+
 #: apps/mobile/app/computer.tsx
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -6689,6 +7229,10 @@ msgstr "В работе"
 msgid "In review"
 msgstr "На проверке"
 
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "in the chat"
+msgstr ""
+
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
 msgid "In the meeting"
@@ -6737,6 +7281,10 @@ msgstr "Включено"
 #: apps/web/src/components/call/VoiceChatCard.tsx
 msgid "Incoming call"
 msgstr "Входящий звонок"
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "indexing is off"
+msgstr ""
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Input"
@@ -6907,10 +7455,18 @@ msgstr "Приложение сможет:"
 msgid "It could not be opened. Try again from the sidebar."
 msgstr "Не удалось открыть. Повторите попытку из боковой панели."
 
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "It hands work to other agents without showing you a plan first."
+msgstr ""
+
 #: apps/web/src/components/pages/PageViewHost.tsx
 #: apps/web/src/pages/PageAppPage.tsx
 msgid "It may have been deleted, or it belongs to someone else."
 msgstr "Возможно, она удалена или принадлежит другому человеку."
+
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "It shows you its plan as a notice and starts at once, without waiting for you. Tell it what to change afterwards if you want something different."
+msgstr ""
 
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "Items"
@@ -6999,6 +7555,7 @@ msgstr "Канбан"
 
 #. Keeps the account's current timezone instead of switching
 #: apps/mobile/lib/i18n/device-timezone.ts
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
 #: apps/web/src/pages/shell/timezone-prompt.tsx
 msgid "Keep"
 msgstr "Оставить"
@@ -7007,15 +7564,27 @@ msgstr "Оставить"
 msgid "Keep inline"
 msgstr "Оставить в тексте"
 
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Keep it?"
+msgstr ""
+
 #: apps/mobile/lib/bots/bot-lifecycle.ts
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Keep memories"
 msgstr "Сохранить память"
 
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Keep the change?"
+msgstr ""
+
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Keep tool results whole"
 msgstr "Сохранять результаты инструментов целиком"
+
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Kept."
+msgstr ""
 
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 msgid "Key name"
@@ -7038,6 +7607,10 @@ msgstr "Ключи"
 #: apps/mobile/app/(settings)/vault.tsx
 msgid "Kind"
 msgstr "Тип"
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Knowledge vault"
+msgstr ""
 
 #: apps/mobile/components/vault/login-fields-editor.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
@@ -7084,6 +7657,16 @@ msgstr "Последняя проверка {checkedAt}: есть изменен
 msgid "Last check {checkedAt}: no changes"
 msgstr "Последняя проверка {checkedAt}: без изменений"
 
+#. placeholder {0}: when(status.lastPassAt)
+#. placeholder {1}: status.lastPassMs ?? 0
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "last indexed {0} ({1} ms)"
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Last progress {ago}"
+msgstr ""
+
 #: apps/web/src/components/account/SocialSignInButtons.tsx
 msgid "Last used"
 msgstr "Последний вход"
@@ -7095,6 +7678,22 @@ msgstr "Позже"
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Learn from conversations"
 msgstr "Учиться на диалогах"
+
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "Learn skills from how you work"
+msgstr ""
+
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "Learned by {who} from your lesson on {when}"
+msgstr ""
+
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "Learned by {who} from your work on {when}"
+msgstr ""
+
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "Learning"
+msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/app/space-members.tsx
@@ -7111,6 +7710,11 @@ msgstr "Покинуть {0}?"
 #: apps/mobile/app/space-members.tsx
 msgid "Leave {name}?"
 msgstr "Покинуть {name}?"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Leave empty and the requests are combined for you, keeping every requirement"
+msgstr ""
 
 #: apps/mobile/app/meetings.tsx
 #: apps/web/src/pages/shell/meetings/meetings-dialog.tsx
@@ -7321,6 +7925,18 @@ msgstr "Локальный доступ позволяет ботам выпол
 msgid "Local computer access requires the latest desktop app."
 msgstr "Для доступа к локальному компьютеру нужна последняя версия настольного приложения."
 
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "Locked"
+msgstr ""
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "locked by the agent"
+msgstr ""
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "locked by you"
+msgstr ""
+
 #: apps/web/src/components/account/AccountMenu.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Log out"
@@ -7339,6 +7955,14 @@ msgstr "Логины"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Logins and keys your bots can use."
 msgstr "Логины и ключи, которые могут использовать ваши боты."
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Long press for actions"
+msgstr ""
+
+#: apps/mobile/components/composer/thread-composer.tsx
+msgid "Long press to add to the queue instead"
+msgstr ""
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/components/thread/failed-send-bubble.tsx
@@ -7445,6 +8069,10 @@ msgstr "Вручную"
 msgid "Manual setup required"
 msgstr "Требуется ручная настройка"
 
+#: apps/web/src/pages/shell/chat/transcript.tsx
+msgid "Mark as done"
+msgstr ""
+
 #: apps/mobile/lib/inbox/inbox-swipe.ts
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Mark as Read"
@@ -7459,6 +8087,11 @@ msgstr "Отметить как непрочитанное"
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Mark as Unread"
 msgstr "Отметить как непрочитанное"
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Mark done"
+msgstr ""
 
 #: apps/web/src/components/messages/markdown-copy.tsx
 msgid "Markdown table"
@@ -7506,6 +8139,10 @@ msgstr "MCP-сервер"
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 msgid "MCP servers"
 msgstr "MCP-серверы"
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "meaning"
+msgstr ""
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 #: packages/i18n/src/thinking-level.ts
@@ -7606,6 +8243,31 @@ msgstr "Упоминает функции OpenClaw"
 msgid "Mentions: {mentions}"
 msgstr "Упоминает: {mentions}"
 
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Merge"
+msgstr ""
+
+#. placeholder {0}: selectedItems.length
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Merge {0} selected"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Merge selected"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "merged"
+msgstr ""
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-view.tsx
+msgid "Merged with other queued requests into one task"
+msgstr ""
+
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
 #: apps/mobile/lib/thread/thread-message-text.ts
 #: apps/web/src/components/messages/OutgoingDraftCard.tsx
@@ -7694,8 +8356,13 @@ msgstr "Обмен сообщениями"
 
 #: apps/web/src/lib/calls/call-session.ts
 #: apps/web/src/lib/calls/dictation.ts
+#: apps/web/src/lib/calls/livekit-call-session.ts
 msgid "Microphone failed"
 msgstr "Ошибка микрофона"
+
+#: apps/mobile/lib/calls/livekit-call-session.ts
+msgid "Microphone failed."
+msgstr ""
 
 #: packages/i18n/src/thinking-level.ts
 msgid "Minimal"
@@ -7871,7 +8538,18 @@ msgstr "Другие приложения"
 msgid "Morning briefing"
 msgstr "Утренняя сводка"
 
+#. placeholder {0}: item.title
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Move \"{0}\" down"
+msgstr ""
+
+#. placeholder {0}: item.title
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Move \"{0}\" up"
+msgstr ""
+
 #: apps/mobile/components/models/model-role-settings.tsx
+#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Move down"
 msgstr "Переместить вниз"
@@ -7893,9 +8571,20 @@ msgid "Move to"
 msgstr "Переместить в"
 
 #: apps/mobile/components/models/model-role-settings.tsx
+#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Move up"
 msgstr "Переместить вверх"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Must have"
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Must not"
+msgstr ""
 
 #: apps/mobile/components/calls/CallCard.tsx
 #: apps/web/src/components/call/CallCard.tsx
@@ -8036,6 +8725,7 @@ msgstr "Нужно: {names}"
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Never ask"
 msgstr "Не спрашивать"
 
@@ -8174,17 +8864,26 @@ msgstr "Новый тикет"
 msgid "New variable"
 msgstr "Новая переменная"
 
+#: apps/web/src/lib/platform/client-update-fork-wiring.ts
+msgid "New version available"
+msgstr ""
+
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "Newest comments"
 msgstr "Новые комментарии"
 
 #: apps/mobile/app/new-group.tsx
+#: apps/web/src/pages/space/Work.tsx
 msgid "Next"
 msgstr "Далее"
 
 #: apps/web/src/pages/shell/chat/image-gallery.tsx
 msgid "Next image"
 msgstr "Следующее изображение"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Next in line"
+msgstr ""
 
 #: apps/web/src/pages/shell/chat/chat-find-bar.tsx
 msgid "Next match"
@@ -8219,6 +8918,10 @@ msgstr "Следующий уровень рассуждения"
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Next week"
 msgstr "На следующей неделе"
+
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "No agent uses this skill"
+msgstr ""
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "No AI services configured."
@@ -8260,6 +8963,10 @@ msgstr "Нет ботов"
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "No bots match"
 msgstr "Ни один бот не подходит"
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "No briefs here."
+msgstr ""
 
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "No comments yet."
@@ -8329,6 +9036,10 @@ msgstr "Сообщений пока нет"
 #: apps/web/src/pages/model-settings/ModelSettingsOverlay.tsx
 msgid "No model catalog is available."
 msgstr "Каталога моделей нет."
+
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "No open work was found that it affects."
+msgstr ""
 
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "No OpenClaw, Hermes or agent document found."
@@ -8443,6 +9154,10 @@ msgstr "Нет данных об использовании для этого в
 msgid "No website and password columns found."
 msgstr "Не найдены столбцы с сайтом и паролем."
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "No work matches these filters."
+msgstr ""
+
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/mobile/app/(settings)/spending-limit.tsx
 #: apps/mobile/components/cards/ToolQuestionCard.tsx
@@ -8455,9 +9170,35 @@ msgstr "Не найдены столбцы с сайтом и паролем."
 msgid "None"
 msgstr "Нет"
 
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "None of these, use my reference"
+msgstr ""
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "None of these: describe or link what you want instead"
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "None of these: your own reference is used."
+msgstr ""
+
 #: apps/web/src/pages/space/ticket-priority.ts
 msgid "Normal"
 msgstr "Обычный"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Not a change of direction"
+msgstr ""
+
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Not a change of direction: the earlier decision is back and the work carries on."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "Not a change of direction: the earlier decision is back."
+msgstr ""
 
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 msgid "Not a valid skill"
@@ -8481,6 +9222,10 @@ msgstr "Ещё не проверено"
 msgid "Not connected"
 msgstr "Не подключено"
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "Not finished"
+msgstr ""
+
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 msgid "Not imported"
 msgstr "Не импортировано"
@@ -8493,6 +9238,10 @@ msgstr "Не входит в {organization}. Будет видеть тольк�
 msgid "Not in {organizationName}. They'll only see this Space."
 msgstr "Не входит в {organizationName}. Будет видеть только это пространство."
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "Not in a workstream"
+msgstr ""
+
 #: apps/web/src/pages/shell/bots/import-status.ts
 msgid "Not in Rakazo's catalog"
 msgstr "Нет в каталоге Rakazo"
@@ -8501,6 +9250,10 @@ msgstr "Нет в каталоге Rakazo"
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Not in the plugin catalog"
 msgstr "Нет в каталоге плагинов"
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "not indexed yet"
+msgstr ""
 
 #: apps/mobile/components/cards/McpApprovalCard.tsx
 #: apps/mobile/lib/auth/passkey.ts
@@ -8565,6 +9318,26 @@ msgstr "Не работает"
 msgid "Not working"
 msgstr "Не работает"
 
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Nothing in the vault matches."
+msgstr ""
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Nothing is built until you approve."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "Nothing is built until you approve. To change it, say what to change in the chat."
+msgstr ""
+
+#: apps/mobile/app/work.tsx
+msgid "Nothing is open."
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Nothing is open. Work you give your agents shows here until you are told it is done."
+msgstr ""
+
 #: apps/mobile/app/(settings)/memory.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Nothing remembered yet"
@@ -8593,6 +9366,14 @@ msgstr "уведомления отключены"
 #: apps/mobile/components/bots/bot-avatar.tsx
 msgid "Notifications silenced"
 msgstr "Уведомления отключены"
+
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Notify (show the plan, do not wait)"
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Now"
+msgstr ""
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 msgid "Number"
@@ -8625,6 +9406,7 @@ msgstr "Секрет клиента OAuth (необязательно)"
 msgid "OAuth connection failed"
 msgstr "Соединение OAuth не удалось"
 
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
 #: packages/i18n/src/thinking-level.ts
 msgid "Off"
 msgstr "Выкл."
@@ -8656,6 +9438,10 @@ msgstr "По расписанию"
 msgid "on day {day} at {time}"
 msgstr "{day}-го числа в {time}"
 
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "on hold"
+msgstr ""
+
 #: packages/i18n/src/cron.ts
 msgid "on the 1st at {time}"
 msgstr "1-го числа в {time}"
@@ -8664,6 +9450,15 @@ msgstr "1-го числа в {time}"
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "On the button"
 msgstr "На кнопке"
+
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "on the card"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "one at a time"
+msgstr ""
 
 #: packages/i18n/src/cron.ts
 msgid "One-time"
@@ -8722,6 +9517,7 @@ msgstr "Только вы"
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/mobile/app/(settings)/wallet.tsx
 #: apps/mobile/app/pages.tsx
+#: apps/mobile/app/work.tsx
 #: apps/mobile/components/cards/ImportSetupCard.tsx
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -8730,6 +9526,7 @@ msgstr "Только вы"
 #: apps/web/src/pages/settings/PaymentWalletSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
 #: apps/web/src/pages/shell/computers/computer-panel.tsx
+#: apps/web/src/pages/space/Work.tsx
 msgid "Open"
 msgstr "Открыть"
 
@@ -8761,6 +9558,10 @@ msgstr "Открыть приложение"
 #: apps/web/src/pages/shell/chat/chat-header.tsx
 msgid "Open call"
 msgstr "Открыть звонок"
+
+#: apps/web/src/components/call/CallCard.tsx
+msgid "Open chat"
+msgstr ""
 
 #. placeholder {0}: call.botName
 #: apps/web/src/components/call/CallCard.tsx
@@ -8798,6 +9599,10 @@ msgstr "Открыть в браузере"
 msgid "Open in full window"
 msgstr "Открыть в полном окне"
 
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Open in Skills"
+msgstr ""
+
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Open link"
 msgstr "Открыть ссылку"
@@ -8824,6 +9629,14 @@ msgstr "Открыть Rakazo"
 msgid "Open settings"
 msgstr "Открыть настройки"
 
+#: apps/web/src/components/call/CallCard.tsx
+msgid "Open the chat, for approvals and anything the bot wrote"
+msgstr ""
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Open the sketch"
+msgstr ""
+
 #: apps/mobile/lib/composer/composer-dictation.ts
 #: apps/mobile/lib/thread/thread-voice.ts
 msgid "Open Voice"
@@ -8837,6 +9650,10 @@ msgstr "Открыть настройки голоса"
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Open work"
 msgstr "Открытые задачи"
+
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Open work this affects"
+msgstr ""
 
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "OpenAI API"
@@ -9065,6 +9882,18 @@ msgstr "Здесь появятся страницы, которые эта гр
 msgid "Pages this group builds for you appear here. Ask for a dashboard, tracker or plan to make one."
 msgstr "Здесь появляются страницы, которые эта группа создаёт для вас. Попросите дашборд, трекер или план, чтобы создать страницу."
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "Park"
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Parked"
+msgstr ""
+
+#: apps/web/src/pages/space/Work.tsx
+msgid "Parts with: {holders}"
+msgstr ""
+
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
 msgid "Passkey"
@@ -9223,6 +10052,12 @@ msgstr "Фото"
 msgid "Photo library"
 msgstr "Библиотека фотографий"
 
+#. placeholder {0}: direction.letter
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Pick {0}"
+msgstr ""
+
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Pick {GROUP_MEMBER_MIN}–{GROUP_MEMBER_MAX}"
 msgstr "Выберите {GROUP_MEMBER_MIN}–{GROUP_MEMBER_MAX}"
@@ -9240,6 +10075,11 @@ msgstr "Выберите чат"
 msgid "Pick a tool to check"
 msgstr "Выберите инструмент для проверки"
 
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Picked. Production has started."
+msgstr ""
+
 #: apps/mobile/app/pages.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/lib/inbox/inbox-swipe.ts
@@ -9255,6 +10095,14 @@ msgstr "Закрепить"
 msgid "Pinned"
 msgstr "Закреплённые"
 
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "Pinned skills are switched off on this server."
+msgstr ""
+
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
+msgid "Pinned: every agent follows it"
+msgstr ""
+
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
 msgid "Plain HTTP does not pair this computer. Use HTTPS, or a loopback server."
 msgstr "По обычному HTTP этот компьютер не привязать. Используйте HTTPS или локальный (loopback) сервер."
@@ -9263,6 +10111,15 @@ msgstr "По обычному HTTP этот компьютер не привяз
 #: apps/web/src/components/billing/PlanControls.tsx
 msgid "Plan"
 msgstr "Тариф"
+
+#. placeholder {0}: shown.title
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Plan: {0}"
+msgstr ""
+
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "Plans"
+msgstr ""
 
 #: apps/mobile/components/calls/voice-player-bar.tsx
 #: apps/mobile/components/media/audio-attachment.tsx
@@ -9279,11 +10136,13 @@ msgid "Playing…"
 msgstr "Воспроизведение…"
 
 #: apps/mobile/components/cards/AskActions.tsx
+#: apps/mobile/components/cards/BriefCard.tsx
 #: apps/mobile/components/cards/ChoiceCard.tsx
 #: apps/mobile/components/cards/McpApprovalCard.tsx
 msgid "Please try again."
 msgstr "Повторите попытку."
 
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Plugin"
 msgstr "Плагин"
@@ -9331,6 +10190,10 @@ msgstr "Предпочтения"
 #: packages/i18n/src/meeting.ts
 msgid "Preparing transcript…"
 msgstr "Подготовка транскрипта…"
+
+#: apps/mobile/app/work.tsx
+msgid "Press and hold an item to change it."
+msgstr ""
 
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/mobile/components/integrations/add-custom-integration.tsx
@@ -9508,6 +10371,11 @@ msgstr "Пусть боты работают на вас"
 msgid "Questions, approvals, takeover"
 msgstr "Вопросы, подтверждения, передача управления"
 
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Queue is empty"
+msgstr ""
+
 #: packages/i18n/src/activity.ts
 msgid "Queued"
 msgstr "В очереди"
@@ -9645,6 +10513,12 @@ msgstr "Последние платежи"
 msgid "Recent servers"
 msgstr "Недавние серверы"
 
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "recommended"
+msgstr ""
+
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Recommended"
 msgstr "Рекомендуемые"
@@ -9685,6 +10559,19 @@ msgstr "Повторное подключение не восстановит в
 #: packages/i18n/src/model-disconnect.ts
 msgid "Reconnecting will not restore the main model choice that uses this connection."
 msgstr "Повторное подключение не восстановит выбор основной модели, использующей это подключение."
+
+#. placeholder {0}: shown.key
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Recorded for every agent as standing decision [{0}]."
+msgstr ""
+
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Recorded."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "Recorded. No open work was found that it affects."
+msgstr ""
 
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "Recording may have started, but the view could not refresh"
@@ -9769,7 +10656,12 @@ msgstr "Активировать код"
 msgid "Redirect URI"
 msgstr "URI перенаправления"
 
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "References you gave or approved"
+msgstr ""
+
 #: apps/mobile/app/board.tsx
+#: apps/mobile/app/work.tsx
 #: apps/web/src/App.tsx
 #: apps/web/src/components/ErrorBoundary.tsx
 msgid "Refresh"
@@ -9798,6 +10690,7 @@ msgstr "Регион"
 msgid "Registration is closed"
 msgstr "Регистрация закрыта"
 
+#: apps/web/src/components/messages/PlanCard.tsx
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Reject"
 msgstr "Отклонить"
@@ -9811,10 +10704,15 @@ msgstr "Отклонить {0}"
 msgid "Rejected"
 msgstr "Отклонено"
 
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Rejected."
+msgstr ""
+
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Rejecting…"
 msgstr "Отклонение…"
 
+#: apps/web/src/lib/platform/client-update-fork-wiring.ts
 #: apps/web/src/lib/platform/client-update.ts
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
 msgid "Reload"
@@ -9854,6 +10752,11 @@ msgstr "Удалённый MCP-сервер"
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Remove"
 msgstr "Удалить"
+
+#. placeholder {0}: item.title
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Remove \"{0}\" from the queue"
+msgstr ""
 
 #. placeholder {0}: attachment.file.name
 #. placeholder {0}: device.name
@@ -9956,6 +10859,10 @@ msgstr "Удалить дату окончания"
 msgid "Remove from every space?"
 msgstr "Удалить из всех пространств?"
 
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Remove from queue"
+msgstr ""
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove Git event"
 msgstr "Удалить событие Git"
@@ -10003,6 +10910,11 @@ msgstr "Удалить этот сохранённый сеанс?"
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove webhook"
 msgstr "Удалить вебхук"
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-view.tsx
+msgid "Removed from the queue: this will not run"
+msgstr ""
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -10059,6 +10971,7 @@ msgstr "Продление {day}"
 #: apps/mobile/lib/pages/page-review-comments.tsx
 #: apps/web/src/components/pages/PageReviewComments.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
+#: apps/web/src/pages/space/Work.tsx
 msgid "Reopen"
 msgstr "Открыть заново"
 
@@ -10090,6 +11003,15 @@ msgstr "Заменить ключ API"
 msgid "Replace key"
 msgstr "Заменить ключ"
 
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Replaced by a newer plan."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Replaced by a newer version."
+msgstr ""
+
 #. placeholder {0}: block.replaces.origin
 #. placeholder {0}: initial.replacedSite
 #: apps/web/src/components/messages/SecretAskCard.tsx
@@ -10101,6 +11023,12 @@ msgstr "Заменяет логин, сохранённый для {0}"
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Replaces the login saved for {site}"
 msgstr "Заменяет сохранённый вход для {site}"
+
+#. placeholder {0}: shown.previous
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Replaces: {0}"
+msgstr ""
 
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Replies and completed work"
@@ -10283,10 +11211,18 @@ msgstr "Восстановление вашего рабочего простр�
 msgid "Restoring…"
 msgstr "Восстановление…"
 
+#: apps/web/src/pages/space/Work.tsx
+msgid "Result"
+msgstr ""
+
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/chat-menu-items.ios.tsx
 msgid "Resume notifications"
 msgstr "Возобновить уведомления"
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "Retire (no longer covers new work)"
+msgstr ""
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 #: apps/mobile/app/(settings)/bot-template.tsx
@@ -10368,6 +11304,11 @@ msgstr "Проверить страницу"
 msgid "Reviews pull requests waiting on you"
 msgstr "Проверяет запросы на слияние, которые ждут вас"
 
+#. placeholder {0}: shown.revision
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "revision {0}"
+msgstr ""
+
 #. placeholder {0}: comment.version
 #: apps/web/src/components/pages/PageReviewComments.tsx
 msgid "Revision {0}"
@@ -10379,8 +11320,10 @@ msgid "Revision {version}"
 msgstr "Версия {version}"
 
 #: apps/mobile/app/(settings)/messaging.tsx
+#: apps/web/src/components/integrations/skill-agents-line.tsx
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Revoke"
 msgstr "Отозвать"
 
@@ -10451,6 +11394,11 @@ msgstr "Строка {line}"
 msgid "Rules"
 msgstr "Правила"
 
+#. placeholder {0}: item.title
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Run \"{0}\" now"
+msgstr ""
+
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Run at"
 msgstr "Запустить в"
@@ -10465,7 +11413,13 @@ msgstr "История запуска"
 msgid "Run in the chat"
 msgstr "Запускать в чате"
 
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Run my tasks one at a time, in order"
+msgstr ""
+
 #: apps/mobile/app/routine.tsx
+#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Run now"
 msgstr "Запустить сейчас"
@@ -10474,8 +11428,10 @@ msgstr "Запустить сейчас"
 msgid "Run time must be in the future."
 msgstr "Время выполнения должно быть в будущем."
 
+#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/CloudAgentCard.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
 msgid "running"
 msgstr "выполняется"
 
@@ -10494,6 +11450,11 @@ msgstr "Выполняется {name}…"
 #: apps/web/src/pages/shell/chat/transcript.tsx
 msgid "Running {workingRoutine}…"
 msgstr "Выполняется {workingRoutine}…"
+
+#. placeholder {0}: shown.title
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Running: {0}"
+msgstr ""
 
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Running…"
@@ -10555,6 +11516,7 @@ msgstr "суббота"
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/models/model-providers.tsx
 #: apps/mobile/components/thread/ask-block.tsx
+#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/ui/name-dialog-compose.tsx
 #: apps/mobile/components/ui/name-dialog.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
@@ -10575,6 +11537,7 @@ msgstr "суббота"
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
@@ -10586,10 +11549,19 @@ msgstr "Сохранить"
 msgid "Save access"
 msgstr "Сохранить доступ"
 
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Save and keep"
+msgstr ""
+
 #: apps/mobile/components/integrations/add-custom-integration.tsx
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "Save and sign in"
 msgstr "Сохранить и войти"
+
+#: apps/web/src/components/teach/SkillDraftCard.tsx
+#: apps/web/src/pages/shell/chat/teaching-bar.tsx
+msgid "Save as skill"
+msgstr ""
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 msgid "Save mine"
@@ -10626,9 +11598,17 @@ msgstr "Сохранено"
 msgid "Saved {name} locally"
 msgstr "{name} сохранен локально."
 
+#: apps/web/src/components/teach/SkillDraftCard.tsx
+msgid "Saved as skill"
+msgstr ""
+
 #: apps/web/src/components/computers/ComputerHomeVersions.tsx
 msgid "Saved at"
 msgstr "Время сохранения"
+
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Saved automatically."
+msgstr ""
 
 #: apps/mobile/app/artifact.tsx
 #: apps/mobile/components/media/image-artifact-viewer.tsx
@@ -10748,6 +11728,7 @@ msgstr "Экран не подключён"
 #: apps/web/src/pages/model-settings/providers-section.tsx
 #: apps/web/src/pages/model-settings/role-model-picker.tsx
 #: apps/web/src/pages/plugins/domain-search.tsx
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
 #: apps/web/src/pages/shell/bots/bot-picker.tsx
 #: apps/web/src/pages/shell/chat/chat-model-picker.tsx
 #: apps/web/src/pages/shell/command-palette.tsx
@@ -10815,6 +11796,10 @@ msgstr "Поиск запусков"
 msgid "Search skills"
 msgstr "Поиск навыков"
 
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Search the vault as an agent does"
+msgstr ""
+
 #: apps/mobile/app/(settings)/approval-rule-add.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
 msgid "Search tools"
@@ -10829,9 +11814,19 @@ msgstr "Поиск в хранилище"
 msgid "Search: {0}"
 msgstr "Поиск: {0}"
 
+#. placeholder {0}: found.ms
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Searched by meaning and words in {0} ms."
+msgstr ""
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Searched by words only (the embedding service did not answer in time)."
+msgstr ""
+
 #: apps/mobile/app/search.tsx
 #: apps/web/src/pages/plugins/domain-search.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
 #: apps/web/src/pages/space/SpaceSearch.tsx
 msgid "Searching…"
 msgstr "Поиск…"
@@ -10875,6 +11870,11 @@ msgstr "Безопасность и эксплуатация"
 msgid "Security code"
 msgstr "Код безопасности"
 
+#. placeholder {0}: item.title
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Select \"{0}\" to merge"
+msgstr ""
+
 #: apps/mobile/components/calls/VoiceChatCard.tsx
 #: apps/mobile/components/thread/message-row.tsx
 msgid "Select messages"
@@ -10883,6 +11883,10 @@ msgstr "Выбрать сообщения"
 #: apps/mobile/components/thread/message-row.tsx
 msgid "Select text"
 msgstr "Выделить текст"
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Select to merge"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -10929,6 +11933,11 @@ msgstr "Отправить ответ"
 msgid "Send as file"
 msgstr "Отправить как файл"
 
+#: apps/web/src/components/messages/BriefCard.tsx
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Send changes"
+msgstr ""
+
 #: apps/mobile/lib/settings/ai-consent.ts
 msgid "Send data to {name}?"
 msgstr "Отправлять данные в {name}?"
@@ -10937,6 +11946,10 @@ msgstr "Отправлять данные в {name}?"
 #: apps/web/src/components/account/AccountAccess.tsx
 msgid "Send deletion code"
 msgstr "Отправить код удаления"
+
+#: apps/mobile/components/composer/thread-composer.tsx
+msgid "Send now"
+msgstr ""
 
 #: apps/web/src/pages/shell/composer/hold-to-talk.tsx
 msgid "Send recording"
@@ -10954,6 +11967,11 @@ msgstr "Отправьте этот запрос в {assistantName}"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Send this prompt to your assistant"
 msgstr "Отправьте этот запрос своему ассистенту"
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Send to the agent again"
+msgstr ""
 
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
@@ -11273,6 +12291,7 @@ msgstr "Войти"
 #: apps/mobile/components/settings/account-deletion.tsx
 #: apps/mobile/components/vault/confirm-identity.tsx
 #: apps/mobile/lib/auth/passkey.ts
+#: apps/mobile/lib/calls/voice-agent.ts
 #: apps/web/src/components/account/AccountAccess.tsx
 #: apps/web/src/components/account/ConfirmIdentityDialog.tsx
 #: apps/web/src/lib/auth/passkeys.ts
@@ -11407,12 +12426,17 @@ msgstr "Навык {name}"
 msgid "Skill {position}"
 msgstr "Навык {position}"
 
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Skill text"
+msgstr ""
+
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/mobile/app/(settings)/plugin.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
 msgid "Skills"
@@ -11429,6 +12453,11 @@ msgstr "Пропустить"
 #: apps/web/src/lib/models/localized-provider-hint.ts
 msgid "Skip or deploy key"
 msgstr "Пропустить или добавить ключ"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Skip the brief, just build"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -11457,6 +12486,10 @@ msgstr "Пропущен {0}"
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "Skipped {items}"
 msgstr "Пропущен {items}"
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "skipped: built without a brief"
+msgstr ""
 
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
@@ -11576,6 +12609,15 @@ msgstr "Действия пространства {name}"
 msgid "Space created"
 msgstr "Пространство создано"
 
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "Space default"
+msgstr ""
+
+#. placeholder {0}: modeLabel(spaceDefault)
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "Space default ({0})"
+msgstr ""
+
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
 msgid "Space limit reached"
@@ -11623,6 +12665,16 @@ msgstr "Речевая модель"
 msgid "Spending limit"
 msgstr "Лимит расходов"
 
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Spent so far"
+msgstr ""
+
+#. placeholder {0}: shown.spent.runs
+#. placeholder {1}: Math.round(shown.spent.minutes)
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "Spent so far: {0} runs, {1} minutes"
+msgstr ""
+
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"
 msgstr "Росток"
@@ -11635,6 +12687,18 @@ msgstr "SSO"
 #: packages/i18n/src/user-error.ts
 msgid "SSO is temporarily unavailable. Try again."
 msgstr "SSO временно недоступен. Попробуйте снова."
+
+#. placeholder {0}: brief.stage
+#. placeholder {1}: brief.spent.runs
+#. placeholder {2}: Math.round(brief.spent.minutes)
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "Stage: {0} · spent {1} runs, {2} minutes"
+msgstr ""
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Stalled"
+msgstr ""
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Standard"
@@ -11742,9 +12806,19 @@ msgstr "Шаги"
 msgid "Stop"
 msgstr "Остановить"
 
+#. placeholder {0}: item.title
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Stop \"{0}\""
+msgstr ""
+
 #: apps/mobile/components/composer/dictation-bar.tsx
 msgid "Stop dictating"
 msgstr "Остановить диктовку"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Stop here"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -11763,10 +12837,24 @@ msgstr "Остановить обучение"
 msgid "Stop the computer first."
 msgstr "Сначала остановите компьютер."
 
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Stop this task"
+msgstr ""
+
+#. placeholder {0}: skill.name
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
+msgid "Stop using {0}"
+msgstr ""
+
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
 msgid "Stopped"
 msgstr "Остановлено"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Stopped here."
+msgstr ""
 
 #. js-lingui-explicit-id
 #: apps/web/src/lib/platform/browser-notifications.ts
@@ -11848,6 +12936,14 @@ msgstr "воскресенье"
 #: packages/i18n/src/app-icon.ts
 msgid "Sunglasses"
 msgstr "Солнцезащитные очки"
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "superseded"
+msgstr ""
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "Superseded"
+msgstr ""
 
 #: apps/mobile/lib/billing/self-hosted-support.ts
 msgid "Support for $25 / month"
@@ -11950,6 +13046,10 @@ msgstr "Научить задачу"
 msgid "Teaching in progress. Stop teaching before sending a new message."
 msgstr "Обучение в процессе. Прекратите обучение, прежде чем отправлять новое сообщение."
 
+#: apps/web/src/pages/shell/chat/teaching-bar.tsx
+msgid "Teaching: {task}"
+msgstr ""
+
 #: apps/mobile/components/computers/computer-mode-picker.tsx
 #: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
 msgid "Team"
@@ -12018,6 +13118,11 @@ msgstr "Это не похоже на URL"
 msgid "That isn't a Grok Bot export. Paste the Bot's whole reply."
 msgstr "Это не экспорт бота Grok. Вставьте ответ бота целиком."
 
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "That item had already started, so nothing was changed."
+msgstr ""
+
 #: apps/mobile/lib/api/endpoint.ts
 msgid "That URL did not look like a Rakazo server"
 msgstr "Этот адрес не похож на сервер Rakazo"
@@ -12064,6 +13169,11 @@ msgstr "Браузер бота остаётся авторизованным д
 msgid "The browser keeps dropping the microphone. Start dictation again to retry."
 msgstr "Браузер постоянно теряет микрофон. Начните диктовку снова, чтобы повторить попытку."
 
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "The budget is spent. Continue or stop?"
+msgstr ""
+
 #: apps/web/src/components/computers/ComputerHomeVersions.tsx
 msgid "The computer gets the files from the chosen time when it next starts. Its current files stay restorable."
 msgstr "При следующем запуске компьютер получит файлы на выбранный момент. Его текущие файлы можно будет восстановить."
@@ -12102,6 +13212,10 @@ msgstr "Возможно, владелец отключил ссылку или 
 #: packages/i18n/src/page-review.ts
 msgid "The page and selected comment are sent to draft a revision."
 msgstr "Страница и выбранный комментарий отправляются для подготовки новой версии."
+
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "The pinned skills are longer than every prompt has room for, so agents see this one shortened. Shorten it or unpin another."
+msgstr ""
 
 #: apps/mobile/lib/cards/run-error-presentation.ts
 msgid "The provider couldn't serve the model selected for this bot."
@@ -12222,6 +13336,10 @@ msgstr "Размышление…"
 #: packages/i18n/src/user-error.ts
 msgid "This account is deactivated"
 msgstr "Эта учётная запись деактивирована"
+
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "This agent does not write skills on its own."
+msgstr ""
 
 #: packages/i18n/src/user-error.ts
 msgid "This app needs its own sign-in setup to connect."
@@ -12583,6 +13701,10 @@ msgstr "К добавлению"
 msgid "To do"
 msgstr "К выполнению"
 
+#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
+msgid "To teach it a task, write \"Let me teach you how to …\", give the steps, then say \"save as skill\"."
+msgstr ""
+
 #: apps/mobile/lib/settings/ai-consent.ts
 msgid "To turn this off, use Withdraw all permissions in Account → AI data sharing."
 msgstr "Чтобы отключить это, используйте «Отозвать все разрешения» в разделе Аккаунт → Передача данных ИИ."
@@ -12739,10 +13861,19 @@ msgstr "В пробном периоде меньше часов, чтобы п�
 msgid "Troubleshoot"
 msgstr "Устранение неполадок"
 
+#. placeholder {0}: row.approvals
+#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
+msgid "trusted ({0} approvals)"
+msgstr ""
+
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/settings/TrustedLinkSitesSettings.tsx
 msgid "Trusted sites"
 msgstr "Доверенные сайты"
+
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Trusted workflow: running without asking."
+msgstr ""
 
 #: apps/mobile/app/(settings)/archived-bots.tsx
 #: apps/mobile/app/computer.tsx
@@ -12789,6 +13920,7 @@ msgstr "Попробовать ещё раз"
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/space-members.tsx
+#: apps/mobile/app/work.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/mobile/components/media/attachment-file.tsx
@@ -12858,8 +13990,13 @@ msgstr "Недоступная модель организации"
 
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/web/src/components/messages/AskCard.tsx
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
 msgid "Undo"
 msgstr "Отменить"
+
+#: apps/web/src/components/messages/LearnedSkillCard.tsx
+msgid "Undone."
+msgstr ""
 
 #: apps/mobile/components/integrations/integration-detail.tsx
 #: apps/web/src/pages/plugins/connector-detail.tsx
@@ -12901,6 +14038,10 @@ msgstr "непрочитано"
 msgid "Unread"
 msgstr "Непрочитанные"
 
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Unselect"
+msgstr ""
+
 #: apps/mobile/lib/thread/send/unsent-send-warning.ts
 msgid "Unsent messages"
 msgstr "Неотправленные сообщения"
@@ -12926,6 +14067,11 @@ msgstr "Неподдерживаемый тип файла: {0}."
 #: apps/web/src/pages/routines/RoutineList.tsx
 msgid "until {end}"
 msgstr "до {end}"
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/DirectionChangeCard.tsx
+msgid "Until you apply this, only the expensive and outward steps of the listed work wait. Nothing is cancelled."
+msgstr ""
 
 #: apps/mobile/app/meeting-calendar.tsx
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
@@ -13001,6 +14147,10 @@ msgstr "Обновите сервер, чтобы импортировать л�
 msgid "Update your server to use AI data sharing in this mobile version."
 msgstr "Обновите сервер, чтобы использовать обмен данными с ИИ в этой версии мобильного приложения."
 
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "updated {patches} times since"
+msgstr ""
+
 #: apps/mobile/lib/pages/page-card.tsx
 msgid "Updated below"
 msgstr "Обновлено ниже"
@@ -13067,7 +14217,9 @@ msgstr "Динамика использования"
 
 #. Switches the saved timezone to this device's, e.g. 'Use Pacific/Auckland'
 #. placeholder {0}: deviceTimezone.replaceAll("_", " ")
+#. placeholder {0}: skill.name
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 msgid "Use {0}"
 msgstr "Использовать {0}"
 
@@ -13194,6 +14346,10 @@ msgstr "Использовался {0}"
 msgid "Used {when} by {bot}"
 msgstr "Использовал {bot}, {when}"
 
+#: apps/web/src/components/integrations/skill-agents-line.tsx
+msgid "Used by: {names}"
+msgstr ""
+
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "User peer"
 msgstr "Peer пользователя"
@@ -13290,6 +14446,11 @@ msgstr "Проверка…"
 msgid "Version"
 msgstr "Версия"
 
+#. placeholder {0}: shown.version
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "version {0}"
+msgstr ""
+
 #: apps/mobile/app/artifact.tsx
 msgid "Versions"
 msgstr "Версии"
@@ -13356,6 +14517,14 @@ msgstr "Ожидание допуска"
 msgid "Waiting for this bot’s response."
 msgstr "Ожидание ответа этого бота."
 
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "waiting for you"
+msgstr ""
+
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "Waiting for you"
+msgstr ""
+
 #: apps/web/src/components/models/SubscriptionSignInSteps.tsx
 msgid "Waiting for you to sign in"
 msgstr "Ожидаем вашего входа"
@@ -13367,6 +14536,22 @@ msgstr "Ожидаем вашего входа. Код истечёт приме
 #: apps/web/src/lib/chat/roster-status.ts
 msgid "Waiting in line…"
 msgstr "Ожидание в очереди…"
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Waiting on an agent"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "waiting on you"
+msgstr ""
+
+#: apps/mobile/app/work.tsx
+#: apps/web/src/pages/space/Work.tsx
+msgid "Waiting on you"
+msgstr ""
 
 #: apps/mobile/app/(settings)/voice.tsx
 msgid "Waiting sound"
@@ -13462,9 +14647,17 @@ msgstr "Чем мне заняться в первую очередь?"
 msgid "What it remembers"
 msgstr "Что он помнит"
 
+#: apps/web/src/pages/settings/BriefsSection.tsx
+msgid "What larger work must be, agreed before it is built. A brief you locked, and above all a brand kit, covers later similar work, so you are not asked again."
+msgstr ""
+
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "What result will you demonstrate?"
 msgstr "Какой результат вы продемонстрируете?"
+
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "What should change in this brief?"
+msgstr ""
 
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "What should this routine do each time it runs?"
@@ -13542,6 +14735,14 @@ msgstr "Где должны работать боты?"
 msgid "Where your bots pay from."
 msgstr "Откуда ваши боты платят."
 
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "Which direction? Production starts after your pick."
+msgstr ""
+
+#: apps/mobile/components/cards/BriefCard.tsx
+msgid "Which direction? Production starts after your pick. For none of these, say what you want in the chat."
+msgstr ""
+
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Which LLMs your bots use."
 msgstr "Какие LLM используют ваши боты."
@@ -13581,14 +14782,40 @@ msgstr "Снова здесь"
 msgid "Won't do"
 msgstr "Не будет сделано"
 
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "words"
+msgstr ""
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/(settings)/account.tsx
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/web/src/components/account/SignupSurvey.tsx
+#: apps/web/src/pages/shell/app-rail.tsx
+#: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
+#: apps/web/src/pages/space/Work.tsx
 msgid "Work"
 msgstr "Работа"
 
+#: apps/web/src/pages/shell/composer/queue-strip.tsx
+msgid "Work queue"
+msgstr ""
+
+#: apps/mobile/components/thread/queue-strip.tsx
+msgid "Work queue: {summary}"
+msgstr ""
+
+#. placeholder {0}: shown.workflow.name
+#. placeholder {1}: shown.workflow.approvals
+#. placeholder {2}: shown.workflow.threshold
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "Workflow {0} · approved {1} of {2} times before it runs without asking"
+msgstr ""
+
+#: apps/mobile/app/work.tsx
 #: apps/mobile/components/bots/bot-avatar.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
+#: apps/web/src/pages/space/Work.tsx
 msgid "Working"
 msgstr "Выполняется"
 
@@ -13662,6 +14889,15 @@ msgstr "Вчера"
 msgid "You"
 msgstr "Вы"
 
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "You asked for changes; a revised brief follows."
+msgstr ""
+
+#: apps/web/src/components/messages/PlanCard.tsx
+msgid "You asked for changes; a revised plan follows."
+msgstr ""
+
 #: apps/web/src/pages/integrations/McpOAuthCallback.tsx
 msgid "You can close this tab if it does not redirect automatically."
 msgstr "Вы можете закрыть эту вкладку, если она не выполняет автоматическое перенаправление."
@@ -13679,6 +14915,11 @@ msgstr "Вы отклонили"
 #: apps/web/src/components/spaces/InviteDialog.tsx
 msgid "You get a free month when they start their trial with a new card."
 msgstr "Вы получите бесплатный месяц, когда друг начнёт пробный период с новой картой."
+
+#: apps/mobile/components/cards/BriefCard.tsx
+#: apps/web/src/components/messages/BriefCard.tsx
+msgid "You said: skip the brief, just build."
+msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 msgid "You're all set"
@@ -13769,6 +15010,10 @@ msgstr "Ваш поставщик моделей"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Your name"
 msgstr "Ваше имя"
+
+#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
+msgid "Your notes folder, which every agent searches before research and adds to when a task ends. Edit the notes in Obsidian; this page only shows the index."
+msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
