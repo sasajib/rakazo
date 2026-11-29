@@ -58,6 +58,20 @@ export interface DecisionsConfig {
   memoryCheckMode: "inbox" | "chat" | "off";
   /** `STANDING_CURATOR_JUDGE=0`: the review of standing orders uses no model. */
   standingCuratorJudge: boolean;
+  /**
+   * Fork (FORK.md 1.54): `OWNER_INBOX_RECHECK=0`: open items are never read again against what
+   * happened after them (no sweep, no re-asking of questions filed on a judge timeout).
+   * Optional so older literals keep compiling; absent = on.
+   */
+  inboxRecheck?: boolean | undefined;
+  /** `OWNER_INBOX_RECHECK_AFTER_MS`: an open item is read again this long after it was filed. */
+  inboxRecheckAfterMs?: number | undefined;
+  /** `OWNER_INBOX_RECHECK_BATCH`: items the worker's sweep reads per pass. */
+  inboxRecheckBatch?: number | undefined;
+  /** `OWNER_INBOX_RECHECK_MAX`: readings one item gets in all (then it simply waits for him). */
+  inboxRecheckMax?: number | undefined;
+  /** `OWNER_INBOX_REASK_TIMEOUTS=0`: a question filed on a judge timeout is not put to it again. */
+  inboxReaskTimeouts?: boolean | undefined;
 }
 
 function on(setting: string | undefined): boolean {
@@ -143,5 +157,15 @@ export function decisionsConfig(
     digestTimes: parseDigestTimes(env.PUSH_DIGEST_TIMES),
     memoryCheckMode: memoryMode === "chat" || memoryMode === "off" ? memoryMode : "inbox",
     standingCuratorJudge: on(env.STANDING_CURATOR_JUDGE),
+    inboxRecheck: on(env.OWNER_INBOX_RECHECK),
+    inboxRecheckAfterMs: intEnv(
+      env.OWNER_INBOX_RECHECK_AFTER_MS,
+      7_200_000,
+      60_000,
+      30 * 86_400_000,
+    ),
+    inboxRecheckBatch: intEnv(env.OWNER_INBOX_RECHECK_BATCH, 3, 1, 50),
+    inboxRecheckMax: intEnv(env.OWNER_INBOX_RECHECK_MAX, 4, 1, 50),
+    inboxReaskTimeouts: on(env.OWNER_INBOX_REASK_TIMEOUTS),
   };
 }

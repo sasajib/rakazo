@@ -697,14 +697,17 @@ async function settleBackfilledItem(
           ...(decision.result ? { resultMessageId: replies.at(-1)?.id ?? null } : {}),
         }
       : {
-          state: decision.state === "waiting_on_owner" ? "waiting_on_owner" : "stalled",
+          // Fork (FORK.md 1.54): never stalled at birth. Old work with no reported end is open
+          // with its own last progress; the stall watch marks it stalled after a whole stall
+          // period of being watched (no reminder run, no chat line: it counts as told).
+          state: decision.state === "waiting_on_owner" ? "waiting_on_owner" : "open",
           stateReason:
             decision.state === "waiting_on_owner"
               ? "the agent asked him something"
               : "no reported end was found (work from before the ledger)",
           lastProgressAt: endedAt,
           lastProgressNote: decision.progress ?? null,
-          stalledAt: decision.state === "waiting_on_owner" ? null : now,
+          stalledAt: null,
           stallToldAt: now,
           nudges: config.nudgesMax,
         },

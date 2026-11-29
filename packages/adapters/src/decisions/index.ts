@@ -6,6 +6,7 @@ export * from "./decide.js";
 export * from "./inbox.js";
 export * from "./judge.js";
 export * from "./memory-check.js";
+export * from "./recheck.js";
 export * from "./reconcile.js";
 export * from "./reversal.js";
 export * from "./standing-review.js";

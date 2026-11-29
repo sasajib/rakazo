@@ -238,6 +238,9 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
     costOfDelay: verdict?.costOfDelay ?? "medium",
     askers: [asker],
     workItemId: input.workItemId ?? card.workItemId ?? null,
+    // Fork (FORK.md 1.54): kept so the re-check sweep can ask the decision judge again for a
+    // question it filed only because it had no verdict in time.
+    decisionBasis: verdict?.basis ?? null,
     embedding,
     createdAt: input.askedAt,
   });
@@ -647,8 +650,22 @@ export async function retireInboxItem(
     item: InboxItemRow;
     reason: string;
     /** For the log: why it was retired (never the text). */
-    basis: "owner" | "run_ended" | "settled_by_answer" | "settled_in_reply" | "answered_elsewhere";
+    basis:
+      | "owner"
+      | "run_ended"
+      | "settled_by_answer"
+      | "settled_in_reply"
+      | "answered_elsewhere"
+      // Fork (FORK.md 1.54): the re-check sweep.
+      | "settled_later"
+      | "answered_in_chat"
+      | "decided_on_recheck";
     userId?: string | undefined;
+    /**
+     * Fork (FORK.md 1.54): what a run still waiting on the question is answered with (default
+     * "No longer needed: <reason>"): a decision made for him on a re-check is the answer itself.
+     */
+    runAnswer?: string | undefined;
   },
 ): Promise<InboxItemRow> {
   const { item, reason } = input;
@@ -682,7 +699,7 @@ export async function retireInboxItem(
                 ? { answer: "", dismiss: true }
                 : item.kind === "approval"
                   ? { answer: "deny" }
-                  : { answer: `No longer needed: ${reason}` }),
+                  : { answer: input.runAnswer ?? `No longer needed: ${reason}` }),
             })
             .catch(() => false);
           if (resumed) await wakeRun(deps.jobs, asker.runId);

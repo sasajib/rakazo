@@ -291,6 +291,9 @@ export function threadsRoutes(ctx: RouterContext) {
       retire: authed.inbox.retire.handler(({ context, input }) =>
         decisions.inbox.retire(context.actor, input),
       ),
+      recheck: authed.inbox.recheck.handler(({ context, input }) =>
+        decisions.inbox.recheck(context.actor, input ?? {}),
+      ),
     },
     plans: {
       settings: authed.plans.settings.handler(({ context, input }) =>

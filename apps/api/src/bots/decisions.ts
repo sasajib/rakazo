@@ -15,6 +15,8 @@ import {
   judgeStandingReview,
   ownerAttentionItems,
   readStandingEntries,
+  readStandingOrders,
+  recheckSpaceInbox,
   reconcileSpaceInbox,
   recordReversalStanding,
   retireInboxItem,
@@ -134,23 +136,42 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
     workItemId: row.workItemId,
   });
 
+  type WorkView = NonNullable<InboxItem["work"]>;
   /** The tracked work an item waits for, by id (integration 1129). */
   async function workOf(spaceId: string, rows: readonly InboxItemRow[]) {
     const ids = [...new Set(rows.flatMap((row) => (row.workItemId ? [row.workItemId] : [])))];
-    if (!ids.length) return new Map<string, { id: string; title: string; state: string }>();
+    if (!ids.length) return new Map<string, WorkView>();
     const items = await deps.prisma.workItem
       .findMany({
         where: { spaceId, id: { in: ids } },
-        select: { id: true, title: true, state: true },
+        select: {
+          id: true,
+          title: true,
+          state: true,
+          lastProgressAt: true,
+          lastProgressNote: true,
+        },
       })
       .catch(() => []);
-    return new Map(items.map((item) => [item.id, item]));
+    // Fork (FORK.md 1.54): where the work stands, so a stale item is visible as stale.
+    return new Map<string, WorkView>(
+      items.map((item) => [
+        item.id,
+        {
+          id: item.id,
+          title: item.title,
+          state: item.state,
+          lastProgressAt: item.lastProgressAt?.toISOString() ?? null,
+          lastProgressNote: item.lastProgressNote ?? null,
+        },
+      ]),
+    );
   }
 
   const itemView = (
     row: InboxItemRow,
     names: Map<string, string>,
-    works: Map<string, { id: string; title: string; state: string }> = new Map(),
+    works: Map<string, WorkView> = new Map(),
   ): InboxItem => ({
     work: (row.workItemId && works.get(row.workItemId)) || null,
     id: row.id,
@@ -545,6 +566,27 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
         );
         if (!updated) throw new ORPCError("CONFLICT", { message: "This item is already closed." });
         return oneItemView(updated);
+      },
+      /** Fork (FORK.md 1.54): the re-check sweep at once, over every open item of his. */
+      async recheck(
+        actor: Actor,
+        input: { apply?: boolean | undefined; limit?: number | undefined } = {},
+      ) {
+        const items = await recheckSpaceInbox(
+          {
+            ...inboxDeps,
+            readStanding: () =>
+              readStandingOrders(deps.memory, adapterContext(actor, "inbox.recheck")),
+          },
+          {
+            spaceId: actor.spaceId,
+            userId: actor.userId,
+            apply: input.apply === true,
+            all: true,
+            limit: input.limit ?? 50,
+          },
+        );
+        return { items };
       },
       async retire(actor: Actor, input: { id: string; reason?: string | undefined }) {
         const item = await store.getItem(actor.spaceId, input.id);

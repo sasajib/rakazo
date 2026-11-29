@@ -585,7 +585,8 @@ describePostgres("work ledger (PostgreSQL)", () => {
     expect(stats).toMatchObject({ nudged: 0, stalled: 0, told: 0 });
   });
 
-  it("an agent's parked note becomes a visible stalled item, once (audit H1 c)", async () => {
+  // Fork (FORK.md 1.54): the note is read first and never stalled at birth.
+  it("an agent's parked note becomes a visible item, once, read by the judge and not stalled at birth (audit H1 c)", async () => {
     const w = await world();
     const old = new Date(Date.now() - 2 * 60 * 60_000);
     const note = await system(() =>
@@ -608,15 +609,41 @@ describePostgres("work ledger (PostgreSQL)", () => {
         old,
       ),
     );
-    let stats = await system(() => runWorkLedgerPass(deps(task("x")), w.spaceId));
-    expect(stats).toMatchObject({ mirrored: 1, told: 1 });
+    const read: string[] = [];
+    const noteDeps = () => ({
+      ...deps(task("x")),
+      noteJudge: async (input: string) => {
+        read.push(input);
+        return {
+          answer: {
+            handled: "waiting_on_person" as const,
+            waitingOn: "someone_else" as const,
+            ownerNeed: "",
+            confidence: 0.9,
+            progress: "waits for Umar",
+          },
+          ms: 1,
+        };
+      },
+    });
+    let stats = await system(() => runWorkLedgerPass(noteDeps(), w.spaceId));
+    expect(stats).toMatchObject({ mirrored: 1, told: 0, stalled: 0 });
+    expect(read).toHaveLength(1);
+    expect(read[0]).toContain("waiting for confirmation");
     const row = await system(() =>
       prisma.workItem.findUniqueOrThrow({ where: { scratchpadItemId: note.id } }),
     );
-    expect(row).toMatchObject({ state: "stalled", sourceKind: "scratchpad" });
+    // Waiting on someone else: open work on the Work page, nothing for him, its own last change.
+    expect(row).toMatchObject({
+      state: "waiting_on_agent",
+      sourceKind: "scratchpad",
+      stalledAt: null,
+    });
+    expect(row.lastProgressAt.getTime()).toBe(old.getTime());
     expect(row.stateReason).toContain("parked by the agent: waiting for confirmation");
-    stats = await system(() => runWorkLedgerPass(deps(task("x")), w.spaceId));
-    expect(stats).toMatchObject({ mirrored: 0, told: 0, nudged: 0 });
+    stats = await system(() => runWorkLedgerPass(noteDeps(), w.spaceId));
+    expect(stats).toMatchObject({ mirrored: 0, told: 0, nudged: 0, stalled: 0 });
+    expect(read).toHaveLength(1);
     // The agent closed its note: the item ends, visibly not reported.
     await system(() =>
       prisma.scratchpadItem.update({ where: { id: note.id }, data: { status: "done" } }),
@@ -953,12 +980,15 @@ describePostgres("work ledger (PostgreSQL)", () => {
     expect(rows.every((row) => row.sourceKind === "backfill")).toBe(true);
     expect(rows[0]!.createdAt.getTime()).toBe(old.getTime());
     // The articles were done and reported in the run that followed; the other two never got an
-    // answer: they show as stalled at once, already "told" (no line, no reminder run for old work).
-    expect(rows.map((row) => row.state)).toEqual(["done_told", "stalled", "stalled"]);
-    expect(rows[1]).toMatchObject({ nudges: 1 });
+    // answer: Fork (FORK.md 1.54) they are open with their own (old) last progress, never stalled
+    // at birth, already "told" (no line, no reminder run for old work)...
+    expect(rows.map((row) => row.state)).toEqual(["done_told", "open", "open"]);
+    expect(rows[1]).toMatchObject({ nudges: 1, stalledAt: null });
     expect(rows[1]!.stallToldAt).toBeTruthy();
+    // ...and the stall watch marks them stalled by that last progress, quietly.
     expect(await system(() => runWorkLedgerPass(deps(judge), w.spaceId))).toMatchObject({
       nudged: 0,
+      stalled: 2,
       told: 0,
     });
     // No chat line is posted for a backfill, and a second run creates nothing.

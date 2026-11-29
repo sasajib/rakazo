@@ -287,6 +287,8 @@ async function main() {
       userCloudAgents: connectors.userCloudAgents,
       paymentWallet,
       mediaGeneration,
+      // Fork (FORK.md 1.54): the inbox re-check reads his standing orders before it decides.
+      memory: new MarkdownMemoryStore(prisma),
     },
     {
       leadership: createPostgresReconciliationLeadership(pool),

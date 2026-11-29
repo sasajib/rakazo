@@ -42,6 +42,14 @@ export interface WorkLedgerConfig {
   /** Soft cap on workstreams in `now`; 0 = no cap. Over it the stalest one is parked. */
   nowCap: number;
   attachMinConfidence: number;
+  /**
+   * Fork (FORK.md 1.54): `WORK_NOTE_JUDGE=0`: an agent's note that stopped moving is not read by
+   * the ending judge before it becomes work (it is kept as open work; no inbox item, nothing
+   * closed by its text). Optional so older literals keep compiling; absent = on.
+   */
+  noteJudge?: boolean | undefined;
+  /** `WORK_NOTE_JUDGE_BATCH`: notes read per pass and Space (default 3). */
+  noteJudgeBatch?: number | undefined;
 }
 
 function on(setting: string | undefined): boolean {
@@ -93,5 +101,7 @@ export function workLedgerConfig(
       env.WORKSTREAM_ATTACH_MIN_CONFIDENCE,
       DEFAULT_WORKSTREAM_ATTACH_MIN_CONFIDENCE,
     ),
+    noteJudge: on(env.WORK_NOTE_JUDGE),
+    noteJudgeBatch: intEnv(env.WORK_NOTE_JUDGE_BATCH, 3, 1, 50),
   };
 }

@@ -13,10 +13,17 @@
  *   6. workstreams are refreshed and closed when all their items are finished and reported.
  */
 import { hostname } from "node:os";
+import type {
+  WorkItemState,
+  WorkJudgeFailure,
+  WorkNoteAnswer,
+  WorkNoteDecision,
+} from "@rakazo/core";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
   decideWorkIntake,
+  decideWorkNote,
   escapePromptData,
   fallbackWorkTitle,
   ROUTED_ITEM_NOTE_TAG,
@@ -27,6 +34,7 @@ import {
   WORK_ITEM_WATCHED_STATES,
   WORK_NUDGE_NONCE_PREFIX,
   workIntakeInput,
+  workNoteInput,
   workNudgePrompt,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -35,7 +43,7 @@ import { getLogger } from "@rakazo/logging";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 import type { WorkLedgerConfig } from "./config.js";
 import { workLedgerConfig } from "./config.js";
-import { judgeWorkIntake } from "./judges.js";
+import { judgeWorkIntake, judgeWorkNote } from "./judges.js";
 import type { WorkLedgerDeps } from "./ledger.js";
 import {
   attachWorkstream,
@@ -83,6 +91,8 @@ export type WorkPassDeps = WorkLedgerDeps & {
    * key is no longer in the list. Not set = nothing is read.
    */
   onOwnerAttention?: (spaceId: string, items: OwnerAttentionItem[]) => Promise<void>;
+  /** Fork (FORK.md 1.54): tests replace the note judge (the ending judge's reading of a note). */
+  noteJudge?: (input: string) => Promise<{ answer: WorkNoteAnswer | WorkJudgeFailure; ms: number }>;
 };
 
 async function claimPass(prisma: PrismaClient, spaceId: string, holder: string, leaseMs: number) {
@@ -365,12 +375,23 @@ async function syncWithRuns(deps: WorkPassDeps, spaceId: string, now: Date) {
   return synced;
 }
 
-/** 3. An agent's note that is parked, or open with nothing moving, becomes a visible item. */
+/**
+ * 3. An agent's note that is parked, or open with nothing moving, becomes a visible item.
+ *
+ * Fork (FORK.md 1.54): never stalled at birth. The note is read once by the ending judge (p2,
+ * `judgeWorkNote`) first: done = `done_untold` (nothing for him); waiting on him for a thing the
+ * judge can name = `waiting_on_owner` with that need (the inbox shows the need); anything else =
+ * open work (a parked note waits on someone else: `waiting_on_agent`) with the note's own last
+ * change as its last progress. The stall watch (4.) then marks it stalled only after a full
+ * `WORK_STALL_MINUTES` of being watched. No reading (timeout, error) = kept out of the inbox and
+ * read again by a later pass (at most `NOTE_JUDGE_ATTEMPTS` times).
+ */
 async function mirrorParkedNotes(
   deps: WorkPassDeps,
   config: WorkLedgerConfig,
   spaceId: string,
   now: Date,
+  budget: { left: number },
 ) {
   const { prisma } = deps;
   const before = new Date(now.getTime() - config.stallMs);
@@ -391,6 +412,7 @@ async function mirrorParkedNotes(
       title: true,
       notes: true,
       status: true,
+      updatedAt: true,
     },
   });
   if (notes.length === 0) return 0;
@@ -429,14 +451,15 @@ async function mirrorParkedNotes(
       },
     });
     if (busy > 0) continue;
+    // The judge's calls per pass are bounded; the rest of the notes wait for the next pass.
+    if (budget.left <= 0) break;
+    budget.left -= 1;
+    const read = await readNote(deps, config, note, now);
     const told = await prisma.openWorkState.findUnique({
       where: { threadId_botId: { threadId: note.threadId, botId: note.botId } },
       select: { stalledAt: true },
     });
-    const reason = note.notes
-      .replace(/\[routed [^\]]*\]/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
+    const closed = read.decision.state === "done_untold" || read.decision.state === "dropped";
     await prisma.workItem
       .create({
         data: {
@@ -447,15 +470,17 @@ async function mirrorParkedNotes(
           scratchpadItemId: note.id,
           ownerBotId: note.botId,
           title: note.title.replace(/\s+/g, " ").slice(0, 140),
-          state: "stalled",
-          stateReason:
-            note.status === "parked"
-              ? `parked by the agent${reason ? `: ${reason.slice(0, 200)}` : ""}`
-              : "left open by the agent with nothing moving",
-          judgeBasis: "route",
-          stalledAt: now,
+          state: read.state,
+          stateReason: read.decision.reason,
+          judgeBasis: read.basis,
+          judgeAttempts: read.attempts,
+          // Its last progress is the note's own last change, not this pass.
+          lastProgressAt: note.updatedAt,
+          lastProgressNote: read.decision.progress ?? null,
+          ...(closed ? { closedAt: now } : {}),
           // The open-work rule's own stalled notice (1.33) already told him about this chat.
           stallToldAt: note.status === "open" && told?.stalledAt ? now : null,
+          // No platform reminder run for an old note: it is shown, not pushed on the agent.
           nudges: config.nudgesMax,
         },
       })
@@ -465,6 +490,213 @@ async function mirrorParkedNotes(
       .catch(() => undefined);
   }
   return mirrored;
+}
+
+/** Readings of one note before it is kept as unread work for good. */
+const NOTE_JUDGE_ATTEMPTS = 3;
+/** The judge basis of an item made from a note the ending judge read / could not read. */
+export const NOTE_JUDGE_BASIS = "note";
+export const NOTE_UNJUDGED_BASIS = "note_unjudged";
+
+/** The ending judge's reading of one note, as the item's state and basis. */
+async function readNote(
+  deps: WorkPassDeps,
+  config: WorkLedgerConfig,
+  note: { title: string; notes: string; status: string; updatedAt: Date },
+  now: Date,
+  attemptsBefore = 0,
+): Promise<{
+  decision: WorkNoteDecision;
+  state: WorkItemState;
+  basis: string;
+  attempts: number;
+}> {
+  const enabled = config.judge && config.noteJudge !== false;
+  const judged = enabled
+    ? await (deps.noteJudge ?? ((input: string) => judgeWorkNote(input, config)))(
+        workNoteInput({
+          title: note.title,
+          notes: note.notes,
+          status: note.status,
+          idleMinutes: (now.getTime() - note.updatedAt.getTime()) / 60_000,
+        }),
+      ).catch(() => ({ answer: "error" as const, ms: 0 }))
+    : { answer: "off" as const, ms: 0 };
+  const decision = decideWorkNote({
+    judged: judged.answer,
+    status: note.status,
+    notes: note.notes,
+    doneMinConfidence: config.doneMinConfidence,
+  });
+  // No reading: the safe default. Nothing for him; open work the stall watch looks at (a parked
+  // note is the agent's own "I wait": someone else holds it). Read again later unless off.
+  const fallback: WorkItemState = note.status === "parked" ? "waiting_on_agent" : "open";
+  const failed = typeof judged.answer === "string";
+  const attempts = attemptsBefore + (failed && judged.answer !== "off" ? 1 : 0);
+  return {
+    decision,
+    state: decision.state ?? fallback,
+    basis: !failed
+      ? NOTE_JUDGE_BASIS
+      : judged.answer === "off" || attempts >= NOTE_JUDGE_ATTEMPTS
+        ? "route"
+        : NOTE_UNJUDGED_BASIS,
+    attempts,
+  };
+}
+
+export interface NoteReading {
+  /** The item's new state; undefined = no reading (it stays as it is). */
+  state: WorkItemState | undefined;
+  ownerNeed?: string | undefined;
+}
+
+/**
+ * Fork (FORK.md 1.54): read the note of ONE work item kept from an agent's note (the inbox
+ * re-check's way to settle a card made before 1.54 from a note nobody read). `apply` moves the
+ * item (the trigger of 1.54 then retires its card); otherwise nothing is written.
+ */
+export async function readNoteOfWorkItem(
+  deps: Pick<WorkPassDeps, "prisma"> & Partial<WorkPassDeps>,
+  workItemId: string,
+  apply: boolean,
+): Promise<NoteReading | undefined> {
+  const config = deps.config ?? workLedgerConfig();
+  if (!config.enabled) return undefined;
+  const { prisma } = deps;
+  const item = await prisma.workItem.findUnique({
+    where: { id: workItemId },
+    select: {
+      id: true,
+      scratchpadItemId: true,
+      workstreamId: true,
+      lastProgressAt: true,
+      judgeAttempts: true,
+    },
+  });
+  if (!item?.scratchpadItemId) return undefined;
+  const note = await prisma.scratchpadItem.findUnique({
+    where: { id: item.scratchpadItemId },
+    select: { title: true, notes: true, status: true, updatedAt: true },
+  });
+  if (!note) return undefined;
+  const now = deps.now?.() ?? new Date();
+  const read = await readNote({ ...deps, config } as WorkPassDeps, config, note, now);
+  if (read.basis !== NOTE_JUDGE_BASIS) return { state: undefined };
+  if (apply) {
+    const closed = read.state === "done_untold" || read.state === "dropped";
+    const moved = await prisma.workItem.updateMany({
+      where: { id: item.id, state: { in: LIVE } },
+      data: {
+        state: read.state,
+        stateReason: read.decision.reason,
+        judgeBasis: read.basis,
+        lastProgressAt: note.updatedAt,
+        ...(read.decision.progress ? { lastProgressNote: read.decision.progress } : {}),
+        stalledAt: null,
+        ...(closed ? { closedAt: now } : {}),
+      },
+    });
+    if (moved.count > 0) await refreshWorkstream(prisma, item.workstreamId).catch(() => undefined);
+  }
+  return { state: read.state, ownerNeed: read.decision.ownerNeed };
+}
+
+/**
+ * Fork (FORK.md 1.54): the agent changed a note that is already work (or its first reading
+ * failed): read it again and move the item. The inbox follows the item's state by itself (the
+ * database trigger of 1.54 retires a linked item when the work no longer needs him).
+ */
+async function rereadChangedNotes(
+  deps: WorkPassDeps,
+  config: WorkLedgerConfig,
+  spaceId: string,
+  now: Date,
+  budget: { left: number },
+) {
+  const { prisma } = deps;
+  const items = await prisma.workItem.findMany({
+    where: {
+      spaceId,
+      sourceKind: "scratchpad",
+      state: { in: LIVE },
+      scratchpadItemId: { not: null },
+    },
+    select: {
+      id: true,
+      scratchpadItemId: true,
+      workstreamId: true,
+      lastProgressAt: true,
+      judgeBasis: true,
+      judgeAttempts: true,
+      state: true,
+      threadId: true,
+      ownerBotId: true,
+    },
+    orderBy: { lastProgressAt: "asc" },
+    take: 100,
+  });
+  if (!items.length) return 0;
+  const notes = new Map(
+    (
+      await prisma.scratchpadItem.findMany({
+        where: {
+          id: { in: items.flatMap((row) => (row.scratchpadItemId ? [row.scratchpadItemId] : [])) },
+        },
+        select: { id: true, title: true, notes: true, status: true, updatedAt: true },
+      })
+    ).map((note) => [note.id, note]),
+  );
+  let moved = 0;
+  for (const item of items) {
+    if (budget.left <= 0) break;
+    const note = item.scratchpadItemId ? notes.get(item.scratchpadItemId) : undefined;
+    if (!note || (note.status !== "open" && note.status !== "parked")) continue;
+    const changed = note.updatedAt.getTime() > item.lastProgressAt.getTime() + 1_000;
+    const retry =
+      item.judgeBasis === NOTE_UNJUDGED_BASIS && item.judgeAttempts < NOTE_JUDGE_ATTEMPTS;
+    if (!changed && !retry) continue;
+    // A run working in that chat moves the item itself (its ending is judged).
+    if (
+      item.threadId &&
+      (await prisma.run.count({
+        where: {
+          botId: item.ownerBotId,
+          threadId: item.threadId,
+          status: { in: WORKING_RUN },
+          trigger: { not: TALK_RUN_TRIGGER },
+        },
+      })) > 0
+    )
+      continue;
+    budget.left -= 1;
+    const read = await readNote(deps, config, note, now, retry ? item.judgeAttempts : 0);
+    if (read.basis === NOTE_UNJUDGED_BASIS && !changed) {
+      await prisma.workItem
+        .update({ where: { id: item.id }, data: { judgeAttempts: read.attempts } })
+        .catch(() => undefined);
+      continue;
+    }
+    const closed = read.state === "done_untold" || read.state === "dropped";
+    const done = await prisma.workItem.updateMany({
+      where: { id: item.id, state: { in: LIVE } },
+      data: {
+        state: read.state,
+        stateReason: read.decision.reason,
+        judgeBasis: read.basis,
+        judgeAttempts: read.attempts,
+        lastProgressAt: new Date(Math.max(note.updatedAt.getTime(), item.lastProgressAt.getTime())),
+        ...(read.decision.progress ? { lastProgressNote: read.decision.progress } : {}),
+        stalledAt: null,
+        ...(closed ? { closedAt: now } : {}),
+      },
+    });
+    if (done.count > 0) {
+      moved += 1;
+      await refreshWorkstream(prisma, item.workstreamId).catch(() => undefined);
+    }
+  }
+  return moved;
 }
 
 /** 4. No progress, nothing waits on him: one more push to the owner agent, then stalled. */
@@ -481,11 +713,38 @@ async function nudgeOrStall(
       spaceId,
       state: { in: WATCHED },
       lastProgressAt: { lt: before },
+      // Fork (FORK.md 1.54): never stalled at birth. An item made from old material (an agent's
+      // note, a backfilled message) carries that material's own last progress, and is still
+      // watched for one whole stall period before it can be marked stalled.
+      createdAt: { lt: before },
       judgeBasis: { not: "unjudged" },
     },
     orderBy: { lastProgressAt: "asc" },
     take: 100,
   });
+  // A note the agent parked and has not touched since it was read is the agent's own "waiting on
+  // someone else": not a stall (its next change is read again, 1.54).
+  const parkedNotes = new Set(
+    (
+      await prisma.scratchpadItem.findMany({
+        where: {
+          id: {
+            in: items.flatMap((item) =>
+              item.sourceKind === "scratchpad" && item.scratchpadItemId
+                ? [item.scratchpadItemId]
+                : [],
+            ),
+          },
+          status: "parked",
+        },
+        select: { id: true },
+      })
+    ).map((note) => note.id),
+  );
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item?.scratchpadItemId && parkedNotes.has(item.scratchpadItemId)) items.splice(index, 1);
+  }
   let nudged = 0;
   let stalled = 0;
   const groups = new Map<string, typeof items>();
@@ -766,7 +1025,10 @@ export async function runWorkLedgerPass(
     const scoped = { ...deps, config };
     stats.rejudged = await rejudge(scoped, config, spaceId);
     stats.synced = await syncWithRuns(scoped, spaceId, now);
-    stats.mirrored = await mirrorParkedNotes(scoped, config, spaceId, now);
+    // Fork (FORK.md 1.54): the note readings of one pass share one small budget of judge calls.
+    const notesBudget = { left: config.noteJudgeBatch ?? 3 };
+    stats.synced += await rereadChangedNotes(scoped, config, spaceId, now, notesBudget);
+    stats.mirrored = await mirrorParkedNotes(scoped, config, spaceId, now, notesBudget);
     const moved = await nudgeOrStall(scoped, config, spaceId, now);
     stats.nudged = moved.nudged;
     stats.stalled = moved.stalled;

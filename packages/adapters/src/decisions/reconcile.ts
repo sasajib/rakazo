@@ -10,7 +10,7 @@
  *      finished without ringing the phone.
  * The pass is the reconciler's housekeeping: it runs beside the scans and never holds them back.
  */
-import type { JobPublisher, NotificationProvider } from "@rakazo/adapter-kit";
+import type { JobPublisher, MemoryStore, NotificationProvider } from "@rakazo/adapter-kit";
 import { compareInboxItems } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { runAsSystem } from "@rakazo/db";
@@ -23,6 +23,8 @@ import { DEFAULTED_NONCE_PREFIX, startPlatformContinuation } from "./continuatio
 import type { InboxAnswerHooks } from "./inbox.js";
 import { applyDueDefaults, reconcileSpaceInbox } from "./inbox.js";
 import { openMemoryCheckBatch } from "./memory-check.js";
+import { startInboxRecheckSweep } from "./recheck.js";
+import { readStandingOrders } from "./reversal.js";
 import { createDecisionStore } from "./store.js";
 
 export interface OwnerInboxReconcilerDeps {
@@ -30,6 +32,8 @@ export interface OwnerInboxReconcilerDeps {
   events: ThreadEvents;
   jobs: JobPublisher;
   notifications?: NotificationProvider | undefined;
+  /** Fork (FORK.md 1.54): his standing orders, for the decision judge of the re-check sweep. */
+  memory?: MemoryStore | undefined;
   now?: (() => Date) | undefined;
   config?: DecisionsConfig | undefined;
 }
@@ -295,6 +299,23 @@ export function createOwnerInboxReconciler(deps: OwnerInboxReconcilerDeps): () =
     }
     await applyDueDefaults(inbox, hooks).catch((error) =>
       getLogger().error("inbox.defaults_failed", error),
+    );
+    // Fork (FORK.md 1.54): open items read again against what happened after them. Started, not
+    // awaited: it waits for free judge slots and must never hold this pass back.
+    const memory = deps.memory;
+    startInboxRecheckSweep(
+      inbox,
+      [...spaces.values()],
+      memory
+        ? (space) => () =>
+            readStandingOrders(memory, {
+              operationId: "inbox.recheck",
+              traceId: space.spaceId,
+              spaceId: space.spaceId,
+              userId: space.userId,
+              signal: new AbortController().signal,
+            })
+        : undefined,
     );
     for (const space of spaces.values()) {
       // The day's memory check (D4): one batched item, opened from the first digest time on so

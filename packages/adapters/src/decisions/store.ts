@@ -84,6 +84,14 @@ export interface InboxItemRow {
   pushedAt: Date | null;
   decisionId: string | null;
   workItemId: string | null;
+  /**
+   * Fork (FORK.md 1.54): why the decision judge left it to him (resolveDecision's basis, e.g.
+   * `judge_timeout`, `flag`); null = not read by it, or filed before 1.54.
+   */
+  decisionBasis: string | null;
+  /** Fork (FORK.md 1.54): the re-check sweep's last reading of it, and how many it had. */
+  recheckedAt: Date | null;
+  recheckCount: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -207,13 +215,16 @@ function toItem(row: Record<string, unknown>): InboxItemRow {
     pushedAt: date(row.pushedAt),
     decisionId: text(row.decisionId),
     workItemId: text(row.workItemId),
+    decisionBasis: text(row.decisionBasis),
+    recheckedAt: date(row.recheckedAt),
+    recheckCount: Number(row.recheckCount ?? 0) || 0,
     createdAt: date(row.createdAt) ?? new Date(0),
     updatedAt: date(row.updatedAt) ?? new Date(0),
   };
 }
 
 const DECISION_COLUMNS = `"id","spaceId","userId","botId","threadId","runId","messageId","decidedBy","class","rule","source","question","choice","reason","alternatives","reversible","status","reversedAt","reversalNote","standingKey","inboxItemId","workItemId","createdAt"`;
-const ITEM_COLUMNS = `"id","spaceId","userId","state","kind","blockKind","title","question","detail","options","recommended","rule","class","deadlineAt","snoozedUntil","blocked","costOfDelay","askers","answer","answeredAt","answeredVia","retiredReason","pushedAt","decisionId","workItemId","createdAt","updatedAt"`;
+const ITEM_COLUMNS = `"id","spaceId","userId","state","kind","blockKind","title","question","detail","options","recommended","rule","class","deadlineAt","snoozedUntil","blocked","costOfDelay","askers","answer","answeredAt","answeredVia","retiredReason","pushedAt","decisionId","workItemId","decisionBasis","recheckedAt","recheckCount","createdAt","updatedAt"`;
 
 const vectorLiteral = (vector: readonly number[]): string => `[${vector.join(",")}]`;
 
@@ -255,6 +266,8 @@ export interface NewInboxItem {
   costOfDelay?: CostOfDelay | undefined;
   askers: readonly InboxAsker[];
   workItemId?: string | null | undefined;
+  /** Fork (FORK.md 1.54): the decision judge's basis for leaving it to him. */
+  decisionBasis?: string | null | undefined;
   embedding?: readonly number[] | undefined;
   createdAt?: Date | undefined;
 }
@@ -424,8 +437,8 @@ export function createDecisionStore(prisma: Sql) {
       const id = randomUUID();
       const created = input.createdAt ?? new Date();
       const rows = await q(
-        `INSERT INTO "owner_inbox_items" ("id","spaceId","userId","kind","blockKind","title","question","detail","options","recommended","rule","class","deadlineAt","blocked","costOfDelay","askers","workItemId","createdAt","updatedAt")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,now())
+        `INSERT INTO "owner_inbox_items" ("id","spaceId","userId","kind","blockKind","title","question","detail","options","recommended","rule","class","deadlineAt","blocked","costOfDelay","askers","workItemId","createdAt","updatedAt","decisionBasis")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,now(),$19)
          RETURNING ${ITEM_COLUMNS}`,
         id,
         input.spaceId,
@@ -445,6 +458,7 @@ export function createDecisionStore(prisma: Sql) {
         JSON.stringify(input.askers),
         input.workItemId ?? null,
         created,
+        input.decisionBasis?.slice(0, 60) ?? null,
       );
       await setEmbedding("owner_inbox_items", id, input.embedding);
       return toItem(rows[0] ?? { id, ...input });
@@ -565,6 +579,9 @@ export function createDecisionStore(prisma: Sql) {
         question: string;
         detail: string | null;
         options: readonly InboxOption[];
+        recheckedAt: Date | null;
+        recheckCount: number;
+        decisionBasis: string | null;
       }>,
       /** Only when the item is still in this state (a second answer loses the race). */
       onlyIfState?: InboxState,

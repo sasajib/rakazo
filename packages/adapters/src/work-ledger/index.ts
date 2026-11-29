@@ -64,5 +64,12 @@ export {
   workItemView,
   workSummary,
 } from "./service.js";
-export type { WorkPassDeps, WorkPassStats } from "./stall-watch.js";
-export { runWorkLedgerPass, runWorkLedgerPasses, startWorkLedgerWatch } from "./stall-watch.js";
+export type { NoteReading, WorkPassDeps, WorkPassStats } from "./stall-watch.js";
+export {
+  NOTE_JUDGE_BASIS,
+  NOTE_UNJUDGED_BASIS,
+  readNoteOfWorkItem,
+  runWorkLedgerPass,
+  runWorkLedgerPasses,
+  startWorkLedgerWatch,
+} from "./stall-watch.js";

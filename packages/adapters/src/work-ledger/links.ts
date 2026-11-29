@@ -15,7 +15,7 @@
  * Nothing here reads what a message means: every link follows ids. It imports no sibling feature
  * module, so the ledger, the queue and the briefs can all call it.
  */
-import { WORK_ITEM_LIVE_STATES } from "@rakazo/core";
+import { WORK_ITEM_LIVE_STATES, WORK_OWNER_NEED_PREFIX } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { workLedgerConfig } from "./config.js";
@@ -467,6 +467,8 @@ export async function briefWaitReasonOf(
 
 export type OwnerAttentionKind =
   | "stalled_work"
+  /** Fork (FORK.md 1.54): work that waits on him for one thing the ending judge named. */
+  | "owner_need"
   | "parked_workstream"
   | "brief_awaiting_owner"
   | "direction_change_awaiting_owner";
@@ -520,7 +522,7 @@ export async function ownerAttentionItems(
 ): Promise<OwnerAttentionItem[]> {
   const limit = Math.min(200, Math.max(1, input.limit ?? 100));
   const mine = input.userId ? { userId: input.userId } : {};
-  const [stalled, parked, briefs, changes] = await Promise.all([
+  const [stalled, needs, parked, briefs, changes] = await Promise.all([
     db.workItem.findMany({
       where: {
         spaceId: input.spaceId,
@@ -530,6 +532,16 @@ export async function ownerAttentionItems(
         ...(input.includeParkedByOwner ? {} : { NOT: { stateReason: PARKED_BY_HIM } }),
       },
       orderBy: [{ stalledAt: "desc" }, { id: "asc" }],
+      take: limit,
+    }),
+    db.workItem.findMany({
+      where: {
+        spaceId: input.spaceId,
+        ...mine,
+        state: "waiting_on_owner",
+        stateReason: { startsWith: WORK_OWNER_NEED_PREFIX },
+      },
+      orderBy: [{ lastProgressAt: "desc" }, { id: "asc" }],
       take: limit,
     }),
     db.workstream.findMany({
@@ -591,6 +603,26 @@ export async function ownerAttentionItems(
         briefId: row.briefId,
         inboxItemId: row.inboxItemId,
         actions: ["reopen", "reassign", "done", "drop"],
+      }),
+    ),
+    ...needs.map(
+      (row): OwnerAttentionItem => ({
+        key: `owner_need:${row.id}`,
+        kind: "owner_need",
+        refId: row.id,
+        title: row.title,
+        reason: (row.stateReason ?? "").slice(WORK_OWNER_NEED_PREFIX.length) || row.title,
+        // The note's change the need was read from (not updatedAt: linking the inbox item
+        // back touches the row); a need read from a later change is a new thing to answer.
+        since: row.lastProgressAt.toISOString(),
+        botId: row.ownerBotId,
+        threadId: row.threadId,
+        userId: row.userId,
+        workItemId: row.id,
+        workstreamId: row.workstreamId,
+        briefId: row.briefId,
+        inboxItemId: row.inboxItemId,
+        actions: ["reopen", "done", "drop"],
       }),
     ),
     ...parked.map(
