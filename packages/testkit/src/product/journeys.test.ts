@@ -4165,7 +4165,7 @@ describeJourneys("required product journeys", () => {
               }),
             );
           };
-          // 46i (FORK.md 1.53): a decision judge that answers after the limit (a timeout).
+          // 46j (FORK.md 1.53): a decision judge that answers after the limit (a timeout).
           const slowDecision = JSON.stringify(input.pending ?? {}).includes("zz-nodecision");
           if (slowReply) setTimeout(respond, SLOW_REPLY_JUDGE_MS);
           else if (slowDecision) setTimeout(respond, SLOW_DECISION_JUDGE_MS);
@@ -4637,7 +4637,7 @@ describeJourneys("required product journeys", () => {
     // Fork (FORK.md 1.53): a run nobody watches (a routine) whose decision judge gives no verdict
     // in time asks the owner, as the safe default, through the inbox and the digest: no push per
     // question, from an ask card or from a reply that ends on a question.
-    it("46i: an unattended run whose decision judge times out files its question for the digest, not a push", async () => {
+    it("46j: an unattended run whose decision judge times out files its question for the digest, not a push", async () => {
       const saved = process.env.DECISION_JUDGE_TIMEOUT_MS;
       process.env.DECISION_JUDGE_TIMEOUT_MS = "1000";
       try {

@@ -3164,7 +3164,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Migration:** none.
 - **Guarding tests:** `judges/request-options.test.ts` (model precedence for the decision, routing and brief judges;
   the judge body; no doubled budget for a judge, doubled for the ledger; a decision call goes to `JUDGE_MODEL`);
-  `core decisions.test.ts` "sends the judge only what the verdict needs ..."; journey `46i` (a routine whose decision
+  `core decisions.test.ts` "sends the judge only what the verdict needs ..."; journey `46j` (a routine (named `46i` on its branch; renamed at the integration 1129e, the 1.54 branch also added a `46i`) whose decision
   judge answers after the limit: the ask card and a reply ending on a question are in the inbox and the digest, no
   push; fails without the run-hooks change: the card is pushed and no digest entry is written).
 - **Live verify:** with `JUDGE_MODEL` set, `decision.judge` lines show `judge.model` = that model and `judge.ms`
@@ -3175,7 +3175,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Conflicts:** every judge file (one `judge: true` line each, the endpoint lines of `decisions/judge.ts`,
   `runs/routing/routing-judge.ts`, `runs/turn/run-open-work.ts`, `files/deliverable-judge.ts`),
   `memory-ledger/model.ts` (`chatWithBudget`), `core/decisions/decision-policy.ts` (`decisionJudgeInput`),
-  `core/decisions/reply-judge.ts`, `decisions/run-hooks.ts` (`personStarted`, the two push seams), journeys (46i).
+  `core/decisions/reply-judge.ts`, `decisions/run-hooks.ts` (`personStarted`, the two push seams), journeys (46j).
 ### 1.54 "Waiting on you" items follow what they wait for: work-linked items retire with the work, notes are read before they become work, open items are re-read (`OWNER_INBOX_RECHECK`, `WORK_NOTE_JUDGE`)
 - **Why (live, first day of main-1129d):** "obsolete or solved 'waiting on you' does not remove the item, although it
   was done". At the first start the work pass turned 12 agents' scratchpad notes into work items born `stalled`
