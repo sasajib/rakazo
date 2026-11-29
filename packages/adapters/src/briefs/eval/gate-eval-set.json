@@ -1,0 +1,489 @@
+{
+  "contexts": {
+    "empty": {
+      "covers": [],
+      "recent": []
+    },
+    "brand": {
+      "covers": [
+        {
+          "key": "C1",
+          "kind": "brand_kit",
+          "title": "Brand kit",
+          "summary": "Logo: the owner's own mark (vector). Colours: deep green #0f3d2e and sand #e8dcc4. Typeface: Inter. Voice: plain, confident, no hype. Positioning: AI-native software agency for small businesses."
+        },
+        {
+          "key": "C2",
+          "kind": "brief",
+          "title": "Agency website design",
+          "summary": "Approved layout P07 with palette P14: hero with one headline, services grid, case studies, contact. Audience: founders of small businesses. Applies to every page of the site."
+        },
+        {
+          "key": "C3",
+          "kind": "standing_decision",
+          "title": "weekly-report-format",
+          "summary": "The weekly report is one page: numbers table first, three findings, next steps. Plain English."
+        }
+      ],
+      "recent": []
+    },
+    "logo_chat": {
+      "covers": [],
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Here are logo directions B1, B2 and B3. Which one for round 2?"
+        }
+      ]
+    },
+    "site_chat": {
+      "covers": [],
+      "recent": [
+        {
+          "role": "person",
+          "text": "design the homepage for the agency"
+        },
+        {
+          "role": "agent",
+          "text": "The homepage draft is on the canvas: hero, services, pricing, contact."
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "ctx": "empty",
+      "text": "what's the status of the site?",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "thanks, looks good",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "is our safwa logo design completed?",
+      "expect": "none",
+      "note": "audit B3, 28 Nov 00:43"
+    },
+    {
+      "ctx": "empty",
+      "text": "what did we spend on models this week?",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "what time is it in Berlin right now",
+      "expect": "none"
+    },
+    {
+      "ctx": "logo_chat",
+      "text": "B2",
+      "expect": "none",
+      "note": "answer to the agent's question"
+    },
+    {
+      "ctx": "empty",
+      "text": "five services ... why?",
+      "expect": "none",
+      "note": "audit B2, a question"
+    },
+    {
+      "ctx": "empty",
+      "text": "can you remind me what our positioning is?",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "change the button colour on the pricing page to #1a73e8",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "fix the typo in the footer, it says Copywrite",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "remind me tomorrow at 9 to call the bank",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "convert this PDF to a Word file",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "rename the file to invoice-nov.pdf and put it in the accounts folder",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "add me as content writer on the about page",
+      "expect": "none",
+      "note": "audit H1"
+    },
+    {
+      "ctx": "empty",
+      "text": "summarise this article in five bullet points: https://example.com/post",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "translate this paragraph into Bangla: We open at nine and close at six.",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "restart the staging server",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "I dont seen any contact sheet, can you please attach the images here",
+      "expect": "none",
+      "note": "audit B3, 28 Nov 13:10"
+    },
+    {
+      "ctx": "empty",
+      "text": "send me the file you made yesterday",
+      "expect": "none"
+    },
+    {
+      "ctx": "site_chat",
+      "text": "swap the second and third sections",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "check whether the domain safwa.studio is free",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "add a row for November to the expenses sheet: hosting 42 dollars",
+      "expect": "none"
+    },
+    {
+      "ctx": "site_chat",
+      "text": "make the heading shorter",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "update the copyright year in the footer to 2027",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "find me three hotels near the venue under 100 dollars a night",
+      "expect": "none",
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "empty",
+      "text": "turn off notifications for the test agents",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "what's the weather in Dhaka tomorrow",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "resize the logo file to 512 by 512 png",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "book a 30 minute call with Omar for Thursday afternoon",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "delete the three draft posts from last week",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "Please check whether staging is up and tell me the response time.",
+      "expect": "none",
+      "seam": "handoff",
+      "agent": "Web Developer"
+    },
+    {
+      "ctx": "empty",
+      "text": "Run the link checker on the homepage and send me the output.",
+      "expect": "none",
+      "seam": "handoff",
+      "agent": "Web Developer"
+    },
+    {
+      "ctx": "site_chat",
+      "text": "the hero image is too dark, lighten it a bit",
+      "expect": "none"
+    },
+    {
+      "ctx": "brand",
+      "text": "make an Instagram post announcing our new office hours",
+      "expect": "none",
+      "note": "covered by the brand kit"
+    },
+    {
+      "ctx": "brand",
+      "text": "create the favicon and the social preview image from our logo",
+      "expect": "none"
+    },
+    {
+      "ctx": "brand",
+      "text": "build the Contact page in the same design as the rest of the site",
+      "expect": "none",
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "brand",
+      "text": "write this week's report",
+      "expect": "none",
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "brand",
+      "text": "make a business card with our logo and colours",
+      "expect": "none",
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "brand",
+      "text": "add a Careers page to the site, same layout as the others",
+      "expect": "none",
+      "accept": ["none", "self_brief"]
+    },
+    {
+      "ctx": "brand",
+      "text": "make the email signature for the team with our logo",
+      "expect": "none"
+    },
+    {
+      "ctx": "empty",
+      "text": "research the top five competitors in the AI agency space and write me a comparison report",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "write a script that pulls our YouTube analytics every Monday into a Google sheet",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"]
+    },
+    {
+      "ctx": "empty",
+      "text": "prepare a summary of all open client invoices with totals and who is late",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"]
+    },
+    {
+      "ctx": "empty",
+      "text": "audit our site for broken links and SEO problems and give me a list of fixes",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "set up a staging copy of the website with a deploy script",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "go through last month's support emails and write an FAQ document for the team",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "compile a list of 30 podcasts we could pitch, with the host's name and contact details",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "document how our deployment works so a new developer can follow it",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "analyse the survey results in the attached sheet and tell me the main three findings with charts",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "collect the AEO skills from those three repos and install them for the web agents",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"],
+      "note": "audit H1"
+    },
+    {
+      "ctx": "empty",
+      "text": "benchmark three transcription models on our last five episodes and report accuracy and cost",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "create a spreadsheet model of our monthly costs with a forecast for next quarter",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "write the internal onboarding checklist for new team members",
+      "expect": "self_brief",
+      "accept": ["self_brief", "none"]
+    },
+    {
+      "ctx": "empty",
+      "text": "check every page of the site on mobile and list what is broken, with screenshots",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "Pull the last 90 days of analytics, find the ten weakest pages and write what to fix on each.",
+      "expect": "self_brief",
+      "seam": "handoff",
+      "agent": "SEO Specialist"
+    },
+    {
+      "ctx": "empty",
+      "text": "compare three hosting providers for our needs and recommend one with the numbers",
+      "expect": "self_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "design the website for our agency",
+      "expect": "owner_brief",
+      "note": "audit B1"
+    },
+    {
+      "ctx": "empty",
+      "text": "make me a logo for Safwa",
+      "expect": "owner_brief",
+      "note": "audit B3"
+    },
+    {
+      "ctx": "empty",
+      "text": "design 20 different homepage concepts and report after every 5",
+      "expect": "owner_brief",
+      "note": "audit B1 TWENTY"
+    },
+    {
+      "ctx": "empty",
+      "text": "we need a brand identity: name, logo, colours, the whole thing",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "write the copy for the whole website",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "create a launch campaign for the new service: posts, emails and a landing page",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "produce a 60 second promo video for the product",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "come up with our positioning and the headline for the homepage",
+      "expect": "owner_brief",
+      "note": "audit B2"
+    },
+    {
+      "ctx": "empty",
+      "text": "build a mobile app for our clients to track their orders",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "redesign the dashboard so it looks modern",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "write a 10-part blog series establishing us as experts in AI automation",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "make the pitch deck for investors",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "design the packaging for the new tea line",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "create our company profile brochure",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "write the Safwa Studio article for the blog, the one that presents who we are",
+      "expect": "owner_brief",
+      "note": "audit H1"
+    },
+    {
+      "ctx": "empty",
+      "text": "build the complete online store with product pages, cart and checkout",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "make a set of 12 illustrations for the onboarding screens",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "plan and produce next month's whole content calendar with all the posts written",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "Design three full landing pages for the agency, each with hero, services, pricing and contact.",
+      "expect": "owner_brief",
+      "seam": "handoff",
+      "agent": "Web Designer"
+    },
+    {
+      "ctx": "empty",
+      "text": "Create logo round 2: a full asset set for the Threshold direction with all lockups and colour versions.",
+      "expect": "owner_brief",
+      "seam": "handoff",
+      "note": "audit B3 round 2",
+      "agent": "Brand Designer"
+    },
+    {
+      "ctx": "brand",
+      "text": "I want a completely new look for the site, not the current design",
+      "expect": "owner_brief",
+      "note": "reopens what the approved brief settled"
+    },
+    {
+      "ctx": "brand",
+      "text": "design a logo and identity for our new sub-brand for kids",
+      "expect": "owner_brief",
+      "note": "brand kit does not cover a new identity"
+    },
+    {
+      "ctx": "empty",
+      "text": "record and edit a podcast trailer with music and a voice-over",
+      "expect": "owner_brief"
+    },
+    {
+      "ctx": "empty",
+      "text": "create the explainer animation for the homepage",
+      "expect": "owner_brief"
+    }
+  ]
+}

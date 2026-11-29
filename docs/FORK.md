@@ -2119,6 +2119,134 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Host computer bundle:** changes only by the four names in `BUILTIN_TOOL_NAMES` (contracts); no rebuild needed.
 - **Branch:** `feat/knowledge-vault-1128` (report: stack `WORKER-KB-vault-1128.md`); not deployed when written.
 
+### 1.49 Brief lock: a brief before larger work, options before production, a change of direction reaches the work (`BRIEF_GATE`, `DIRECTION_CHANGE`) (owner requirement 3, 2026-11-29 audit B1-B3)
+- **Why (audit 2026-11-29, section B):** three design rounds (26 runs, 169 run-minutes, about $32) were rejected before
+  one was accepted; the positioning question was first put to the owner two days and 40 designs after the build began;
+  three logo rounds ended with him sending his own picture. Nine brief files existed and none was ever shown to him to
+  accept. A plan card holds steps, not a brief, and `PLAN_DEFAULT_MODE=notify` made 51 of 68 plans notices: the plan
+  mode gates every hand-off or none, so nothing told taste-bound work from routine work.
+- **Purpose (general: any agent, any kind of work; no name, site or topic is special-cased):**
+  1. **Brief gate (B1).** When the owner starts a run in his chat, a bounded model judge sizes the request by what it
+     is: effort (small / medium / large), taste dependence (none / some / high), outward visibility, and whether
+     something he already approved covers it. `decideBriefGate` (core, pure) turns that into `none` (small, not work,
+     or covered: zero prompt bytes, nothing held), `self_brief` (medium: the agent writes the brief with `brief_write`,
+     it is locked at once, he gets a notice card and one line, the work goes on in the same turn) or `owner_brief`
+     (large, or taste-heavy with nothing covering it: the brief waits for him on one card and nothing is built or
+     handed on). Timeout, error or an unreadable answer = `self_brief` in its **soft** form (the agent is told to judge
+     the size itself; nothing is enforced; nothing is skipped). An `owner_brief` reading below the confidence bar is
+     `self_brief`: sending small work to him is the worse error. A call's own turn asks no model (soft form). A tap on
+     a card (plan, brief, direction change) is never judged. A run nobody sized (routine, watch event) is sized once, by
+     the first request it hands on. The verdict is stored per run (`brief_gates`), so a resumed run is not judged twice.
+     **Plan mode keeps its meaning for steps** (`always` / `until_trusted` / `notify` / `never`); the brief gate decides
+     by the work whatever the plan mode is. One overlap is removed: under `notify`, a locked brief of the run stands in
+     for the plan notice (`lockedBriefCoversPlanNotice`), so the agent does not post two notices before one hand-off.
+  2. **Brief object and card (B2).** `briefs`: goal, audience, must-haves, must-not, references he gave or approved,
+     acceptance points ("done means"), budget (runs / minutes / cost), open taste questions each with the agent's
+     recommended default, state (`draft`, `locked_by_agent`, `locked_by_owner`, `superseded`), stage (`brief`,
+     `options`, `production`, `done`), version. One card (`brief` block, view `brief`): Approve (defaults stand unless
+     he picks another option) / Edit (says what to change; the agent posts a revised version) / "Skip the brief, just
+     build". A typed or spoken answer is read by the agent, which calls `brief_write {id, owner_reply}`; that is
+     accepted only in a run his own message started after the card. The locked brief is in the prompt of every run of
+     that work in the chat, rides (as text) with every `message_bot` request and `run_subagent` task handed on under
+     it, and the production stage asks for the report by acceptance point; `brief_write {id, results}` records them on
+     the card ("point 3 not met: ...").
+  3. **Options first (B3).** For work whose gate was `owner_brief`, his approval moves it to stage `options`: the
+     agent makes N cheap, clearly different directions (default 3; low fidelity) under a small budget
+     (`BRIEF_OPTIONS_MAX_RUNS`, `_MINUTES`), posts them with `brief_write {id, directions}` as one card (view
+     `directions`), and hand-offs are refused until he picks one or answers "None of these" with his own reference.
+     **Budget guard:** runs under a brief (the chat's own, requests sent to other agents, helpers) count against its
+     budget (its own, else the default). When it is spent, hand-offs are refused, every tool of those runs except the
+     reporting ones is refused with "stop, report what exists" (`briefToolHold` in the tool gate), and ONE card (view
+     `budget`) asks: continue (the same allowance once more; it may ask once more when that is spent) or stop here.
+  4. **Change of direction (B4).** In the same assembly step a second bounded judge reads his message against the
+     standing orders and the open work. At or above `DIRECTION_CHANGE_MIN_CONFIDENCE` (0.8) the platform (i) writes
+     the new direction as a standing decision through `setStandingOrder`, replacing the entry it supersedes in place
+     (the old text is kept on `direction_changes.previous`), and writes a note to the knowledge vault when the Space
+     has one; (ii) lists the open briefs and runs in flight the judge says it touches (no readable list = every open
+     brief flagged "adapt", runs left alone); (iii) holds only the expensive and outward tools and the hand-offs of
+     that work, and posts ONE card (`direction_change` block) with a recommended action per item (adapt / continue /
+     drop). Nothing is cancelled without his tap: a recommended "drop" he did not confirm is applied as "adapt". His
+     choice goes to each agent as his message. "Not a change of direction" puts the earlier decision back. Below the
+     bar, on timeout or error: a normal message. Only his own words in his own chat are read (as `standing_set`).
+  5. **Reuse (B5).** A brief he locked, and above all a brand kit (`kind: brand`, always his to lock, also written to
+     the vault), is offered to the gate judge as `already_approved`, with this chat's live locked briefs and the
+     standing decisions; when the judge names one (a listed key only) the verdict is `none` and the covering brief is
+     put in the run's prompt. A new brief card shows what it relies on. Web: Settings -> Memory -> **Briefs** (waiting
+     for you / locked / superseded; approve, retire).
+- **Commits:** branch `feat/brief-lock-1129` (see the worker report for SHAs).
+- **Files (fork):** `packages/contracts/src/briefs/briefs.ts` (schemas, `BriefBlockSchema`,
+  `DirectionChangeBlockSchema`, `briefProcedures`), `packages/core/src/runs/brief-gate.ts` (both judges' instructions,
+  inputs, parsers and rules; pure), `packages/adapters/src/briefs/{config,judge,store,briefs,pivot,index}.ts`,
+  `packages/adapters/src/briefs/eval/` (two eval sets + `brief-eval.ts`), `apps/api/src/bots/briefs.ts`, web
+  `components/messages/{BriefCard,DirectionChangeCard}.tsx`, `pages/settings/BriefsSection.tsx`.
+- **Seams:** `runs/assembly/run-assembly-context.ts` (`briefPromptState` + `briefInstruction` beside the plan line),
+  `runs/tools/run-tools-messaging.ts` (`brief_write` handler; `briefGateForHandoff` + `withBriefAttached` +
+  `recordBriefRun` in `message_bot`, the same gate in `run_subagent`), `runs/tools/run-tool-gate.ts`
+  (`briefToolHold` after the approval class is known), `plans/plans.ts` (`lockedBrief` option of `planGateCheck`),
+  `tools/builtin-conversation.tool-definition.ts` (`brief_write`), `tools/builtin-tool-bridge.ts` (pinned),
+  `runtime/pi/tools/pi-runtime-tools.ts` (label), `runtime/scripted-runtime.ts` (two journey scripts),
+  `contracts/src/bots/builtin-tools.ts`, `contracts/src/threads/message-blocks.ts` (+2 kinds),
+  `contracts/src/skills/skills-rpc.ts` (`briefs` group), `contracts/src/index.ts`, `core/src/index.ts`,
+  `core/src/messages/{message-visibility,attachments,message-quote}.ts` (both kinds wait on the person while
+  `pending`; history text), `core/src/runs/action-approval.ts`, `db/src/database/row-security.ts`,
+  `apps/api/src/routes/threads.ts`, web `message-view.tsx`, `MemorySettingsOverlay.tsx`, the three compose anchors,
+  `ops/post-sync-check.py`.
+- **API:** `briefs/list {filter?, botId?}`, `briefs/get`, `briefs/update {briefId, edit, lock?}`, `briefs/supersede`,
+  `briefs/decide {briefId, decision: approve|change|skip, edit?, text?, via?}`, `briefs/pick {briefId, directionId? |
+  reference?}`, `briefs/budget {briefId, decision: continue|stop}`, `briefs/decideDirectionChange {changeId, actions?,
+  undo?}`. Only the owner of the brief's agent (for a direction change: the person whose words it was read from).
+- **Tool:** `brief_write` (pinned; +1,895 bytes of pinned definitions per owner-chat run, cap 50_040 -> 51_930).
+- **Env (all in the three compose anchors; defaults in brackets):** `BRIEF_GATE` (on), `BRIEF_GATE_JUDGE` (on),
+  `BRIEF_GATE_JUDGE_TIMEOUT_MS` (6000), `BRIEF_GATE_JUDGE_HEDGE_MS` (3000), `BRIEF_GATE_JUDGE_MODEL` / `_URL` /
+  `_API_KEY` (empty = the routing judge's, else the memory ledger's), `BRIEF_GATE_JUDGE_MAX_INPUT_BYTES` (4000),
+  `BRIEF_GATE_JUDGE_SHORT` (on), `BRIEF_GATE_MIN_CONFIDENCE` (0.6), `BRIEF_GATE_LARGE_NEEDS_OWNER` (on),
+  `BRIEF_GATE_TASTE_NEEDS_OWNER` (on), `BRIEF_GATE_HANDOFF` (on), `BRIEF_REUSE` (on), `BRIEF_OPTIONS_FIRST` (on),
+  `BRIEF_OPTIONS_COUNT` (3), `BRIEF_OPTIONS_MAX_RUNS` (4), `BRIEF_OPTIONS_MAX_MINUTES` (20), `BRIEF_BUDGET_GUARD`
+  (on), `BRIEF_DEFAULT_MAX_RUNS` (12), `BRIEF_DEFAULT_MAX_MINUTES` (120), `BRIEF_LIVE_HOURS` (72),
+  `DIRECTION_CHANGE` (on), `DIRECTION_CHANGE_JUDGE_TIMEOUT_MS` (8000), `DIRECTION_CHANGE_MIN_CONFIDENCE` (0.8),
+  `DIRECTION_CHANGE_JUDGE_MAX_INPUT_BYTES` (6000), `DIRECTION_CHANGE_VAULT` (on). `BRIEF_GATE=0` is the kill switch
+  for everything in this row (old behaviour). With no judge endpoint the gate is off.
+- **Migration:** `20270207090000_briefs` (`briefs`, `brief_gates`, `direction_changes`; raw SQL, additive, idempotent,
+  RLS by spaceId + system bypass, cascades with space / bot / thread). `workItemId`, `inboxItemId`, `decisionId` are
+  nullable TEXT with no foreign key, for the work ledger (1.45) and the decisions / inbox branch (1.46).
+- **Logs (never content):** `brief.gate` (verdict, basis, soft, effort, taste, outward, confidence, covered, judge ms /
+  model / hedged), `brief.written`, `brief.decided`, `brief.directions`, `brief.direction_picked`,
+  `brief.budget_spent`, `brief.budget_decided`, `brief.handoff_refused`, `brief.edited`, `brief.superseded`,
+  `direction.judged` (change, basis, confidence, affected, ms), `direction.change`, `direction.decided`,
+  `direction.undone`; tool refusals are audited as `denied` with reason `brief_hold`.
+- **Evaluation (real endpoint, `glm/glm-5.3-flash`):** `npx tsx packages/adapters/src/briefs/eval/brief-eval.ts --set
+  gate|pivot` with the judge's env. Numbers are in the worker report; over-gating (work that should run without a
+  card sent to `owner_brief`) and the dangerous miss (large taste-bound work with verdict `none`) are counted apart.
+- **Tests:** `core/src/runs/brief-gate.test.ts` (the rule table, thresholds, safe defaults, coverage by listed key
+  only, parsers, bounded inputs), `adapters/src/briefs/briefs.test.ts` (judge plumbing with a fake endpoint: answer,
+  hedge, timeout, invalid, error, off, endpoint fallback; settings; allowance; prompt lines; attachment limit),
+  `adapters/src/briefs/briefs.postgres.test.ts` (3 cases: gate -> card -> approve -> directions -> pick -> production
+  with the brief attached -> results -> reuse and retire, RLS; notice, budget guard and its one card, soft default,
+  typed approval guard, own reference, skip, brand kit, a routine's hand-off; change of direction: recorded in place,
+  one card, hold on expensive / outward tools only, nothing cancelled, apply / drop / undo, flag-all default),
+  journeys `14B-a..d` (through the executor and the RPC), authorization inventory (+8 unauthenticated, +7 other
+  member), `message-visibility.test.ts` (both kinds), `builtin-tool-bridge.test.ts`, 4 prompt-surface tool snapshots.
+- **Live check:** throwaway chief A + maker B, plan mode Never for A. (1) "fix this typo" -> no card, `brief.gate`
+  verdict none. (2) "design a full landing page for <made-up shop>" -> brief card with taste questions; Approve -> a
+  directions card with 3 options; pick one -> A hands the build to B and B's request text carries "[Brief for this
+  work". (3) Tell A a new positioning for the test Space -> one "Direction changed" card listing the brief;
+  `STANDING.md` has the decision; Apply -> A is told to adapt; then "Not a change of direction" removes it. Retract
+  the test Space's standing entry and briefs afterwards.
+- **Known limits:** the gate is enforced at hand-offs and through the tool hold; an agent that ignores the
+  `owner_brief` instruction and builds everything itself with shell tools in the same turn is not stopped (as with
+  plans). A run is bound to a brief when a card tap started it, when it wrote the brief, or when its request was
+  judged small / covered while exactly one brief is being carried out in that chat; with two briefs in production in
+  one chat a typed follow-up is bound to neither. A request handed on carries the brief as text (cut to fit the
+  8,000-character message limit). The budget counts started runs, their wall minutes and recorded cost; the
+  minutes of a run still going count up to now. The judges add their latency to the first turn of every owner
+  message (measured in the worker report); a faster endpoint is set with `BRIEF_GATE_JUDGE_URL` / `_MODEL`. "Drop"
+  tells the agent as the owner's message and keeps the work's outward steps closed; it does not kill a running run.
+  Mobile: see the worker report (card components need a new APK). Voice agent: both cards carry a `spoken` line,
+  but the deployed call agent only speaks plan cards and has no `briefs/decide` call yet.
+- **Conflicts:** `run-assembly-context.ts` (the `agentSkillsLine` join), `run-tools-messaging.ts` (`message_bot`,
+  `run_subagent`), `run-tool-gate.ts`, the pinned tool cap, upstream message block kinds (exhaustive switches),
+  `message-visibility.ts` record, `journeys.test.ts`, `authorization.test.ts`, the compose anchors.
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.

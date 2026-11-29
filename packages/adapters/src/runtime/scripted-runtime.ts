@@ -351,6 +351,55 @@ export function inferScript(
       },
     ];
   }
+  // Fork (FORK.md 1.49 journeys): the brief of a larger piece of work, then its cheap directions
+  // once the owner approved it.
+  if (lower.includes("zz-brief")) {
+    const runs = /zz-budget-(\d+)/.exec(lower)?.[1];
+    return [
+      {
+        assistant: "the brief is in the chat.",
+        toolCalls: [
+          {
+            name: "brief_write",
+            args: {
+              title: "Fixture brief",
+              goal: "A fixture deliverable the owner can accept by its points.",
+              audience: "Fixture customers",
+              must_have: ["One headline"],
+              must_not: ["Stock pictures"],
+              done_when: ["Exists", "Reads well on a phone"],
+              ...(runs ? { budget: { runs: Number(runs) } } : {}),
+              questions: [
+                { question: "Which tone?", recommended: "Plain", options: ["Plain", "Playful"] },
+              ],
+            },
+          },
+        ],
+        complete: true,
+      },
+    ];
+  }
+  if (lower.startsWith('approved the brief "')) {
+    return [
+      {
+        assistant: "three directions are in the chat.",
+        toolCalls: [
+          {
+            name: "brief_write",
+            args: {
+              directions: [
+                { title: "Editorial", summary: "Big type, one column.", differs: "type-led" },
+                { title: "Product", summary: "Screens and numbers.", differs: "proof-led" },
+                { title: "Founder", summary: "A person and a promise.", differs: "voice-led" },
+              ],
+              recommended: "B",
+            },
+          },
+        ],
+        complete: true,
+      },
+    ];
+  }
   if (lower.includes("message the bot named") || lower.includes("message bot named")) {
     const name = namedBot(prompt) ?? "Peer";
     const message =

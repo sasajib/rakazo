@@ -404,6 +404,80 @@ export const conversationTools: ConnectorTool[] = [
     },
   },
   {
+    // Fork (FORK.md 1.49): brief lock (briefs/briefs.ts).
+    name: "brief_write",
+    description:
+      "Write the brief of a larger piece of work before building it: what it must be, for whom, what done means. The result says whether it is locked (carry on) or waits for the owner on a card (end your turn). With id: revise it, post cheap directions for his pick, record the results, or pass on his reply.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        title: { type: "string" },
+        kind: { type: "string", enum: ["work", "brand"] },
+        goal: { type: "string", description: "One sentence." },
+        audience: { type: "string" },
+        must_have: { type: "array", items: { type: "string" } },
+        must_not: { type: "array", items: { type: "string" } },
+        references: {
+          type: "array",
+          description: "Links and files he gave or approved.",
+          items: { type: "string" },
+        },
+        done_when: {
+          type: "array",
+          description: "3-5 checkable points.",
+          items: { type: "string" },
+        },
+        budget: {
+          type: "object",
+          properties: { runs: { type: "number" }, minutes: { type: "number" } },
+        },
+        questions: {
+          type: "array",
+          description: "Open choices of taste, each with your recommended default.",
+          items: {
+            type: "object",
+            properties: {
+              question: { type: "string" },
+              recommended: { type: "string" },
+              options: { type: "array", items: { type: "string" } },
+            },
+            required: ["question", "recommended"],
+          },
+        },
+        directions: {
+          type: "array",
+          description: "Cheap, clearly different directions; recommended = the letter you favour.",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              summary: { type: "string" },
+              differs: { type: "string" },
+              file: { type: "string" },
+            },
+            required: ["title", "summary"],
+          },
+        },
+        recommended: { type: "string" },
+        results: {
+          type: "array",
+          description: "The finished work against done_when.",
+          items: {
+            type: "object",
+            properties: {
+              point: { type: "number" },
+              met: { type: "boolean" },
+              note: { type: "string" },
+            },
+            required: ["point", "met"],
+          },
+        },
+        owner_reply: { type: "string", enum: ["approve", "skip", "change"] },
+      },
+    },
+  },
+  {
     name: "standing_set",
     description:
       "Record or change one of the user's standing orders, shared by every bot. kind `rule` = how to behave; `decision` = something the user settled (a figure, recipient, text, plan). Use ONLY when the user says it in a direct chat or call. The key names the topic (`salary`, `r3-calls`); setting an existing key REPLACES its line, so a change never leaves the old version behind. Empty text removes the entry; omit text to change only tier or links. One short entry, the user's exact values. After saving, relay any review points to the user. With review:true it only checks the list.",

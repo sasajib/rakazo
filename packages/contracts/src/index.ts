@@ -32,6 +32,8 @@ export * from "./bots/bot-settings-layout.js";
 export * from "./bots/bot-template.js";
 export * from "./bots/builtin-tools.js";
 export * from "./bots/scratchpad.js";
+// Fork (1.49): brief lock (briefs.ts).
+export * from "./briefs/briefs.js";
 export * from "./clients/app-icons.js";
 export * from "./clients/client-build.js";
 export * from "./clients/desktop.js";

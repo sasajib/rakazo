@@ -287,6 +287,10 @@ function blockHistoryText(block: MessageBlock): string {
   if (block.kind === "learned_skill") return learnedSkillHistoryText(block);
   // Fork: a plan card; its status tells a later turn whether it may carry the plan out.
   if (block.kind === "plan") return planHistoryText(block);
+  // Fork (1.49): a brief card and a direction-change card; the status tells a later turn where
+  // the work stands (locked, waiting, picked).
+  if (block.kind === "brief") return briefHistoryText(block);
+  if (block.kind === "direction_change") return directionChangeHistoryText(block);
   // Without the answer a later turn sees the question as still open and asks it again.
   if (block.kind === "ask") {
     // A question card keeps its draft in the detail, and a later turn still needs
@@ -544,6 +548,41 @@ export function isStaticPng(bytes: Uint8Array): boolean {
     offset = next;
   }
   return false;
+}
+
+/** "[brief B v2 "title": waiting for the owner's approval]", for the bot's later turns. */
+export function briefHistoryText(block: Extract<MessageBlock, { kind: "brief" }>) {
+  const state: Record<typeof block.status, string> = {
+    pending:
+      block.view === "directions"
+        ? "directions shown; waiting for the owner's pick, do not start production"
+        : block.view === "budget"
+          ? "budget spent; waiting for the owner, produce nothing more"
+          : "waiting for the owner's approval; do not build yet",
+    notice: "locked by the agent, work carries on",
+    approved: "approved and locked by the owner",
+    skipped: "the owner said skip the brief, just build",
+    changes: "the owner asked for changes to the brief",
+    picked: `the owner picked direction ${block.pickedDirection ?? ""}`.trim(),
+    own_reference: "the owner picked none of the directions and gave his own reference",
+    continued: "the owner allowed more budget",
+    stopped: "the owner stopped the work at the budget",
+    replaced: "replaced by a newer card",
+  };
+  return `[brief ${block.briefId} v${block.version} "${block.title}" (${block.view}): ${state[block.status]}]`;
+}
+
+/** "[direction change C: <statement> - 2 affected, waiting for the owner]". */
+export function directionChangeHistoryText(
+  block: Extract<MessageBlock, { kind: "direction_change" }>,
+) {
+  const state =
+    block.status === "pending"
+      ? "waiting for the owner's choice per item; cancel nothing yourself"
+      : block.status === "undone"
+        ? "the owner said it was not a change of direction"
+        : `decided: ${block.items.map((item) => `${item.title} = ${item.action ?? item.recommended}`).join("; ")}`;
+  return `[direction change ${block.changeId} "${block.statement}": ${block.items.length} affected - ${state}]`;
 }
 
 /** "[plan P (rev 2) ... - approved]", for the bot's later turns. */

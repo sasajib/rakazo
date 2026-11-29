@@ -1,0 +1,1152 @@
+import { randomUUID } from "node:crypto";
+import type { MessageBlock } from "@rakazo/contracts";
+import type { GateJudgeAnswer, JudgeFailure, PivotJudgeAnswer } from "@rakazo/core";
+import {
+  asSystem,
+  createDb,
+  createThreadMessageInTransaction,
+  runAsTenant,
+  storedMessageBlocks,
+} from "@rakazo/db";
+import { describe, expect, it } from "vitest";
+import type { BriefRun, StandingAccess } from "./briefs.js";
+import {
+  applyBriefDecision,
+  BRIEF_DIRECTIONS_PENDING_NOTE,
+  BRIEF_PENDING_NOTE,
+  briefContract,
+  briefDecisionMessage,
+  briefGateForHandoff,
+  briefInstruction,
+  briefPromptState,
+  briefToolHold,
+  decideBriefBudget,
+  OWNER_BRIEF_REQUIRED_NOTE,
+  pickBriefDirection,
+  recordBriefRun,
+  resetBriefHoldCache,
+  SELF_BRIEF_FIRST_NOTE,
+  supersedeBrief,
+  withBriefAttached,
+  writeBrief,
+} from "./briefs.js";
+import { briefConfig } from "./config.js";
+import { decideDirectionChange, detectDirectionChange } from "./pivot.js";
+import { createBriefStore } from "./store.js";
+
+const runtimeUrl = process.env.DATABASE_URL;
+const migrationUrl = process.env.DATABASE_MIGRATION_URL;
+const describePostgres =
+  process.env.VERIFY_DATABASE === "1" && runtimeUrl && migrationUrl && runtimeUrl !== migrationUrl
+    ? describe
+    : describe.skip;
+
+const answer = (over: Partial<GateJudgeAnswer> = {}): GateJudgeAnswer => ({
+  isWork: true,
+  effort: "small",
+  taste: "none",
+  outward: false,
+  coveredBy: null,
+  confidence: 0.9,
+  reason: "",
+  ...over,
+});
+const SMALL = answer();
+const MEDIUM = answer({ effort: "medium" });
+const LARGE_TASTE = answer({ effort: "large", taste: "high", outward: true });
+
+/** STANDING.md kept in the test: content and revision. */
+function standingDoc(content: string): StandingAccess & { content: string; revision: number } {
+  const doc = {
+    content,
+    revision: 1,
+    async read() {
+      return { content: doc.content, revision: doc.revision };
+    },
+    async commit(next: string, expected: number) {
+      if (expected !== doc.revision) throw new Error("revision conflict");
+      doc.content = next;
+      doc.revision += 1;
+    },
+  };
+  return doc;
+}
+
+async function world(name: string) {
+  const db = createDb(runtimeUrl!);
+  const fixtures = asSystem(db.prisma);
+  const organizationId = randomUUID();
+  const userId = randomUUID();
+  await fixtures.user.create({
+    data: { id: userId, name: "Owner", email: `${userId}@rakazo.test` },
+  });
+  await fixtures.organization.create({
+    data: { id: organizationId, slug: organizationId, name, createdAt: new Date() },
+  });
+  const space = await fixtures.space.create({
+    data: { id: randomUUID(), organizationId, name: "Space" },
+  });
+  const chief = await fixtures.bot.create({
+    data: { spaceId: space.id, userId, name: "Chief", color: "gray" },
+  });
+  const designer = await fixtures.bot.create({
+    data: { spaceId: space.id, userId, name: "Designer", color: "gray" },
+  });
+  const chiefThread = await fixtures.thread.create({
+    data: { spaceId: space.id, botId: chief.id, userId },
+  });
+  const designerThread = await fixtures.thread.create({
+    data: { spaceId: space.id, botId: designer.id, userId },
+  });
+  const notified: number[] = [];
+  const deps = {
+    prisma: db.prisma,
+    events: { notify: async (_thread: string, seq: number) => void notified.push(seq) },
+  };
+  /** A message of the owner (or a card tap, with its nonce) and the run it starts. */
+  const turn = async (
+    text: string,
+    options: {
+      nonce?: string;
+      trigger?: string;
+      bot?: { id: string };
+      thread?: { id: string };
+      role?: "user" | "bot";
+      minutesAgo?: number;
+      status?: string;
+    } = {},
+  ): Promise<BriefRun> =>
+    db.prisma.$transaction(async (tx) => {
+      const bot = options.bot ?? chief;
+      const thread = options.thread ?? chiefThread;
+      const message = await createThreadMessageInTransaction(tx, {
+        threadId: thread.id,
+        role: options.role ?? "user",
+        ...(options.role === "bot" ? { botId: bot.id } : {}),
+        blocks: [{ kind: "text", text }],
+        ...(options.nonce ? { clientNonce: options.nonce } : {}),
+      });
+      const task = await tx.task.create({
+        data: {
+          spaceId: space.id,
+          botId: bot.id,
+          threadId: thread.id,
+          userId,
+          prompt: text,
+          status: "running",
+        },
+      });
+      const startedAt = new Date(Date.now() - (options.minutesAgo ?? 0) * 60_000);
+      const run = await tx.run.create({
+        data: {
+          spaceId: space.id,
+          botId: bot.id,
+          threadId: thread.id,
+          taskId: task.id,
+          userId,
+          status: options.status ?? "running",
+          trigger: options.trigger ?? "user",
+          sourceMessageId: message.id,
+          startedAt,
+        },
+      });
+      return {
+        id: run.id,
+        spaceId: space.id,
+        threadId: thread.id,
+        botId: bot.id,
+        userId,
+        trigger: options.trigger ?? "user",
+        sourceMessageId: message.id,
+      };
+    });
+  const cards = async <K extends "brief" | "direction_change">(
+    kind: K,
+    threadId = chiefThread.id,
+  ) => {
+    const rows = await db.prisma.message.findMany({
+      where: { threadId, role: "bot" },
+      orderBy: { seq: "asc" },
+      select: { id: true, blocks: true },
+    });
+    return rows.flatMap((row) =>
+      storedMessageBlocks(row).filter(
+        (block): block is Extract<MessageBlock, { kind: K }> => block.kind === kind,
+      ),
+    );
+  };
+  const cleanup = async () => {
+    await fixtures.space.deleteMany({ where: { organizationId } }).catch(() => undefined);
+    await fixtures.organization.delete({ where: { id: organizationId } }).catch(() => undefined);
+    await fixtures.user.delete({ where: { id: userId } }).catch(() => undefined);
+    await db.prisma.$disconnect();
+  };
+  return {
+    db,
+    fixtures,
+    organizationId,
+    userId,
+    space,
+    chief,
+    designer,
+    chiefThread,
+    designerThread,
+    deps,
+    notified,
+    turn,
+    cards,
+    cleanup,
+    actor: { spaceId: space.id, userId },
+  };
+}
+
+const judgeOf =
+  (...answers: Array<GateJudgeAnswer | JudgeFailure>) =>
+  async () => ({ answer: answers.shift() ?? ("error" as const), ms: 7, model: "test" });
+
+const BRIEF_ARGS = {
+  title: "Agency website",
+  goal: "A site that wins small-business clients for the agency.",
+  audience: "Founders of small businesses",
+  must_have: ["Hero with one headline", "Services", "Contact"],
+  must_not: ["Stock-photo look"],
+  references: ["https://example.com/a-site-he-likes"],
+  done_when: ["Home, Services and Contact exist", "Headline approved", "Works on a phone"],
+  budget: { runs: 6, minutes: 90 },
+  questions: [
+    {
+      question: "How do we position ourselves?",
+      recommended: "AI-native software agency",
+      options: ["AI-native software agency", "Full-service digital agency"],
+    },
+    { question: "A site you like the look of?", recommended: "Clean, like linear.app" },
+  ],
+};
+
+describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
+  it("gate, owner's brief card, directions first, pick, production carries the brief, reuse", async () => {
+    const w = await world("Briefs");
+    const config = briefConfig({});
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const owner = { ownerStartedRun: true, botName: "Chief", config };
+
+        // (a) A small request: no judge verdict reaches the prompt, nothing is refused.
+        const small = await w.turn("fix the typo in the footer");
+        const smallState = await briefPromptState(w.deps, small, {
+          ...owner,
+          gateJudge: judgeOf(SMALL),
+        });
+        expect(smallState?.gate).toMatchObject({ verdict: "none", basis: "judge" });
+        expect(briefInstruction(smallState)).toBeUndefined();
+        expect(
+          await briefGateForHandoff(w.deps, small, { ownerStartedRun: true, text: "x", config }),
+        ).toEqual({});
+        expect(await w.cards("brief")).toHaveLength(0);
+        // A resumed run reads its stored verdict: the judge is not asked twice.
+        const again = await briefPromptState(w.deps, small, {
+          ...owner,
+          gateJudge: async () => {
+            throw new Error("judged twice");
+          },
+        });
+        expect(again?.gate?.verdict).toBe("none");
+
+        // (b) A large taste-bound request: the owner's brief, before anything is built.
+        const big = await w.turn("design the website for our agency");
+        const bigState = await briefPromptState(w.deps, big, {
+          ...owner,
+          gateJudge: judgeOf(LARGE_TASTE),
+        });
+        expect(bigState?.gate).toMatchObject({ verdict: "owner_brief", soft: false });
+        expect(briefInstruction(bigState)).toContain("Do NOT start building");
+        expect(
+          (await briefGateForHandoff(w.deps, big, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toBe(OWNER_BRIEF_REQUIRED_NOTE);
+        // A result or a status to another agent is never held.
+        expect(
+          await briefGateForHandoff(w.deps, big, {
+            ownerStartedRun: true,
+            intent: "result",
+            text: "x",
+            config,
+          }),
+        ).toEqual({});
+        expect(
+          await writeBrief(w.deps, big, { title: "x" }, { ownerStartedRun: true, config }),
+        ).toEqual({ error: "goal is required: one sentence, what and why" });
+        const written = await writeBrief(w.deps, big, BRIEF_ARGS, {
+          ownerStartedRun: true,
+          config,
+        });
+        expect(written).toMatchObject({ ok: true, status: "pending" });
+        const briefId = String(written.briefId);
+        const card = (await w.cards("brief")).at(-1)!;
+        expect(card).toMatchObject({
+          view: "brief",
+          status: "pending",
+          briefState: "draft",
+          title: "Agency website",
+        });
+        expect(card.questions).toHaveLength(2);
+        expect(card.questions[0]).toMatchObject({ recommended: "AI-native software agency" });
+        expect(card.spoken).toContain("Shall I go ahead?");
+        // While it waits nothing is handed on, and the agent may not approve it for him.
+        expect(
+          (await briefGateForHandoff(w.deps, big, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toBe(BRIEF_PENDING_NOTE);
+        expect(
+          await writeBrief(
+            w.deps,
+            big,
+            { id: briefId, owner_reply: "approve" },
+            { ownerStartedRun: true, config },
+          ),
+        ).toMatchObject({ error: expect.stringContaining("Only the owner's own message") });
+        expect(
+          (
+            await writeBrief(
+              w.deps,
+              big,
+              { id: briefId, directions: [{ title: "a", summary: "b" }] },
+              { ownerStartedRun: true, config },
+            )
+          ).error,
+        ).toContain("waits for the owner's approval");
+
+        // (c) He answers one taste question differently and approves on the card.
+        const row = (await store.get(briefId))!;
+        const decided = await applyBriefDecision(w.deps, row, "approve", "click", {
+          answers: [{ id: "q2", answer: "Like stripe.com" }],
+        });
+        expect(decided.changed).toBe(true);
+        expect(decided.row).toMatchObject({ state: "locked_by_owner", stage: "options" });
+        expect(decided.row.questions.map((q) => q.answer)).toEqual([
+          "AI-native software agency",
+          "Like stripe.com",
+        ]);
+        expect((await w.cards("brief")).at(-1)).toMatchObject({ status: "approved" });
+        // A second tap changes nothing.
+        expect((await applyBriefDecision(w.deps, decided.row, "skip", "click")).changed).toBe(
+          false,
+        );
+
+        // (d) His approval is his message: the run it starts works under the brief, directions first.
+        const go = await w.turn(briefDecisionMessage(decided.row, "approve"), {
+          nonce: `brief:${briefId}:approve:1`,
+        });
+        const goState = await briefPromptState(w.deps, go, {
+          ...owner,
+          gateJudge: async () => {
+            throw new Error("a card tap is not judged");
+          },
+        });
+        expect(goState?.gate).toBeUndefined();
+        expect(goState?.active[0]?.brief.id).toBe(briefId);
+        const goLine = briefInstruction(goState)!;
+        expect(goLine).toContain("STAGE, directions first: make 3 cheap, clearly different");
+        expect(goLine).toContain("A site you like the look of? -> Like stripe.com");
+        // A hand-off in this stage carries the brief and the stage rule.
+        const optionsGate = await briefGateForHandoff(w.deps, go, {
+          ownerStartedRun: true,
+          text: "Sketch three homepage directions",
+          config,
+        });
+        expect(optionsGate.refused).toBeUndefined();
+        expect(optionsGate.briefId).toBe(briefId);
+        const sent = withBriefAttached("Sketch three homepage directions", optionsGate);
+        expect(sent).toContain("Sketch three homepage directions\n\n[Brief for this work, binding");
+        expect(sent).toContain("low-fidelity directions only");
+        expect(sent).toContain("Must not: 1) Stock-photo look");
+        const helper = await w.turn("Sketch three homepage directions", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        await recordBriefRun(w.db.prisma, optionsGate, helper.id);
+        expect((await store.get(briefId))!.runIds).toEqual(
+          expect.arrayContaining([big.id, go.id, helper.id]),
+        );
+
+        // (e) The directions are one card; production waits for his pick.
+        const shown = await writeBrief(
+          w.deps,
+          go,
+          {
+            id: briefId,
+            directions: [
+              { title: "Editorial", summary: "Big type, one column", differs: "typography-led" },
+              { title: "Product", summary: "Screens and numbers", file: "/work/b.png" },
+              { title: "Founder", summary: "A person and a promise", file: "https://x.test/c" },
+            ],
+            recommended: "B",
+          },
+          { ownerStartedRun: true, config },
+        );
+        expect(shown).toMatchObject({ ok: true, status: "pending" });
+        const directions = (await w.cards("brief")).at(-1)!;
+        expect(directions).toMatchObject({
+          view: "directions",
+          status: "pending",
+          recommendedDirection: "d2",
+        });
+        expect(directions.directions?.map((d) => d.letter)).toEqual(["A", "B", "C"]);
+        expect(directions.directions?.[2]).toMatchObject({ url: "https://x.test/c" });
+        expect(
+          (await briefGateForHandoff(w.deps, go, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toBe(BRIEF_DIRECTIONS_PENDING_NOTE);
+
+        // (f) He picks C: production, in that direction, under the same brief.
+        const picked = await pickBriefDirection(w.deps, (await store.get(briefId))!, {
+          directionId: "d3",
+        });
+        expect(picked.changed).toBe(true);
+        expect(picked.message).toBe(
+          'Go with direction C "Founder" for "Agency website". Build it.',
+        );
+        expect((await w.cards("brief")).at(-1)).toMatchObject({
+          status: "picked",
+          pickedDirection: "d3",
+        });
+        const build = await w.turn(picked.message, { nonce: `brief:${briefId}:pick:d3` });
+        const buildState = await briefPromptState(w.deps, build, owner);
+        const buildLine = briefInstruction(buildState)!;
+        expect(buildLine).toContain("STAGE, production");
+        expect(buildLine).toContain('Direction he picked: C "Founder"');
+        expect(buildLine).toContain('"done means" points by number');
+        const productionGate = await briefGateForHandoff(w.deps, build, {
+          ownerStartedRun: true,
+          text: "Build the home page",
+          config,
+        });
+        expect(productionGate.attach).toContain('Direction he picked: C "Founder"');
+        expect(productionGate.attach).toContain("Stage: production");
+
+        // (g) The final report answers the acceptance points; the card shows them.
+        const reported = await writeBrief(
+          w.deps,
+          build,
+          {
+            id: briefId,
+            results: [
+              { point: 1, met: true },
+              { point: 2, met: true },
+              { point: 3, met: false, note: "menu overlaps on small phones" },
+            ],
+          },
+          { ownerStartedRun: true, config },
+        );
+        expect(reported.note).toContain("points 3 not met");
+        expect((await store.get(briefId))!).toMatchObject({ stage: "done" });
+        const contract = await briefContract(store, (await store.get(briefId))!);
+        expect(contract).toMatchObject({ state: "locked_by_owner", stage: "done", onHold: false });
+        expect(contract.results).toHaveLength(3);
+        expect(contract.spent.runs).toBe(4);
+
+        // (h) Reuse: similar later work is covered by the brief he locked; no new card.
+        const later = await w.turn("build the Careers page in the same design");
+        const cardsBefore = (await w.cards("brief")).length;
+        let judgeInput = "";
+        const laterState = await briefPromptState(w.deps, later, {
+          ...owner,
+          gateJudge: async (input) => {
+            judgeInput = input;
+            return { answer: answer({ effort: "medium", taste: "high", coveredBy: "C1" }), ms: 5 };
+          },
+        });
+        expect(JSON.parse(judgeInput).already_approved[0]).toMatchObject({
+          key: "C1",
+          kind: "brief",
+          title: "Agency website",
+        });
+        expect(laterState?.gate).toMatchObject({ verdict: "none", basis: "covered" });
+        expect(laterState?.gate?.coveredBy?.id).toBe(briefId);
+        expect(briefInstruction(laterState)).toContain(
+          "covered by what the owner already approved",
+        );
+        expect(
+          await briefGateForHandoff(w.deps, later, { ownerStartedRun: true, text: "x", config }),
+        ).toEqual({});
+        expect((await w.cards("brief")).length).toBe(cardsBefore);
+        // A key the judge made up covers nothing.
+        const invented = await w.turn("design a new brand for the kids line");
+        const inventedState = await briefPromptState(w.deps, invented, {
+          ...owner,
+          gateJudge: judgeOf(answer({ effort: "large", taste: "high", coveredBy: "C9" })),
+        });
+        expect(inventedState?.gate?.verdict).toBe("owner_brief");
+        // Retired, it covers nothing any more.
+        await supersedeBrief(w.deps, (await store.get(briefId))!);
+        const after = await w.turn("build the Team page in the same design");
+        let listed = "";
+        await briefPromptState(w.deps, after, {
+          ...owner,
+          gateJudge: async (input) => {
+            listed = input;
+            return { answer: MEDIUM, ms: 5 };
+          },
+        });
+        expect(JSON.parse(listed).already_approved).toEqual([]);
+      });
+
+      // Row security: another space sees no briefs, verdicts or changes.
+      const otherSpace = await w.fixtures.space.create({
+        data: { id: randomUUID(), organizationId: w.organizationId, name: "Other" },
+      });
+      await runAsTenant({ spaceId: otherSpace.id, userId: w.userId }, async () => {
+        for (const table of ["briefs", "brief_gates", "direction_changes"]) {
+          const rows = await w.db.prisma.$queryRawUnsafe<unknown[]>(`SELECT "id" FROM "${table}"`);
+          expect(rows).toHaveLength(0);
+        }
+      });
+      expect(w.notified.length).toBeGreaterThan(0);
+    } finally {
+      await w.cleanup();
+    }
+  }, 120_000);
+
+  it("self brief is a notice, a silent judge never blocks, typed answers, skip, the budget guard", async () => {
+    const w = await world("Briefs budget");
+    const config = briefConfig({});
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const owner = { ownerStartedRun: true, botName: "Chief", config };
+
+        // (a) Medium work: the agent writes the brief, it is locked at once, he gets a notice.
+        const medium = await w.turn("research five competitors and write a comparison report");
+        const mediumState = await briefPromptState(w.deps, medium, {
+          ...owner,
+          gateJudge: judgeOf(MEDIUM),
+        });
+        expect(mediumState?.gate).toMatchObject({ verdict: "self_brief", soft: false });
+        expect(briefInstruction(mediumState)).toContain("locked at once");
+        expect(
+          (await briefGateForHandoff(w.deps, medium, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toBe(SELF_BRIEF_FIRST_NOTE);
+        const self = await writeBrief(
+          w.deps,
+          medium,
+          {
+            title: "Competitor report",
+            goal: "Know where we stand against five competitors.",
+            done_when: ["Five competitors compared", "One recommendation"],
+            budget: { runs: 2, minutes: 30 },
+          },
+          { ownerStartedRun: true, config },
+        );
+        expect(self).toMatchObject({ ok: true, status: "locked" });
+        expect(String(self.note)).toContain("carry on NOW");
+        expect((await w.cards("brief")).at(-1)).toMatchObject({
+          status: "notice",
+          briefState: "locked_by_agent",
+          stage: "production",
+        });
+        const selfId = String(self.briefId);
+        const allowed = await briefGateForHandoff(w.deps, medium, {
+          ownerStartedRun: true,
+          text: "Collect pricing pages",
+          config,
+        });
+        expect(allowed.refused).toBeUndefined();
+        expect(allowed.attach).toContain("Competitor report");
+
+        // (b) The budget: 2 runs. A third run under it is over; the work stops and he is asked ONCE.
+        const second = await w.turn("Collect pricing pages", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        await recordBriefRun(w.db.prisma, allowed, second.id);
+        const third = await w.turn("Collect feature lists", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        await recordBriefRun(w.db.prisma, allowed, third.id);
+        resetBriefHoldCache();
+        const refused = await briefGateForHandoff(w.deps, medium, {
+          ownerStartedRun: true,
+          text: "One more round",
+          config,
+        });
+        expect(refused.refused).toContain("budget of the brief");
+        expect(refused.refused).toContain("3 runs");
+        const budgetCards = (await w.cards("brief")).filter((card) => card.view === "budget");
+        expect(budgetCards).toHaveLength(1);
+        expect(budgetCards[0]).toMatchObject({ status: "pending", spent: { runs: 3 } });
+        // The delegate's own tools: it may report and attach, nothing else.
+        const hold = (tool: string, run = third) =>
+          briefToolHold(w.deps, run, tool, { consequential: false }, config);
+        expect(await hold("shell")).toContain("Stop producing now");
+        expect(await hold("generate_image")).toContain("Stop producing now");
+        expect(await hold("attach_file")).toBeUndefined();
+        expect(await hold("message_user")).toBeUndefined();
+        expect(await hold("message_bot")).toBeUndefined();
+        // Asked once: a second refusal posts no second card.
+        await briefGateForHandoff(w.deps, medium, { ownerStartedRun: true, text: "again", config });
+        expect((await w.cards("brief")).filter((card) => card.view === "budget")).toHaveLength(1);
+        const overState = await briefPromptState(
+          w.deps,
+          await w.turn("status?", { nonce: `brief:${selfId}:noop` }),
+          owner,
+        );
+        expect(briefInstruction(overState)).toContain("Stop producing now");
+        // With the guard switched off nothing is refused.
+        resetBriefHoldCache();
+        expect(
+          await briefToolHold(
+            w.deps,
+            third,
+            "shell",
+            { consequential: false },
+            {
+              ...config,
+              budgetGuard: false,
+            },
+          ),
+        ).toBeUndefined();
+
+        // (c) He continues: the same allowance once more, the tools work again.
+        const more = await decideBriefBudget(
+          w.deps,
+          (await store.get(selfId))!,
+          "continue",
+          config,
+        );
+        expect(more.changed).toBe(true);
+        expect(more.row.budgetExtra).toMatchObject({ runs: 2, minutes: 30 });
+        expect((await w.cards("brief")).filter((card) => card.view === "budget")[0]).toMatchObject({
+          status: "continued",
+        });
+        resetBriefHoldCache();
+        expect(await hold("shell")).toBeUndefined();
+        // ... and stopping ends it for good.
+        const fourth = await w.turn("round 4", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        await recordBriefRun(w.db.prisma, allowed, fourth.id);
+        const fifth = await w.turn("round 5", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        await recordBriefRun(w.db.prisma, allowed, fifth.id);
+        resetBriefHoldCache();
+        expect(await hold("shell", fifth)).toContain("Stop producing now");
+        expect((await w.cards("brief")).filter((card) => card.view === "budget")).toHaveLength(2);
+        const stopped = await decideBriefBudget(w.deps, (await store.get(selfId))!, "stop", config);
+        expect(stopped.message).toContain("Stop");
+        expect(stopped.row).toMatchObject({ stage: "done" });
+        resetBriefHoldCache();
+        expect(await hold("shell", fifth)).toContain("stopped");
+
+        // (d) A judge that does not answer never blocks and never skips: the soft form.
+        for (const failure of ["timeout", "error", "invalid"] as const) {
+          const run = await w.turn(`something unclear ${failure}`);
+          const state = await briefPromptState(w.deps, run, {
+            ...owner,
+            gateJudge: judgeOf(failure),
+          });
+          expect(state?.gate).toMatchObject({ verdict: "self_brief", soft: true });
+          expect(briefInstruction(state)).toContain("the size check did not answer");
+          expect(
+            await briefGateForHandoff(w.deps, run, { ownerStartedRun: true, text: "x", config }),
+          ).toEqual({});
+        }
+        // A call's own turn asks no model.
+        const spoken = await w.turn("design a logo", { nonce: `call:c1:${randomUUID()}` });
+        const spokenState = await briefPromptState(w.deps, spoken, {
+          ...owner,
+          voiceCall: true,
+          gateJudge: async () => {
+            throw new Error("a call turn is not judged");
+          },
+        });
+        expect(spokenState?.gate).toMatchObject({ verdict: "self_brief", soft: true });
+        // Switched off: nothing at all.
+        const off = { ...config, gate: false };
+        expect(
+          await briefPromptState(w.deps, await w.turn("design a logo"), { ...owner, config: off }),
+        ).toBeUndefined();
+        expect(
+          await writeBrief(w.deps, spoken, BRIEF_ARGS, { ownerStartedRun: true, config: off }),
+        ).toMatchObject({ ok: true, posted: false });
+        // Low confidence on the owner's brief is the agent's brief: small work never reaches him.
+        const unsure = await w.turn("make the deck");
+        const unsureState = await briefPromptState(w.deps, unsure, {
+          ...owner,
+          gateJudge: judgeOf(answer({ effort: "large", taste: "high", confidence: 0.4 })),
+        });
+        expect(unsureState?.gate).toMatchObject({
+          verdict: "self_brief",
+          basis: "judge_low_confidence",
+        });
+
+        // (e) A typed "yes" to a waiting brief is read by the agent and settled as his answer.
+        const logo = await w.turn("make me a logo");
+        await briefPromptState(w.deps, logo, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        const draft = await writeBrief(
+          w.deps,
+          logo,
+          { ...BRIEF_ARGS, title: "Logo" },
+          { ownerStartedRun: true, config },
+        );
+        const yes = await w.turn("yes, go ahead");
+        const yesState = await briefPromptState(w.deps, yes, {
+          ...owner,
+          gateJudge: judgeOf(answer({ isWork: false })),
+        });
+        expect(yesState?.pending?.id).toBe(draft.briefId);
+        expect(briefInstruction(yesState)).toContain('owner_reply ("approve", "skip" or "change")');
+        const typed = await writeBrief(
+          w.deps,
+          yes,
+          { id: draft.briefId, owner_reply: "approve" },
+          { ownerStartedRun: true, config },
+        );
+        expect(typed).toMatchObject({ ok: true, state: "locked_by_owner", stage: "options" });
+        expect(String(typed.note)).toContain("STAGE, directions first");
+        expect((await store.get(String(draft.briefId)))!.lockedVia).toBe("text");
+
+        // (f) "None of these: here is my reference" starts production with his reference.
+        await writeBrief(
+          w.deps,
+          yes,
+          {
+            id: draft.briefId,
+            directions: [
+              { title: "Wordmark", summary: "Type only" },
+              { title: "Monogram", summary: "One letter" },
+            ],
+          },
+          { ownerStartedRun: true, config },
+        );
+        const own = await pickBriefDirection(w.deps, (await store.get(String(draft.briefId)))!, {
+          reference: "Use the image I sent: the green door",
+        });
+        expect(own.row).toMatchObject({
+          stage: "production",
+          ownerReference: "Use the image I sent: the green door",
+        });
+        expect((await w.cards("brief")).at(-1)).toMatchObject({ status: "own_reference" });
+        const ownRun = await w.turn(own.message, { nonce: `brief:${draft.briefId}:pick:own` });
+        expect(briefInstruction(await briefPromptState(w.deps, ownRun, owner))).toContain(
+          "his own reference: Use the image I sent: the green door",
+        );
+
+        // (g) "Skip the brief, just build": hand-offs go, nothing is locked, it covers nothing.
+        const deck = await w.turn("make the pitch deck");
+        await briefPromptState(w.deps, deck, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        const deckBrief = await writeBrief(
+          w.deps,
+          deck,
+          { ...BRIEF_ARGS, title: "Pitch deck" },
+          { ownerStartedRun: true, config },
+        );
+        const skipped = await applyBriefDecision(
+          w.deps,
+          (await store.get(String(deckBrief.briefId)))!,
+          "skip",
+          "click",
+        );
+        expect(skipped.row).toMatchObject({ state: "draft", skipped: true, stage: "production" });
+        expect(briefDecisionMessage(skipped.row, "skip")).toContain("just build");
+        const skipRun = await w.turn("Skip the brief", {
+          nonce: `brief:${deckBrief.briefId}:skip:1`,
+        });
+        expect(
+          (await briefGateForHandoff(w.deps, skipRun, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toBeUndefined();
+        expect((await store.covers(w.space.id)).map((row) => row.title)).not.toContain(
+          "Pitch deck",
+        );
+
+        // (h) A brand kit is always his to lock; once locked it is done and covers later work.
+        const kit = await writeBrief(
+          w.deps,
+          medium,
+          {
+            kind: "brand",
+            title: "Brand kit",
+            goal: "Logo: green door. Colours: green and sand. Voice: plain.",
+            done_when: ["Used on every public piece"],
+          },
+          { ownerStartedRun: true, config },
+        );
+        expect(kit).toMatchObject({ status: "pending" });
+        let noted = "";
+        const lockedKit = await applyBriefDecision(
+          w.deps,
+          (await store.get(String(kit.briefId)))!,
+          "approve",
+          "click",
+          undefined,
+          {
+            onBrandKitLocked: async (row) => {
+              noted = row.title;
+            },
+          },
+        );
+        expect(lockedKit.row).toMatchObject({ state: "locked_by_owner", stage: "done" });
+        expect(noted).toBe("Brand kit");
+        expect((await store.covers(w.space.id))[0]).toMatchObject({ kind: "brand" });
+        // A later brief shows what it relies on.
+        const post = await writeBrief(
+          w.deps,
+          await w.turn("write the launch posts"),
+          { title: "Launch posts", goal: "Announce the agency.", done_when: ["Six posts"] },
+          { ownerStartedRun: true, config },
+        );
+        expect((await store.get(String(post.briefId)))!.reliesOn[0]?.title).toContain("Brand kit");
+
+        // (i) A run nobody sized (a routine) is sized by the request it hands on, once.
+        const routine = await w.turn("weekly", { trigger: "routine", role: "bot" });
+        let asked = 0;
+        const routineGate = (text: string) =>
+          briefGateForHandoff(w.deps, routine, {
+            ownerStartedRun: false,
+            text,
+            config,
+            gateJudge: async () => {
+              asked += 1;
+              return { answer: LARGE_TASTE, ms: 5 };
+            },
+          });
+        expect((await routineGate("Design a full campaign")).refused).toBe(
+          OWNER_BRIEF_REQUIRED_NOTE,
+        );
+        await routineGate("Design a full campaign");
+        expect(asked).toBe(1);
+        // A run that carries out another agent's request is not sized again.
+        const delegate = await w.turn("do it", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        expect(
+          await briefGateForHandoff(w.deps, delegate, {
+            ownerStartedRun: false,
+            text: "Design everything",
+            config,
+            gateJudge: async () => {
+              throw new Error("a delegated run is not judged");
+            },
+          }),
+        ).toEqual({});
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 120_000);
+
+  it("a change of direction: recorded, affected work held, one card, nothing cancelled, undo", async () => {
+    const w = await world("Briefs pivot");
+    const config = briefConfig({});
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const standing = standingDoc(
+          "# Standing orders\n\n- [decision positioning] 2026-11-24: We are a digital agency with five services.\n- [rule reports] 2026-11-24: Reports are short.\n",
+        );
+        // Open work: a locked brief in production, and a run in flight with no brief.
+        const site = await w.turn("design the website");
+        const brief = await writeBrief(
+          w.deps,
+          site,
+          { title: "Agency website", goal: "Five services, Europe.", done_when: ["Home exists"] },
+          { ownerStartedRun: true, config },
+        );
+        const briefId = String(brief.briefId);
+        const pages = await w.turn("Write the five service pages", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+
+        const pivotJudge =
+          (reply: PivotJudgeAnswer | JudgeFailure, seen?: (input: string) => void) =>
+          async (input: string) => {
+            seen?.(input);
+            return { answer: reply, ms: 9, model: "test" };
+          };
+        const detect = (run: BriefRun, text: string, judge: ReturnType<typeof pivotJudge>) =>
+          detectDirectionChange(w.deps, run, {
+            store,
+            text,
+            sourceMessageId: run.sourceMessageId!,
+            recent: [],
+            standing,
+            config,
+            judge,
+          });
+        const reading = (over: Partial<PivotJudgeAnswer> = {}): PivotJudgeAnswer => ({
+          directionChange: true,
+          confidence: 0.95,
+          replacesKey: "positioning",
+          key: "positioning",
+          statement: "We are an AI-native software agency; AI comes first.",
+          affected: [
+            { key: "W1", action: "adapt", reason: "built on five services" },
+            { key: "W2", action: "drop", reason: "pages of dropped services" },
+          ],
+          reason: "",
+          ...over,
+        });
+
+        // (a) Low confidence, a judge that fails, or a plain remark: a normal message.
+        for (const reply of [
+          reading({ confidence: 0.5 }),
+          reading({ directionChange: false }),
+          "timeout" as const,
+          "error" as const,
+        ]) {
+          const run = await w.turn("make the heading shorter", { status: "completed" });
+          expect(await detect(run, "make the heading shorter", pivotJudge(reply))).toBeUndefined();
+        }
+        expect(standing.revision).toBe(1);
+        expect(await w.cards("direction_change")).toHaveLength(0);
+
+        // (b) A change of direction.
+        const pivot = await w.turn("we are an AI-native software agency, AI must come first");
+        let input = "";
+        const state = await detect(
+          pivot,
+          "we are an AI-native software agency, AI must come first",
+          pivotJudge(reading(), (seen) => {
+            input = seen;
+          }),
+        );
+        const judged = JSON.parse(input);
+        expect(judged.standing.map((entry: { key: string }) => entry.key)).toEqual([
+          "positioning",
+          "reports",
+        ]);
+        expect(judged.open_work).toEqual([
+          expect.objectContaining({ key: "W1", type: "brief", title: "Agency website" }),
+          expect.objectContaining({ key: "W2", type: "run", agent: "Designer" }),
+        ]);
+        expect(state).toMatchObject({
+          key: "positioning",
+          previous: "We are a digital agency with five services.",
+          affected: 2,
+        });
+        // (i) the standing decision is replaced in place: the old line is gone.
+        expect(standing.content).toContain("[decision positioning] ");
+        expect(standing.content).toContain("We are an AI-native software agency; AI comes first.");
+        expect(standing.content).not.toContain("five services");
+        expect(standing.content).toContain("[rule reports]");
+        // (iii) ONE card, listing both, each with a recommendation.
+        const card = (await w.cards("direction_change"))[0]!;
+        expect(await w.cards("direction_change")).toHaveLength(1);
+        expect(card).toMatchObject({ status: "pending", key: "positioning" });
+        expect(card.items).toEqual([
+          expect.objectContaining({ id: "W1", type: "brief", recommended: "adapt" }),
+          expect.objectContaining({ id: "W2", type: "run", recommended: "drop" }),
+        ]);
+        // The run of the same message again (a retry) records nothing twice.
+        expect(await detect(pivot, "x", pivotJudge("error"))).toMatchObject({ affected: 2 });
+        expect(await w.cards("direction_change")).toHaveLength(1);
+        // The prompt says it is recorded and that nothing is to be cancelled.
+        const line = briefInstruction({ active: [], pivot: state, config })!;
+        expect(line).toContain("Do not record it again with standing_set");
+        expect(line).toContain("cancel, restart or re-brief nothing yourself");
+
+        // (ii) Only the expensive and outward steps of the affected work wait.
+        resetBriefHoldCache();
+        const hold = (run: BriefRun, tool: string, consequential = false) =>
+          briefToolHold(w.deps, run, tool, { consequential }, config);
+        expect((await store.get(briefId))!.holdChangeId).toBeTruthy();
+        expect(await hold(site, "generate_image")).toContain("change of direction");
+        expect(await hold(site, "send_email", true)).toContain("change of direction");
+        expect(await hold(site, "shell")).toBeUndefined();
+        expect(await hold(site, "read_file")).toBeUndefined();
+        expect(await hold(pages, "generate_video")).toContain("change of direction");
+        expect(await hold(pages, "shell")).toBeUndefined();
+        expect(
+          (await briefGateForHandoff(w.deps, site, { ownerStartedRun: true, text: "x", config }))
+            .refused,
+        ).toContain("change of direction");
+        // Nothing was cancelled: the run and the brief stand.
+        expect((await w.db.prisma.run.findUnique({ where: { id: pages.id } }))!.status).toBe(
+          "running",
+        );
+        expect((await store.get(briefId))!).toMatchObject({
+          state: "locked_by_agent",
+          stage: "production",
+        });
+
+        // (c) He applies it without touching the items: a recommended "drop" he did not confirm
+        // is "adapt". Nothing is dropped without his tap.
+        const applied = await decideDirectionChange(w.deps, w.actor, {
+          changeId: state!.changeId,
+          standing,
+        });
+        expect(applied.block.status).toBe("decided");
+        expect(applied.block.items.map((item) => item.action)).toEqual(["adapt", "adapt"]);
+        expect(applied.messages).toHaveLength(2);
+        expect(applied.messages[0]).toMatchObject({ botId: w.chief.id });
+        expect(applied.messages[0]!.text).toContain(`brief_write with id "${briefId}"`);
+        expect(applied.messages[1]).toMatchObject({ botId: w.designer.id });
+        expect((await store.get(briefId))!).toMatchObject({ holdChangeId: null, gate: "adapt" });
+        resetBriefHoldCache();
+        expect(await hold(site, "generate_image")).toBeUndefined();
+        expect(await hold(pages, "generate_video")).toBeUndefined();
+        // The agent adapts the brief: a new version, locked by the agent (his direction decided it).
+        const adaptRun = await w.turn(applied.messages[0]!.text, {
+          nonce: applied.messages[0]!.clientNonce,
+        });
+        const adapted = await writeBrief(
+          w.deps,
+          adaptRun,
+          { id: briefId, goal: "AI-native software agency, AI first." },
+          { ownerStartedRun: true, config },
+        );
+        expect(adapted).toMatchObject({ status: "locked" });
+        expect((await store.get(String(adapted.briefId)))!).toMatchObject({
+          version: 2,
+          revisesId: briefId,
+          state: "locked_by_agent",
+        });
+        expect((await store.get(briefId))!.state).toBe("superseded");
+        // A second tap on the card changes nothing.
+        expect(
+          (await decideDirectionChange(w.deps, w.actor, { changeId: state!.changeId, standing }))
+            .messages,
+        ).toHaveLength(0);
+
+        // (d) Drop needs his own tap; dropped work keeps its outward steps closed.
+        const next = await w.turn("no more websites, we only build software products");
+        const second = await detect(
+          next,
+          "no more websites",
+          pivotJudge(
+            reading({
+              statement: "We only build software products; no websites.",
+              affected: [{ key: "W1", action: "adapt", reason: "" }],
+            }),
+          ),
+        );
+        const newBriefId = String(adapted.briefId);
+        const dropped = await decideDirectionChange(w.deps, w.actor, {
+          changeId: second!.changeId,
+          actions: [{ itemId: "W1", action: "drop" }],
+          standing,
+        });
+        expect(dropped.block.items[0]).toMatchObject({ action: "drop" });
+        expect(dropped.messages[0]!.text).toContain('Drop "Agency website"');
+        expect((await store.get(newBriefId))!).toMatchObject({
+          state: "superseded",
+          stage: "done",
+        });
+        resetBriefHoldCache();
+        expect(await hold(adaptRun, "generate_image")).toContain("dropped this work");
+        expect(
+          (
+            await briefGateForHandoff(w.deps, adaptRun, {
+              ownerStartedRun: true,
+              text: "x",
+              config,
+            })
+          ).refused,
+        ).toContain("dropped this work");
+
+        // (e) Undo: "not a change of direction" puts the earlier decision back.
+        const before = standing.content;
+        const third = await w.turn("we are a studio now");
+        const undoable = await detect(
+          third,
+          "we are a studio now",
+          pivotJudge(reading({ statement: "We are a studio.", affected: [] })),
+        );
+        expect(standing.content).toContain("We are a studio.");
+        // No open work listed: the card is a notice, already decided.
+        expect((await w.cards("direction_change")).at(-1)).toMatchObject({
+          status: "decided",
+          items: [],
+        });
+        const undone = await decideDirectionChange(w.deps, w.actor, {
+          changeId: undoable!.changeId,
+          undo: true,
+          standing,
+        });
+        expect(undone.block.status).toBe("undone");
+        expect(standing.content).not.toContain("We are a studio.");
+        expect(standing.content).toContain("We only build software products; no websites.");
+        expect(standing.content.split("\n").filter((l) => l.startsWith("- ")).length).toBe(
+          before.split("\n").filter((l) => l.startsWith("- ")).length,
+        );
+        expect(await detect(third, "x", pivotJudge("error"))).toBeUndefined();
+
+        // (f) No readable list of affected work: every open brief is flagged "adapt", runs are
+        // left alone, nothing stops.
+        const openBrief = await writeBrief(
+          w.deps,
+          await w.turn("write the brochure"),
+          { title: "Brochure", goal: "Company profile.", done_when: ["Eight pages"] },
+          { ownerStartedRun: true, config },
+        );
+        const fourth = await w.turn("we target the Gulf now");
+        const flagged = await detect(
+          fourth,
+          "we target the Gulf now",
+          pivotJudge(
+            reading({
+              replacesKey: null,
+              key: "target-market",
+              statement: "We target the Gulf market.",
+              affected: undefined,
+            }),
+          ),
+        );
+        expect(flagged?.key).toBe("target-market");
+        expect(standing.content).toContain("[decision target-market]");
+        const flaggedCard = (await w.cards("direction_change")).at(-1)!;
+        expect(flaggedCard.items.every((item) => item.type === "brief")).toBe(true);
+        expect(flaggedCard.items.every((item) => item.recommended === "adapt")).toBe(true);
+        expect(flaggedCard.items.map((item) => item.title)).toContain("Brochure");
+        expect((await store.get(String(openBrief.briefId)))!.stage).toBe("production");
+        // "Continue" releases the hold and sends nothing.
+        const kept = await decideDirectionChange(w.deps, w.actor, {
+          changeId: flagged!.changeId,
+          actions: flaggedCard.items.map((item) => ({ itemId: item.id, action: "continue" })),
+          standing,
+        });
+        expect(kept.messages).toHaveLength(0);
+        expect((await store.get(String(openBrief.briefId)))!.holdChangeId).toBeNull();
+
+        // Switched off: the message is never read.
+        expect(
+          await detectDirectionChange(w.deps, await w.turn("we are X"), {
+            store,
+            text: "we are X",
+            sourceMessageId: "none",
+            recent: [],
+            standing,
+            config: { ...config, pivot: false },
+            judge: async () => {
+              throw new Error("switched off");
+            },
+          }),
+        ).toBeUndefined();
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 120_000);
+});

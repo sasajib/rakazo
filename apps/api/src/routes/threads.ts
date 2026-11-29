@@ -7,6 +7,7 @@ import {
   nativeCalendarDeviceDigest,
   pendingNativeCalendar,
   settleCallRequest,
+  standingAccess,
   wakeRun,
 } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
@@ -33,6 +34,7 @@ import {
   withTransactionRetry,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { createBriefsService } from "../bots/briefs.js";
 import { HANG_UP_PROMPT } from "../bots/hidden-turns.prompt.js";
 import { createPlansService } from "../bots/plans.js";
 import { assertTeachingSendAllowed } from "../bots/taught-skills.js";
@@ -119,7 +121,41 @@ export function threadsRoutes(ctx: RouterContext) {
   const plans = createPlansService({ prisma: deps.prisma, events: deps.events }, (actor, input) =>
     send(actor, { botId: input.botId, text: input.text, clientNonce: input.clientNonce }),
   );
+  // Fork (FORK.md 1.49): brief lock (bots/briefs.ts); a card decision is sent as the owner's message.
+  const briefs = createBriefsService(
+    { prisma: deps.prisma, events: deps.events },
+    (actor, input) =>
+      send(actor, { botId: input.botId, text: input.text, clientNonce: input.clientNonce }),
+    (actor) =>
+      standingAccess(deps.memory, {
+        operationId: "brief",
+        traceId: "brief",
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        signal: new AbortController().signal,
+      }),
+  );
   return {
+    briefs: {
+      list: authed.briefs.list.handler(({ context, input }) => briefs.list(context.actor, input)),
+      get: authed.briefs.get.handler(({ context, input }) => briefs.get(context.actor, input)),
+      update: authed.briefs.update.handler(({ context, input }) =>
+        briefs.update(context.actor, input),
+      ),
+      supersede: authed.briefs.supersede.handler(({ context, input }) =>
+        briefs.supersede(context.actor, input),
+      ),
+      decide: authed.briefs.decide.handler(({ context, input }) =>
+        briefs.decide(context.actor, input),
+      ),
+      pick: authed.briefs.pick.handler(({ context, input }) => briefs.pick(context.actor, input)),
+      budget: authed.briefs.budget.handler(({ context, input }) =>
+        briefs.budget(context.actor, input),
+      ),
+      decideDirectionChange: authed.briefs.decideDirectionChange.handler(({ context, input }) =>
+        briefs.decideDirectionChange(context.actor, input),
+      ),
+    },
     plans: {
       settings: authed.plans.settings.handler(({ context, input }) =>
         plans.settings(context.actor, input),

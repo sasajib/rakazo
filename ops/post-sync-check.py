@@ -190,7 +190,16 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # resume and progress follow-ups (1.43b): a resumed turn gets the chat's state now; only
             # finished steps' files count; a result run's report restating its work is no promise
             ("chatProgressReader(", 2), ("request.chatProgress?.(", 1), ("chatProgressUpdate(", 1),
-            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1)]
+            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1),
+            # brief lock (1.49): the gate judge and its rule, the prompt seam, the tool, the hand-off
+            # gate, the hold on expensive and outward tools, directions first, the budget card, the
+            # change of direction (judge, standing decision, one card), the cards and the list
+            ("BRIEF_GATE_JUDGE_INSTRUCTIONS", 2), ("decideBriefGate(", 3), ("briefPromptState(", 2),
+            ("briefInstruction(", 2), ('"brief_write"', 5), ("briefGateForHandoff(", 2),
+            ("briefToolHold(", 2), ("withBriefAttached(", 2), ("raiseBudgetCardIfSpent(", 1),
+            ("PIVOT_JUDGE_INSTRUCTIONS", 2), ("detectDirectionChange(", 2), ("decideDirectionChange(", 2),
+            ("briefProcedures", 2), ("BriefCard", 2), ("DirectionChangeCard", 2), ("BriefsSection", 2),
+            ("lockedBriefCoversPlanNotice(", 2), ("BRIEF_GATE", 3), ("DIRECTION_CHANGE", 1)]
 results = []
 
 
@@ -246,6 +255,8 @@ def migrations():
     check("queued_helpers table exists with row security", psql("select count(*) from pg_class where relname='queued_helpers' and relrowsecurity") == "1")
     check("open work migration on disk", os.path.isdir(mdir + "/20270130090000_open_work"))
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
+    check("briefs migration on disk (1.49)", os.path.isdir(mdir + "/20270207090000_briefs"))
+    check("brief tables exist with row security (1.49)", psql("select count(*) from pg_class where relname in ('briefs','brief_gates','direction_changes') and relrowsecurity") == "3")
     check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
     check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
     check("knowledge notes carry the note-level vector (1.44)", psql("select count(*) from information_schema.columns where table_name = 'knowledge_notes' and column_name in ('embedding','embeddingHash')") == "2")

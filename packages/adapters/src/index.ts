@@ -21,6 +21,8 @@ export * from "./bots/bot-avatar.js";
 export * from "./bots/child-bots.js";
 export * from "./bots/group-handoff.js";
 export * from "./bots/teaching-session.js";
+// Fork (1.49): brief lock, directions first, change of direction.
+export * from "./briefs/index.js";
 export * from "./browser/browser-emulator.js";
 export * from "./browser/browser-provider-factory.js";
 export * from "./browser/browser-tools.js";

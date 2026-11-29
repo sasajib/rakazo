@@ -1,5 +1,5 @@
 # Tool surface: owner-chat
-68 tools, 87065 bytes of definitions
+69 tools, 88960 bytes of definitions
 
 ## add_mcp_server
 Connect a remote MCP tool server to this Space when the user asks you to add one and provides the details (URL, optional token/headers). The server is created immediately and an approval card appears in the chat; its tools reach you once the user approves it there. Do not invent endpoints; only use details the user provided. Local (stdio) servers can only be added by an admin in Settings.
@@ -24,6 +24,10 @@ schema 1b4667ec0868 (195 bytes)
 ## bot_skills
 See or change the skills of a bot in this space, by bot_id or exact bot_name (yourself too), instead of asking the owner to attach them. list: its skills and the space's. add, remove: the named ones. set: replace its stored skills, or all: true for every skill. Applies from its next run. pin, unpin (skills only, no bot): a skill every bot here always follows, future bots too; list_pinned shows them.
 schema e6c6a950061d (536 bytes)
+
+## brief_write
+Write the brief of a larger piece of work before building it: what it must be, for whom, what done means. The result says whether it is locked (carry on) or waits for the owner on a card (end your turn). With id: revise it, post cheap directions for his pick, record the results, or pass on his reply.
+schema 6918d69c1426 (1539 bytes)
 
 ## complete_reminder
 Complete one reminder in exactly one list on the owner's phone. Use list_reminders to resolve both ids.

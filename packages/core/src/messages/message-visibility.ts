@@ -61,6 +61,9 @@ const NEEDS_PERSON_BY_KIND: Record<MessageBlock["kind"], boolean> = {
   connect: true,
   tool_question: true,
   plan: true,
+  // Fork (1.49): a brief card and the direction-change card wait on the person while pending.
+  brief: true,
+  direction_change: true,
   learned_skill: true,
   skill_draft: true,
   import_setup: true,
@@ -123,6 +126,8 @@ export function isOpenNeedsPersonBlock(block: MessageBlock): boolean {
     case "connect":
     case "tool_question":
     case "plan":
+    case "brief":
+    case "direction_change":
       return block.status === "pending";
     case "learned_skill":
       return block.status === "pending" && block.mode === "ask";

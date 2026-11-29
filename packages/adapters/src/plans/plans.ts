@@ -895,6 +895,8 @@ export interface PlanGateOptions {
   replaces?: string;
   /** Who the request is for, as message_bot was given it. */
   recipient?: { botId?: string; name?: string };
+  /** Fork (1.49): does a locked brief of this run stand in for the plan notice (Notify only)? */
+  lockedBrief?: ((runId: string) => Promise<boolean>) | undefined;
 }
 
 /**
@@ -946,6 +948,12 @@ export async function planGateCheck(
           return { planId: covering.id, basis };
         }
       }
+    }
+    // Fork (FORK.md 1.49): under Notify the plan is only a notice, and a locked brief of this run
+    // is the stronger one: the owner already sees what is being built and to what standard.
+    if (mode === "notify" && !waiting && (await options.lockedBrief?.(run.id))) {
+      getLogger().info("plan.gate_covered", { "run.id": run.id, "plan.basis": "brief" });
+      return {};
     }
     getLogger().info("plan.gate_refused", {
       "run.id": run.id,
