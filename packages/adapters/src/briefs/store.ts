@@ -72,6 +72,12 @@ export interface BriefRow {
    * it delivered is shown to him as a draft; the brief still waits for him.
    */
   draftBuiltAt: Date | null;
+  /**
+   * Live fix 1129d (D3): the budget counts the runs that started from here on: the lock (by him or
+   * the agent), his "skip", his pick of a direction. Runs before it (the gating run that wrote the
+   * brief, the options stage once production starts) are not the brief's work. Null on a draft.
+   */
+  budgetFrom: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -161,6 +167,7 @@ const toBrief = (row: Record<string, unknown>): BriefRow => ({
   results: list<BriefAcceptanceResult>(row.results),
   reliesOn: list<{ briefId: string; title: string }>(row.reliesOn),
   runIds: list<unknown>(row.runIds).filter((id): id is string => typeof id === "string"),
+  budgetFrom: (row.budgetFrom as Date | null | undefined) ?? null,
 });
 
 const toChange = (row: Record<string, unknown>): ChangeRow => ({
@@ -205,6 +212,7 @@ const BRIEF_COLUMNS: Record<string, "text" | "jsonb" | "int" | "bool" | "time"> 
   lockedAt: "time",
   lockedVia: "text",
   draftBuiltAt: "time",
+  budgetFrom: "time",
 };
 const CAST = { text: "text", jsonb: "jsonb", int: "integer", bool: "boolean", time: "timestamp" };
 
@@ -251,9 +259,10 @@ export function createBriefStore(prisma: Sql) {
         `INSERT INTO "briefs" ("id", "spaceId", "botId", "userId", "threadId", "runId", "sourceMessageId",
            "kind", "title", "goal", "audience", "mustHaves", "mustNot", "references", "acceptance", "budget",
            "questions", "state", "stage", "gate", "version", "revisesId", "reliesOn", "runIds", "lockedVia",
-           "lockedAt")
+           "lockedAt", "budgetFrom")
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb,
            $16::jsonb, $17::jsonb, $18, $19, $20, $21, $22, $23::jsonb, $24::jsonb, $25,
+           CASE WHEN $25::text IS NULL THEN NULL ELSE now() END,
            CASE WHEN $25::text IS NULL THEN NULL ELSE now() END)`,
         row.id,
         row.spaceId,
@@ -522,24 +531,36 @@ export function createBriefStore(prisma: Sql) {
       return rows[0] ? toChange(rows[0]) : undefined;
     },
 
-    /** What the runs of a brief (and the helpers they started) have cost so far. */
-    async spent(runIds: readonly string[]): Promise<BriefSpent> {
+    /**
+     * What the runs of a brief (and the helpers they started) have cost so far. With `since`
+     * (live fix 1129d, D3) only what ran from then on: runs that started at or after it, their
+     * minutes after it, the cost of runs still active after it.
+     */
+    async spent(runIds: readonly string[], since?: Date | null): Promise<BriefSpent> {
       if (!runIds.length) return { runs: 0, minutes: 0, costUsd: 0 };
       const rows = await q<{ runs: number; minutes: number; cost: number }>(
-        `WITH r AS (
+        `WITH r0 AS (
            SELECT "id", "startedAt", "completedAt", "status" FROM "runs"
            WHERE "id" = ANY($1::text[]) OR "delegatedFromRunId" = ANY($1::text[])
+         ), r AS (
+           SELECT "id", "completedAt", "status",
+             CASE WHEN $2::timestamp IS NULL OR "startedAt" IS NULL THEN "startedAt"
+                  ELSE GREATEST("startedAt", $2::timestamp) END AS "from",
+             ($2::timestamp IS NULL OR "startedAt" >= $2::timestamp) AS "counts"
+           FROM r0
+           WHERE $2::timestamp IS NULL OR "completedAt" IS NULL OR "completedAt" > $2::timestamp
          )
-         SELECT (SELECT count(*) FROM r WHERE "startedAt" IS NOT NULL)::int AS "runs",
-           COALESCE((SELECT sum(EXTRACT(EPOCH FROM (COALESCE("completedAt", now()) - "startedAt")) / 60.0)
-                     FROM r WHERE "startedAt" IS NOT NULL), 0)::float8 AS "minutes",
+         SELECT (SELECT count(*) FROM r WHERE "from" IS NOT NULL AND "counts")::int AS "runs",
+           COALESCE((SELECT sum(EXTRACT(EPOCH FROM (COALESCE("completedAt", now()) - "from")) / 60.0)
+                     FROM r WHERE "from" IS NOT NULL), 0)::float8 AS "minutes",
            COALESCE((SELECT sum(u."costUsd") FROM "usage_records" u WHERE u."runId" IN (SELECT "id" FROM r)), 0)::float8 AS "cost"`,
         [...runIds],
+        since ?? null,
       );
       const row = rows[0];
       return {
         runs: Number(row?.runs ?? 0),
-        minutes: Math.round(Number(row?.minutes ?? 0) * 10) / 10,
+        minutes: Math.max(0, Math.round(Number(row?.minutes ?? 0) * 10) / 10),
         costUsd: Math.round(Number(row?.cost ?? 0) * 100) / 100,
       };
     },

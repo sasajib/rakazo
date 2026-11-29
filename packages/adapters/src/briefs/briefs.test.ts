@@ -7,6 +7,8 @@ import {
   briefCap,
   briefInstruction,
   budgetOver,
+  budgetSince,
+  continuedExtra,
   standingDecisions,
   withBriefAttached,
 } from "./briefs.js";
@@ -303,5 +305,28 @@ describe("brief settings and helpers (fork 1.49)", () => {
     for (const tool of BRIEF_EXPENSIVE_TOOLS) expect(BRIEF_REPORTING_TOOLS.has(tool)).toBe(false);
     expect(BRIEF_REPORTING_TOOLS.has("message_user")).toBe(true);
     expect(BRIEF_REPORTING_TOOLS.has("shell")).toBe(false);
+  });
+});
+
+describe("live 1129d D3: the budget of a brief", () => {
+  const config = briefConfig({});
+  const row = { budget: { runs: 1, minutes: 10 }, budgetExtra: {}, stage: "production" as const };
+  it("continue adds a step on top of what is spent, so the run that continues fits", () => {
+    for (const runs of [2, 3, 7]) {
+      const spent = { runs, minutes: 4, costUsd: 0 };
+      const extra = continuedExtra(row, spent, config);
+      const cap = briefCap({ ...row, budgetExtra: extra }, config);
+      // The next run (runs + 1) is inside the new cap: the card cannot come back at once.
+      expect(budgetOver({ ...spent, runs: runs + 1 }, cap)).toBe(false);
+    }
+  });
+  it("counts from the lock; a draft has spent nothing; an old row counts every run", () => {
+    const at = new Date("2026-11-29T18:00:00Z");
+    const now = new Date("2026-11-29T19:00:00Z");
+    const base = { budgetFrom: null, lockedAt: null, state: "draft" as const, skipped: false };
+    expect(budgetSince({ ...base, budgetFrom: at }, now)).toBe(at);
+    expect(budgetSince({ ...base, lockedAt: at, state: "locked_by_owner" }, now)).toBe(at);
+    expect(budgetSince(base, now)).toBe(now);
+    expect(budgetSince({ ...base, skipped: true }, now)).toBeNull();
   });
 });

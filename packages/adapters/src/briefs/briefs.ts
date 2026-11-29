@@ -158,12 +158,51 @@ export function budgetOver(spent: BriefSpent, cap: BriefBudget): boolean {
   );
 }
 
+/**
+ * Live fix 1129d (D3): from when the budget counts. Only runs that do the brief's work count: from
+ * the lock, his skip or his pick of a direction on. A draft nobody locked has spent nothing yet. A
+ * row from before the column (no mark, no lock, not a draft) counts every run, as before.
+ */
+export function budgetSince(
+  row: Pick<BriefRow, "budgetFrom" | "lockedAt" | "state" | "skipped">,
+  now: Date = new Date(),
+): Date | null {
+  const from = row.budgetFrom ?? row.lockedAt;
+  if (from) return from;
+  return row.state === "draft" && !row.skipped ? now : null;
+}
+
+/**
+ * Live fix 1129d (D3): "continue" adds one step (the brief's own allowance, at least one run) on
+ * top of what is already spent, so the run that continues always fits and the card cannot come
+ * back at once: no loop.
+ */
+export function continuedExtra(
+  row: Pick<BriefRow, "budget" | "budgetExtra" | "stage">,
+  spent: BriefSpent,
+  config: BriefConfig,
+): BriefBudget {
+  const base = briefCap({ ...row, budgetExtra: {} }, config);
+  const cap = briefCap(row, config);
+  const stepRuns = Math.max(1, base.runs ?? config.defaultMaxRuns);
+  const stepMinutes = Math.max(5, base.minutes ?? config.defaultMaxMinutes);
+  const shortRuns = Math.max(0, spent.runs - (cap.runs ?? spent.runs));
+  const shortMinutes = Math.max(0, spent.minutes - (cap.minutes ?? spent.minutes));
+  const shortCost =
+    base.costUsd && cap.costUsd !== undefined ? Math.max(0, spent.costUsd - cap.costUsd) : 0;
+  return {
+    runs: (row.budgetExtra.runs ?? 0) + stepRuns + shortRuns,
+    minutes: (row.budgetExtra.minutes ?? 0) + stepMinutes + Math.ceil(shortMinutes),
+    ...(base.costUsd ? { costUsd: (row.budgetExtra.costUsd ?? 0) + base.costUsd + shortCost } : {}),
+  };
+}
+
 export async function budgetState(
   store: BriefStore,
   row: BriefRow,
   config: BriefConfig,
 ): Promise<BudgetState> {
-  const spent = await store.spent(row.runIds);
+  const spent = await store.spent(row.runIds, budgetSince(row));
   const cap = briefCap(row, config);
   return { spent, cap, over: config.budgetGuard && budgetOver(spent, cap) };
 }
@@ -1646,6 +1685,7 @@ export async function writeBrief(
     inboxItemId: null,
     decisionId: null,
     lockedAt: ownerLocks ? null : new Date(),
+    budgetFrom: ownerLocks ? null : new Date(),
     lockedVia: ownerLocks ? null : "agent",
     draftBuiltAt: null,
     createdAt: new Date(),
@@ -1791,6 +1831,7 @@ export async function applyBriefDecision(
         state: "locked_by_owner",
         stage,
         lockedAt: new Date(),
+        budgetFrom: new Date(),
         lockedVia: via,
         ...(Object.keys(patch).some((key) => key !== "questions")
           ? { version: row.version + 1 }
@@ -1799,9 +1840,11 @@ export async function applyBriefDecision(
       ["draft"],
     );
   } else if (decision === "skip") {
-    changed = await store.update(row.id, { skipped: true, stage: "production", lockedVia: via }, [
-      "draft",
-    ]);
+    changed = await store.update(
+      row.id,
+      { skipped: true, stage: "production", lockedVia: via, budgetFrom: new Date() },
+      ["draft"],
+    );
   } else {
     changed = row.state === "draft" && !row.skipped;
   }
@@ -1994,6 +2037,7 @@ export async function settleBriefGateAtTurnEnd(
         lockedAt: null,
         lockedVia: null,
         draftBuiltAt: new Date(),
+        budgetFrom: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -2064,6 +2108,8 @@ export async function pickBriefDirection(
   if (open)
     await store.update(row.id, {
       stage: "production",
+      // The options stage had its own allowance; production counts from his pick (D3).
+      budgetFrom: new Date(),
       ...(direction ? { pickedDirection: direction.id } : { ownerReference: input.reference }),
     });
   const fresh = (await store.get(row.id)) ?? row;
@@ -2096,16 +2142,9 @@ export async function decideBriefBudget(
 ): Promise<{ changed: boolean; row: BriefRow; block: BriefBlock | undefined; message: string }> {
   const store = createBriefStore(deps.prisma);
   const open = Boolean(row.budgetAskedAt) && !row.budgetStoppedAt;
-  const spent = await store.spent(row.runIds);
+  const spent = await store.spent(row.runIds, budgetSince(row));
   if (open && decision === "continue") {
-    const base = briefCap({ ...row, budgetExtra: {} }, config);
-    await store.update(row.id, {
-      budgetExtra: {
-        runs: (row.budgetExtra.runs ?? 0) + (base.runs ?? config.defaultMaxRuns),
-        minutes: (row.budgetExtra.minutes ?? 0) + (base.minutes ?? config.defaultMaxMinutes),
-        ...(base.costUsd ? { costUsd: (row.budgetExtra.costUsd ?? 0) + base.costUsd } : {}),
-      },
-    });
+    await store.update(row.id, { budgetExtra: continuedExtra(row, spent, config) });
     // The card of this allowance is answered; the next allowance may ask once more.
     await refreshBriefCard(deps, row.id, "budget", "continued", spent);
     await deps.prisma.$executeRawUnsafe(
@@ -2156,7 +2195,14 @@ export async function updateBriefByOwner(
     await store.update(row.id, {
       ...patch,
       version: row.version + 1,
-      ...(lock ? { state: "locked_by_owner", lockedAt: new Date(), lockedVia: "click" } : {}),
+      ...(lock
+        ? {
+            state: "locked_by_owner",
+            lockedAt: new Date(),
+            budgetFrom: new Date(),
+            lockedVia: "click",
+          }
+        : {}),
     });
     await refreshBriefCard(
       deps,
@@ -2220,7 +2266,7 @@ export async function briefContract(
     ownerReference: row.ownerReference,
     results: row.results,
     reliesOn: row.reliesOn,
-    spent: await store.spent(row.runIds),
+    spent: await store.spent(row.runIds, budgetSince(row)),
     workItemId: row.workItemId,
     inboxItemId: row.inboxItemId,
     decisionId: row.decisionId,

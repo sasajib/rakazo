@@ -450,7 +450,8 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         const contract = await briefContract(store, (await store.get(briefId))!);
         expect(contract).toMatchObject({ state: "locked_by_owner", stage: "done", onHold: false });
         expect(contract.results).toHaveLength(3);
-        expect(contract.spent.runs).toBe(4);
+        // Live 1129d (D3): production counts from his pick: the gating and options runs are not in it.
+        expect(contract.spent.runs).toBe(1);
 
         // (h) Reuse: similar later work is covered by the brief he locked; no new card.
         const later = await w.turn("build the Careers page in the same design");
@@ -514,6 +515,105 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
     }
   }, 120_000);
 
+  it("live 1129d D3: the budget counts only the brief's work from the lock; continue never loops", async () => {
+    const w = await world("Briefs budget from the lock");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const owner = { ownerStartedRun: true, botName: "Chief", config };
+        const noJudge = async () => {
+          throw new Error("a card tap is not judged");
+        };
+        const under = async (id: string, label: string) => {
+          resetBriefHoldCache();
+          const run = await w.turn(label, { nonce: `brief:${id}:${label}` });
+          return {
+            run,
+            state: await briefPromptState(w.deps, run, { ...owner, gateJudge: noJudge }),
+          };
+        };
+
+        // The gating run writes a brief with the smallest budget an agent writes: 1 run.
+        const gating = await w.turn("design a landing page for our kite shop", { minutesAgo: 2 });
+        await briefPromptState(w.deps, gating, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        const written = await writeBrief(
+          w.deps,
+          gating,
+          { ...BRIEF_ARGS, budget: { runs: 1, minutes: 10 } },
+          { ownerStartedRun: true, config },
+        );
+        const id = String(written.briefId);
+
+        // (a) Approve: the run it starts is run 1 of 1, not 2 of 1; the directions can be made.
+        const decided = await applyBriefDecision(
+          w.deps,
+          (await store.get(id))!,
+          "approve",
+          "click",
+        );
+        expect(decided.row).toMatchObject({ stage: "options" });
+        const go = await under(id, "approve");
+        expect(go.state?.active[0]?.budget).toMatchObject({ over: false, spent: { runs: 1 } });
+        expect(briefInstruction(go.state)).not.toContain("Stop producing now");
+        expect(
+          String(
+            await briefToolHold(w.deps, go.run, "write_file", { consequential: false }, config),
+          ),
+        ).not.toContain("budget of the brief");
+        const options = await writeBrief(
+          w.deps,
+          go.run,
+          {
+            id,
+            directions: [
+              { title: "Sunny", summary: "Bright and playful" },
+              { title: "Editorial", summary: "Calm, paper look" },
+              { title: "Flight", summary: "Motion and sky" },
+            ],
+          },
+          { ownerStartedRun: true, config },
+        );
+        expect(options).toMatchObject({ ok: true });
+
+        // (b) His pick starts production from 0: the options run is not production's budget.
+        const optionsRow = (await store.get(id))!;
+        await pickBriefDirection(w.deps, optionsRow, { directionId: optionsRow.directions[1]!.id });
+        const build = await under(id, "build");
+        expect(build.state?.active[0]?.budget).toMatchObject({ over: false, spent: { runs: 1 } });
+        expect((await w.cards("brief")).filter((card) => card.view === "budget")).toHaveLength(0);
+
+        // (c) A second production run is over: one budget card. "Continue" adds a step on top of
+        // what is spent, so the run that continues fits, and the card does not come back at once.
+        const more = await under(id, "more");
+        expect(more.state?.active[0]?.budget.over).toBe(true);
+        expect((await w.cards("brief")).filter((card) => card.view === "budget")).toHaveLength(1);
+        const cont = await decideBriefBudget(w.deps, (await store.get(id))!, "continue", config);
+        expect(cont.changed).toBe(true);
+        const after = await under(id, "continued");
+        expect(after.state?.active[0]?.budget.over).toBe(false);
+        expect(briefInstruction(after.state)).not.toContain("Stop producing now");
+        expect((await w.cards("brief")).filter((card) => card.view === "budget")).toHaveLength(1);
+
+        // (d) Skip: the run his skip starts is the first of the brief's work.
+        const gating2 = await w.turn("design a poster for the kite fair", { minutesAgo: 2 });
+        await briefPromptState(w.deps, gating2, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        const second = await writeBrief(
+          w.deps,
+          gating2,
+          { ...BRIEF_ARGS, title: "Kite fair poster", budget: { runs: 1, minutes: 10 } },
+          { ownerStartedRun: true, config },
+        );
+        const id2 = String(second.briefId);
+        await applyBriefDecision(w.deps, (await store.get(id2))!, "skip", "click");
+        const skipped = await under(id2, "skip");
+        expect(skipped.state?.active[0]?.budget).toMatchObject({ over: false, spent: { runs: 1 } });
+      });
+    } finally {
+      await w.cleanup();
+    }
+  });
+
   it("self brief is a notice, a silent judge never blocks, typed answers, skip, the budget guard", async () => {
     const w = await world("Briefs budget");
     // These tests read the verdict from the prompt state: the first model call waits for it.
@@ -562,7 +662,15 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         expect(allowed.refused).toBeUndefined();
         expect(allowed.attach).toContain("Competitor report");
 
-        // (b) The budget: 2 runs. A third run under it is over; the work stops and he is asked ONCE.
+        // (b) The budget: 2 runs, counted from the lock (live 1129d, D3: the run that wrote the brief
+        // is not one of them). A third run under it is over; the work stops and he is asked ONCE.
+        const first = await w.turn("Collect competitor names", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        await recordBriefRun(w.db.prisma, allowed, first.id);
         const second = await w.turn("Collect pricing pages", {
           trigger: "bot_message",
           bot: w.designer,
@@ -628,7 +736,9 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
           config,
         );
         expect(more.changed).toBe(true);
-        expect(more.row.budgetExtra).toMatchObject({ runs: 2, minutes: 30 });
+        // One step (2 runs) on top of what is spent (4 of 2, with the "status?" run): the run that
+        // continues fits (D3).
+        expect(more.row.budgetExtra).toMatchObject({ runs: 4, minutes: 30 });
         expect((await w.cards("brief")).filter((card) => card.view === "budget")[0]).toMatchObject({
           status: "continued",
         });
@@ -650,7 +760,16 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         });
         await recordBriefRun(w.db.prisma, allowed, fifth.id);
         resetBriefHoldCache();
-        expect(await hold("shell", fifth)).toContain("Stop producing now");
+        expect(await hold("shell", fifth)).toBeUndefined();
+        const sixth = await w.turn("round 6", {
+          trigger: "bot_message",
+          bot: w.designer,
+          thread: w.designerThread,
+          role: "bot",
+        });
+        await recordBriefRun(w.db.prisma, allowed, sixth.id);
+        resetBriefHoldCache();
+        expect(await hold("shell", sixth)).toContain("Stop producing now");
         expect((await w.cards("brief")).filter((card) => card.view === "budget")).toHaveLength(2);
         // His typed "stop" is read by the agent; the run that hit the budget cannot answer for him.
         expect(
@@ -679,7 +798,7 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
           (await w.cards("brief")).filter((card) => card.view === "budget").at(-1),
         ).toMatchObject({ status: "stopped" });
         resetBriefHoldCache();
-        expect(await hold("shell", fifth)).toContain("stopped");
+        expect(await hold("shell", sixth)).toContain("stopped");
 
         // (d) A judge that does not answer never blocks and never skips: the soft form.
         for (const failure of ["timeout", "error", "invalid"] as const) {
