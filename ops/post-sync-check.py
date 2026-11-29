@@ -268,8 +268,8 @@ def live_queue_test():
     ids = []
     try:
         tag = str(int(time.time()))[-6:]
-        w = rpc.call("bots/create", {"name": "Chk Worker", "spawnKey": "chk-w-" + tag, "instructions": "Worker test bot. Do exactly what a message asks. Reply in one short sentence.", "description": "post-sync check"})["json"]["id"]
-        s = rpc.call("bots/create", {"name": "Chk Sender", "spawnKey": "chk-s-" + tag, "instructions": "Sender test bot. Do exactly what the user says, using message_bot with the exact arguments given. Reply in one short sentence.", "description": "post-sync check"})["json"]["id"]
+        w = rpc.call("bots/create", {"name": "Chk Worker", "spawnKey": "chk-w-" + tag, "instructions": "Worker test bot. Do exactly what a message asks. Reply in one short sentence.", "description": "post-sync check", "notifyOnFinish": False})["json"]["id"]
+        s = rpc.call("bots/create", {"name": "Chk Sender", "spawnKey": "chk-s-" + tag, "instructions": "Sender test bot. Do exactly what the user says, using message_bot with the exact arguments given. Reply in one short sentence.", "description": "post-sync check", "notifyOnFinish": False})["json"]["id"]
         ids = [w, s]
         rpc.call("bots/update", {"botId": w, "concurrency": 4})
         # plan confirmation would hold the sender's message_bot calls for a plan card; this test is about lanes
