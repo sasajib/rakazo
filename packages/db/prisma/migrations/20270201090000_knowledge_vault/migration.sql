@@ -23,11 +23,19 @@ CREATE TABLE IF NOT EXISTS "knowledge_notes" (
     -- Chunks still without a vector (embedding service down or slow); retried on the next pass.
     "missingEmbeddings" INTEGER NOT NULL DEFAULT 0,
     "error" TEXT,
+    -- The note as a whole (title + opening text), so a long note's many sections cannot outrank a
+    -- note that is about the question; and the hash of that text, so it is embedded once.
+    "embedding" vector(1024),
+    "embeddingHash" TEXT,
     "indexedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "knowledge_notes_pkey" PRIMARY KEY ("id")
 );
+
+-- A table made by an earlier build of this migration gets the two columns too.
+ALTER TABLE "knowledge_notes" ADD COLUMN IF NOT EXISTS "embedding" vector(1024);
+ALTER TABLE "knowledge_notes" ADD COLUMN IF NOT EXISTS "embeddingHash" TEXT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "knowledge_notes_spaceId_path_key" ON "knowledge_notes"("spaceId", "path");
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { chunkEmbeddingText, chunkNote, parseNote, splitFrontmatter } from "./markdown.js";
+import {
+  chunkEmbeddingText,
+  chunkNote,
+  noteEmbeddingText,
+  parseNote,
+  splitFrontmatter,
+} from "./markdown.js";
 
 const NOTE = `---
 title: Bee Server Setup
@@ -74,5 +80,16 @@ describe("knowledge vault markdown (fork 1.44)", () => {
       expect(chunk.heading).toBe("Long");
     }
     expect(chunks.map((chunk) => chunk.position)).toEqual(chunks.map((_, index) => index));
+  });
+
+  it("describes a note as a whole by its title and opening: headings as words, no code, capped", () => {
+    const body = "# Bee\n\nHome server.\n\n```sh\nsecret --flag\n```\n\n## Ports\n\n9119 only.\n";
+    expect(noteEmbeddingText("Bee Server", body)).toBe(
+      "Bee Server\n\nBee Home server. Ports 9119 only.",
+    );
+    const long = noteEmbeddingText("T", `${"word ".repeat(400)}\n\n## Late\n\ntail`);
+    expect(long.length).toBeLessThanOrEqual(3 + 800);
+    expect(long).not.toContain("tail");
+    expect(noteEmbeddingText("Only title", "")).toBe("Only title");
   });
 });

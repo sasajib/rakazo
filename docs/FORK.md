@@ -1864,7 +1864,8 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   02775 with the vault root's group (owner may chgrp to a group he is in), so the owner keeps editing them.
 - **Item 2, index:** migration `20270201090000_knowledge_vault` (raw SQL, no Prisma models; `CREATE EXTENSION IF
   NOT EXISTS vector, pg_trgm`): `knowledge_notes` (spaceId, path unique per Space, title, tags, links, headings,
-  size, mtime, contentHash, chunkCount, missingEmbeddings, error, indexedAt), `knowledge_chunks` (noteId FK cascade,
+  size, mtime, contentHash, chunkCount, missingEmbeddings, error, `embedding vector(1024)` + `embeddingHash` = the
+  note as a whole, indexedAt), `knowledge_chunks` (noteId FK cascade,
   title, heading path, text, contentHash, `embedding vector(1024)` + HNSW cosine, english `fts` GIN, trigram on
   title+heading), `knowledge_index_state` (one per Space: pass lease, last pass time/ms/counts, lastError); RLS
   tenant-by-`spaceId` + system bypass, all three in `ROW_SECURITY_MODELS`. Indexer (`knowledge-vault/indexer.ts`,
@@ -1875,10 +1876,14 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   unchanged keeps its vector (looked up by chunk hash, also across Spaces); new vectors through the memory
   ledger's embedder with `KNOWLEDGE_VAULT_EMBED_TIMEOUT_MS` (15 s), `KNOWLEDGE_VAULT_EMBED_RETRIES` (2, 0.5/1 s
   pause) and at most `KNOWLEDGE_VAULT_INDEX_CONCURRENCY` (2) calls at once; a chunk without a vector is stored
-  (keyword-searchable) and retried next pass; deleted notes removed; hidden folders and symlinks never scanned; a
+  (keyword-searchable) and retried next pass; each note also gets ONE note-level vector of `noteEmbeddingText`
+  (title + the first 800 characters of prose, headings as words, code left out), reused by the hash of that text
+  (also across paths and Spaces), fetched through the same retrying embedder; a note without it (service down)
+  is indexed and searchable through its sections and words, counts in `knowledge.missing_note_vectors`, and is
+  read again every pass until it has one (its section vectors are reused, so that costs one call); deleted notes removed; hidden folders and symlinks never scanned; a
   note over 2 MB or not UTF-8 is listed with its error and read again only when it changes. Log `knowledge.index`
   per Space per pass (`knowledge.files/changed/removed/chunks/embedded/reused/missing_embeddings/errors/
-  error_list/ms`); an unreadable vault folder is logged and stored as the Space's `lastError`.
+  missing_note_vectors/error_list/ms`); an unreadable vault folder is logged and stored as the Space's `lastError`.
 - **Item 3, tools** (`tools/builtin-knowledge.tool-definition.ts`, handlers `runs/tools/run-tools-knowledge.ts`, logic in
   `knowledge-vault/{search,read,write,import}.ts`), all four in `CORE_BUILTIN_TOOL_NAMES` (no `find_tool`), offered only
   when `knowledgeVaultForSpace(run.spaceId)` (`run-assembly-capabilities.ts` -> `selectBuiltinToolsForRun`
@@ -1887,8 +1892,12 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   outside-run-safe, all four own-state results that do not taint the run).
   `knowledge_search {query, limit?, folder?}`: the query's bge-m3 vector (waited at most
   `KNOWLEDGE_VAULT_SEARCH_TIMEOUT_MS`, 3 s; then words only, `search: "words"`) -> nearest chunks by cosine (>= 0.45)
-  plus english full text (any word) and trigram on title/heading; score = cosine + up to 0.03 for words, a
-  words-only chunk 0.44 + bonus; one result per note `{path, title, heading, excerpt, score, similarity?, match}` and
+  plus english full text (any word) and trigram on title/heading; a section's meaning score = the mean of its
+  cosine and its note's note-level cosine (`KNOWLEDGE_NOTE_WEIGHT` 0.5 in `search.ts`, one extra query
+  `noteSimilarities` for the candidate notes; a note without a note vector keeps its section's cosine), and a
+  section whose blended score falls under 0.45 is no meaning hit (it can still be listed by its words), so one
+  long note's many sections cannot outrank a note that is about the question; score = that + up to 0.03 for
+  words, a words-only chunk 0.44 + bonus; one result per note `{path, title, heading, excerpt, score, similarity?, match}` and
   "cite the notes you use by path". `knowledge_read {path, heading?}`: whole note or one section (sub-sections
   included), cut with a note. `knowledge_write {path, content, mode: create|append, title?}`: create = O_EXCL (never
   overwrites), lowercase-hyphen file name, existing folder spelling kept, SCHEMA.md frontmatter added when missing
@@ -1940,8 +1949,13 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   Compose-only: `KNOWLEDGE_VAULT_HOST_PATH` (the host folder; empty = an empty named volume).
 - **Migration:** `20270201090000_knowledge_vault` (additive, idempotent; previous image never reads the tables).
 - **Search quality (bee's bge-m3 on a copy of the vault, 14 notes / 107 chunks, `search-eval.postgres.test.ts`):**
-  15 paraphrased questions: hit@1 9, hit@3 13 (words alone: 3 / 6); 5 exact names: 4 first; latency p50 74 ms,
-  p90 113 ms (warm endpoint, from the host). First index of the copy 122 s (chunks embedded 2 at a time).
+  15 paraphrased questions: hit@1 12, hit@3 13 (words alone: 3 / 6); 5 exact names: 4 first; 3 unrelated
+  questions: none returns a note by meaning; latency p50 67 ms, p90 74 ms, max 97 ms (warm endpoint, from the
+  host). Same index and run with the note-level vector switched off (`KNOWLEDGE_VAULT_EVAL_NOTE_WEIGHT=0` =
+  sections only, the behaviour before it): hit@1 9, hit@3 13, exact 4, "renew my passport" returned the long
+  Hermes release clip at 0.471, p50 62 / p90 73 ms. The three @1 gains are questions where that clip's section
+  was first. Variants run: 2 (blend 0.5; blend 0.5 + the 0.45 floor on the blended score = kept). First index
+  of the copy 119 s (107 section + 14 note vectors, 2 at a time).
 - **Tests:** `knowledge-vault/{markdown,paths,write}.test.ts`, `indexer.postgres.test.ts`, `search-eval.postgres.test.ts`
   (skipped without `KNOWLEDGE_VAULT_EVAL_PATH` + `KNOWLEDGE_VAULT_EVAL_EMBEDDINGS_URL`), `run-tool-selection.knowledge.test.ts`,
   `builtin-tool-bridge.test.ts`, `prompt-surface.test.ts`, `journeys.test.ts` "knowledge vault", `authorization.test.ts`,
@@ -1955,8 +1969,10 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `ubuntu:sasajib 664`; the owner edits it in Obsidian; Hermes still reads it.
 - **Known limits:** one vault per deployment (Spaces chosen by env); a Space other than the owner's would share his
   notes if listed. `index.md` insertion rewrites that one file in place after a re-read (a Hermes edit in the same
-  instant could be lost there; notes themselves are append-only). Long notes with many chunks (the Hermes release
-  clip) are the nearest neighbour of many questions (top 1 in 5 of the 6 eval misses at @1). No PDF/Office import. Scripted
+  instant could be lost there; notes themselves are append-only). Search still misses when no section reaches 0.45
+  (eval: "where does the assistant keep its long-term memories" rank 4 by words, "Microsoft's typed JS bot" not in
+  the top 5) and ranks a raw transcript above the concept note once (rank 2). A section about something its note's
+  title and opening do not mention loses up to half of its lead (it is still found, lower or by words). No PDF/Office import. Scripted
   journeys check the citation from the tool result and log, not from model prose (that is the live check).
 - **Conflicts:** `selectBuiltinToolsForRun` filter chain + options, `CORE_BUILTIN_TOOL_NAMES`, `BUILTIN_TOOL_NAMES`,
   `APPROVAL_EXEMPT_TOOLS`/`OUTSIDE_RUN_SAFE_BUILTIN_TOOLS`/`OWN_STATE_RESULT_TOOLS`, `toolUsageLine`,

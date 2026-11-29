@@ -159,3 +159,17 @@ export function chunkNote(body: string, cap: number): NoteChunk[] {
 export function chunkEmbeddingText(title: string, chunk: Pick<NoteChunk, "heading" | "text">) {
   return `${title}${chunk.heading ? ` — ${chunk.heading}` : ""}\n\n${chunk.text}`;
 }
+
+/**
+ * The text a note is embedded as a whole: its title and its opening (headings kept as words, code
+ * left out), so the vector says what the note is about rather than what one section says.
+ */
+export function noteEmbeddingText(title: string, body: string, maxChars = 800): string {
+  const prose = proseLines(body)
+    .filter(({ code }) => !code)
+    .map(({ line }) => line.replace(/^#{1,6}[ \t]+/, "").trim())
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ");
+  return `${title}\n\n${prose.slice(0, maxChars)}`.trim();
+}

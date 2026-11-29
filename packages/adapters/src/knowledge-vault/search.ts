@@ -7,10 +7,12 @@ export interface KnowledgeSearchResult {
   title: string;
   heading: string;
   excerpt: string;
-  /** Cosine similarity plus up to 0.03 for matching words (words only: 0.44-0.47; without a vector: 0-0.03). */
+  /** Cosine similarity (the best section's, blended with the whole note's) plus up to 0.03 for matching words (words only: 0.44-0.47; without a vector: 0-0.03). */
   score: number;
   /** Cosine similarity of the best chunk when it was found by meaning. */
   similarity?: number;
+  /** Cosine similarity of the note as a whole (only with `explain`). */
+  noteSimilarity?: number;
   /** Found by meaning (vector), by words, or both. */
   match: "meaning" | "words" | "both";
 }
@@ -33,6 +35,12 @@ const CANDIDATES = 30;
 const WORDS_WEIGHT = 0.03;
 /** A chunk found by words only, when the query had a vector: just under the meaning floor (tuned on the vault copy: an exact name in one note beats a weak meaning hit elsewhere). */
 const WORDS_ONLY_BASE = 0.44;
+/**
+ * How much of a meaning hit's score is the note as a whole (its title and opening) instead of
+ * its best section: a long note has a section near almost any question, a note that is about
+ * the question is near it as a whole too. Tuned on the vault copy (see the stack report).
+ */
+export const KNOWLEDGE_NOTE_WEIGHT = 0.5;
 const EXCERPT_CHARS = 280;
 
 /** A short excerpt, around the first query word the text contains. */
@@ -74,6 +82,9 @@ export async function searchKnowledge(
     folder?: string;
     timeoutMs: number;
     minSimilarity?: number;
+    noteWeight?: number;
+    /** Adds `noteSimilarity` to each result (the eval). */
+    explain?: boolean;
   },
 ): Promise<KnowledgeSearchOutcome> {
   const started = Date.now();
@@ -93,7 +104,19 @@ export async function searchKnowledge(
         await deps.store.vectorSearch(input.spaceId, vectorLiteral(vector), CANDIDATES, folder)
       ).filter((hit) => hit.score >= minSimilarity)
     : [];
-  // Meaning decides the order: a chunk's score is its cosine similarity, plus up to
+  // The note-level similarity of the notes those chunks belong to. A note without a note
+  // vector (not embedded yet) is ranked by its chunk alone.
+  const noteWeight = Math.min(Math.max(input.noteWeight ?? KNOWLEDGE_NOTE_WEIGHT, 0), 1);
+  const noteSimilarity =
+    vector && meaning.length && noteWeight > 0
+      ? await deps.store
+          .noteSimilarities(input.spaceId, vectorLiteral(vector), [
+            ...new Set(meaning.map((hit) => hit.path)),
+          ])
+          .catch(() => new Map<string, number>())
+      : new Map<string, number>();
+  // Meaning decides the order: a chunk's score is its cosine similarity blended with its note's
+  // (KNOWLEDGE_NOTE_WEIGHT), plus up to
   // WORDS_WEIGHT for matching words (relative to the best word match of this search). A chunk
   // found by words alone starts just under the meaning floor, so an exact name in one note beats
   // a weak meaning hit elsewhere; without a vector (service down or slow) words alone decide.
@@ -107,9 +130,13 @@ export async function searchKnowledge(
   const byChunk = new Map<string, Entry>();
   const key = (hit: ChunkHit) => `${hit.path}\u0000${hit.heading}\u0000${hit.text.slice(0, 64)}`;
   for (const hit of meaning) {
+    const whole = noteSimilarity.get(hit.path);
+    const score = whole === undefined ? hit.score : hit.score + noteWeight * (whole - hit.score);
+    // A section near the question in a note that is not: under the floor it is not a meaning hit.
+    if (score < minSimilarity) continue;
     byChunk.set(key(hit), {
       hit,
-      score: hit.score,
+      score,
       similarity: hit.score,
       byWords: false,
       byMeaning: true,
@@ -148,6 +175,11 @@ export async function searchKnowledge(
       ...(entry.similarity === undefined
         ? {}
         : { similarity: Math.round(entry.similarity * 1000) / 1000 }),
+      ...(input.explain && noteSimilarity.has(entry.hit.path)
+        ? {
+            noteSimilarity: Math.round((noteSimilarity.get(entry.hit.path) ?? 0) * 1000) / 1000,
+          }
+        : {}),
       match: entry.byMeaning && entry.byWords ? "both" : entry.byMeaning ? "meaning" : "words",
     })),
   };

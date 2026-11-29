@@ -116,7 +116,16 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
         runAsTenant({ spaceId, userId }, () =>
           searchKnowledge(
             { store, embedder: withMeaning ? embedder : undefined },
-            { spaceId, query, limit: 5, timeoutMs: 10_000 },
+            {
+              spaceId,
+              query,
+              limit: 5,
+              timeoutMs: 10_000,
+              explain: true,
+              ...(process.env.KNOWLEDGE_VAULT_EVAL_NOTE_WEIGHT
+                ? { noteWeight: Number(process.env.KNOWLEDGE_VAULT_EVAL_NOTE_WEIGHT) }
+                : {}),
+            },
           ),
         );
       // One warm-up call so the first measured query does not carry a cold model load.
@@ -137,7 +146,13 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
           wordsOnlyRank: wordRank < 0 ? null : wordRank + 1,
           top: hybrid.results
             .slice(0, 3)
-            .map((result) => [result.path, result.match, result.similarity]),
+            .map((result) => [
+              result.path,
+              result.match,
+              result.similarity,
+              result.noteSimilarity,
+              result.score,
+            ]),
           ms,
         });
       }
@@ -169,6 +184,7 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
         chunks: pass?.chunks,
         indexMs,
         missingEmbeddings: pass?.missingEmbeddings,
+        missingNoteVectors: pass?.missingNoteVectors,
         hit1: rows.filter((row) => row.rank === 1).length,
         hit3: rows.filter((row) => row.rank !== null && row.rank <= 3).length,
         wordsOnlyHit1: rows.filter((row) => row.wordsOnlyRank === 1).length,

@@ -178,7 +178,9 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # safe append, the index's tables in row security, the guidance clause, the owner's view
             ("startKnowledgeIndexer(", 2), ("KNOWLEDGE_TOOL_NAMES", 2), ("knowledgeVaultOffer(", 1),
             ("knowledge_search", 12), ("appendToNote(", 2), ("knowledge_notes", 3), ("KNOWLEDGE_VAULT_CLAUSE", 3),
-            ("knowledgeVaultProcedures", 2), ("KnowledgeVaultSection", 2), ("KNOWLEDGE_VAULT_PATH", 4)]
+            ("knowledgeVaultProcedures", 2), ("KnowledgeVaultSection", 2), ("KNOWLEDGE_VAULT_PATH", 4),
+            # the note as a whole is embedded too and blended into the section's score
+            ("noteEmbeddingText(", 2), ("noteSimilarities(", 2), ("KNOWLEDGE_NOTE_WEIGHT", 1)]
 results = []
 
 
@@ -236,6 +238,7 @@ def migrations():
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
     check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
     check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
+    check("knowledge notes carry the note-level vector (1.44)", psql("select count(*) from information_schema.columns where table_name = 'knowledge_notes' and column_name in ('embedding','embeddingHash')") == "2")
     check("open_work_states table exists with row security", psql("select count(*) from pg_class where relname='open_work_states' and relrowsecurity") == "1")
     check("scratchpad_items.threadId column exists", psql("select 1 from information_schema.columns where table_name='scratchpad_items' and column_name='threadId'") == "1")
     check("memory ledger idempotency columns exist", psql("select count(*) from information_schema.columns where (table_name='memory_facts' and column_name='textKey') or (table_name='memory_ledger_jobs' and column_name='wroteAt')") == "2")

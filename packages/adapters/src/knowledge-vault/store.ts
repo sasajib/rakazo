@@ -17,6 +17,8 @@ export interface IndexedNoteRow {
   missingEmbeddings: number;
   error: string | null;
   indexedAt: Date;
+  /** Hash of the note-level text whose vector is stored (null = none yet). */
+  embeddingHash: string | null;
 }
 
 export interface ChunkInput {
@@ -38,6 +40,9 @@ export interface NoteInput {
   mtime: Date;
   contentHash: string;
   error: string | null;
+  /** The note-level vector (pgvector text form) and the hash of the text it was made from. */
+  embedding?: string | undefined;
+  embeddingHash?: string | undefined;
 }
 
 export interface ChunkHit {
@@ -87,7 +92,8 @@ export function createKnowledgeStore(prisma: KnowledgeSql) {
   return {
     async listNotes(spaceId: string): Promise<IndexedNoteRow[]> {
       return sql.$queryRawUnsafe<IndexedNoteRow[]>(
-        `SELECT "id","path","title","size","mtime","contentHash","chunkCount","missingEmbeddings","error","indexedAt"
+        `SELECT "id","path","title","size","mtime","contentHash","chunkCount","missingEmbeddings","error","indexedAt",
+                CASE WHEN "embedding" IS NULL THEN NULL ELSE "embeddingHash" END AS "embeddingHash"
            FROM "knowledge_notes" WHERE "spaceId" = $1 ORDER BY "path"`,
         spaceId,
       );
@@ -104,19 +110,31 @@ export function createKnowledgeStore(prisma: KnowledgeSql) {
       return new Map(rows.map((row) => [row.contentHash, row.embedding]));
     },
 
+    /** Note-level vectors already computed for these texts (by hash). */
+    async noteEmbeddingsByHash(hashes: string[]): Promise<Map<string, string>> {
+      if (!hashes.length) return new Map();
+      const rows = await sql.$queryRawUnsafe<Array<{ embeddingHash: string; embedding: string }>>(
+        `SELECT DISTINCT ON ("embeddingHash") "embeddingHash", "embedding"::text AS "embedding"
+           FROM "knowledge_notes" WHERE "embeddingHash" = ANY($1::text[]) AND "embedding" IS NOT NULL`,
+        hashes,
+      );
+      return new Map(rows.map((row) => [row.embeddingHash, row.embedding]));
+    },
+
     /** The note and its chunks, replaced in one transaction. */
     async replaceNote(spaceId: string, note: NoteInput, chunks: ChunkInput[]): Promise<void> {
       const missing = chunks.filter((chunk) => !chunk.embedding).length;
       await inTransaction(async (tx) => {
         const [row] = await tx.$queryRawUnsafe<Array<{ id: string }>>(
           `INSERT INTO "knowledge_notes"
-             ("id","spaceId","path","title","tags","links","headings","size","mtime","contentHash","chunkCount","missingEmbeddings","error","indexedAt")
-           VALUES ($1,$2,$3,$4,$5::text[],$6::text[],$7::text[],$8,$9,$10,$11,$12,$13,CURRENT_TIMESTAMP)
+             ("id","spaceId","path","title","tags","links","headings","size","mtime","contentHash","chunkCount","missingEmbeddings","error","embedding","embeddingHash","indexedAt")
+           VALUES ($1,$2,$3,$4,$5::text[],$6::text[],$7::text[],$8,$9,$10,$11,$12,$13,$14::vector,$15,CURRENT_TIMESTAMP)
            ON CONFLICT ("spaceId","path") DO UPDATE SET
              "title" = EXCLUDED."title", "tags" = EXCLUDED."tags", "links" = EXCLUDED."links",
              "headings" = EXCLUDED."headings", "size" = EXCLUDED."size", "mtime" = EXCLUDED."mtime",
              "contentHash" = EXCLUDED."contentHash", "chunkCount" = EXCLUDED."chunkCount",
              "missingEmbeddings" = EXCLUDED."missingEmbeddings", "error" = EXCLUDED."error",
+             "embedding" = EXCLUDED."embedding", "embeddingHash" = EXCLUDED."embeddingHash",
              "indexedAt" = CURRENT_TIMESTAMP
            RETURNING "id"`,
           randomUUID(),
@@ -132,6 +150,8 @@ export function createKnowledgeStore(prisma: KnowledgeSql) {
           chunks.length,
           missing,
           note.error,
+          note.embedding ?? null,
+          note.embedding ? (note.embeddingHash ?? null) : null,
         );
         if (!row) throw new Error("knowledge note upsert returned no row");
         await tx.$queryRawUnsafe(`DELETE FROM "knowledge_chunks" WHERE "noteId" = $1`, row.id);
@@ -252,6 +272,24 @@ export function createKnowledgeStore(prisma: KnowledgeSql) {
         missingEmbeddings: row?.missing ?? 0,
         errors: row?.errors ?? 0,
       };
+    },
+
+    /** Cosine similarity of the query to the note-level vector of these notes (a note without one is absent). */
+    async noteSimilarities(
+      spaceId: string,
+      vector: string,
+      paths: string[],
+    ): Promise<Map<string, number>> {
+      if (!paths.length) return new Map();
+      const rows = await sql.$queryRawUnsafe<Array<{ path: string; score: number }>>(
+        `SELECT "path", 1 - ("embedding" <=> $2::vector) AS "score"
+           FROM "knowledge_notes"
+          WHERE "spaceId" = $1 AND "path" = ANY($3::text[]) AND "embedding" IS NOT NULL`,
+        spaceId,
+        vector,
+        paths,
+      );
+      return new Map(rows.map((row) => [row.path, Number(row.score)]));
     },
 
     /** Nearest chunks by cosine similarity (1 = same direction). */

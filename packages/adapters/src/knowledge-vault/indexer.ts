@@ -5,7 +5,7 @@ import type { Embedder } from "../memory-ledger/embeddings.js";
 import type { KnowledgeConfig } from "./config.js";
 import { knowledgeConfig } from "./config.js";
 import { knowledgeEmbedder } from "./embed.js";
-import { chunkEmbeddingText, chunkNote, parseNote, sha256 } from "./markdown.js";
+import { chunkEmbeddingText, chunkNote, noteEmbeddingText, parseNote, sha256 } from "./markdown.js";
 import type { VaultFile } from "./paths.js";
 import { scanVault, VAULT_NOTE_MAX_BYTES } from "./paths.js";
 import type { ChunkInput, IndexedNoteRow, KnowledgeSql, KnowledgeStore } from "./store.js";
@@ -19,6 +19,8 @@ export interface NoteIndexOutcome {
   embedded: number;
   reused: number;
   missing: number;
+  /** False when the note was indexed without its note-level vector (retried next pass). */
+  noteVector?: boolean;
   error?: string;
 }
 
@@ -41,7 +43,12 @@ export async function indexNote(
 ): Promise<NoteIndexOutcome> {
   const none = { chunks: 0, embedded: 0, reused: 0, missing: 0 };
   // A note that failed for its content (too large, not text) is read again only once it changes.
-  const settled = existing && existing.missingEmbeddings === 0 && existing.size === file.size;
+  // A note still waiting for a chunk vector or for its note-level vector is not settled.
+  const complete =
+    existing &&
+    existing.missingEmbeddings === 0 &&
+    (existing.error !== null || existing.embeddingHash !== null);
+  const settled = complete && existing.size === file.size;
   if (settled && sameTime(existing.mtime, file.mtimeMs))
     return { status: "unchanged", ...none, chunks: existing.chunkCount };
   const mtime = new Date(Math.floor(file.mtimeMs));
@@ -81,12 +88,7 @@ export async function indexNote(
     return fail("The note is not UTF-8 text.");
   }
   const contentHash = sha256(content);
-  if (
-    existing &&
-    !existing.error &&
-    existing.missingEmbeddings === 0 &&
-    existing.contentHash === contentHash
-  ) {
+  if (existing && complete && !existing.error && existing.contentHash === contentHash) {
     await deps.store.touchNote(spaceId, file.path, mtime, file.size);
     return { status: "touched", ...none, chunks: existing.chunkCount };
   }
@@ -113,6 +115,15 @@ export async function indexNote(
     }),
   );
   const missing = inputs.filter((chunk) => !chunk.embedding).length;
+  // The note as a whole, embedded once per text (reused by hash like a chunk). Without it the
+  // note is still found through its chunks and words; the next pass tries again.
+  const noteText = noteEmbeddingText(parsed.title, parsed.body);
+  const noteHash = sha256(noteText);
+  let noteEmbedding = (await deps.store.noteEmbeddingsByHash([noteHash])).get(noteHash);
+  if (!noteEmbedding && deps.embedder) {
+    const vector = await deps.embedder.embed(noteText, deps.signal);
+    if (vector) noteEmbedding = vectorLiteral(vector);
+  }
   await deps.store.replaceNote(
     spaceId,
     {
@@ -125,10 +136,19 @@ export async function indexNote(
       mtime,
       contentHash,
       error: null,
+      embedding: noteEmbedding,
+      embeddingHash: noteHash,
     },
     inputs,
   );
-  return { status: "indexed", chunks: inputs.length, embedded, reused, missing };
+  return {
+    status: "indexed",
+    chunks: inputs.length,
+    embedded,
+    reused,
+    missing,
+    noteVector: Boolean(noteEmbedding),
+  };
 }
 
 export interface PassStats {
@@ -140,6 +160,8 @@ export interface PassStats {
   embedded: number;
   reused: number;
   missingEmbeddings: number;
+  /** Notes indexed in this pass without their note-level vector. */
+  missingNoteVectors: number;
   errors: string[];
   ms: number;
   skipped?: "lease_held";
@@ -161,6 +183,7 @@ export async function indexVaultForSpace(
     embedded: 0,
     reused: 0,
     missingEmbeddings: 0,
+    missingNoteVectors: 0,
     errors: [],
     ms: 0,
   };
@@ -178,6 +201,7 @@ export async function indexVaultForSpace(
         stats.embedded += outcome.embedded;
         stats.reused += outcome.reused;
         stats.missingEmbeddings += outcome.missing;
+        if (outcome.noteVector === false) stats.missingNoteVectors += 1;
         if (outcome.status === "indexed" || outcome.status === "error") stats.changed += 1;
         if (outcome.error) stats.errors.push(`${file.path}: ${outcome.error}`);
       } catch (error) {
@@ -289,6 +313,7 @@ export async function runKnowledgeIndexPass(deps: KnowledgeIndexerDeps): Promise
       "knowledge.embedded": stats.embedded,
       "knowledge.reused": stats.reused,
       "knowledge.missing_embeddings": stats.missingEmbeddings,
+      "knowledge.missing_note_vectors": stats.missingNoteVectors,
       "knowledge.errors": stats.errors.length,
       "knowledge.error_list": stats.errors.slice(0, 5),
       "knowledge.ms": stats.ms,
