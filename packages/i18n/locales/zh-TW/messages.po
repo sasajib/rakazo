@@ -38,11 +38,6 @@ msgstr "{0, plural, one {已獲得 # 個月免費} other {已獲得 # 個月免�
 msgid "{0, plural, one {# free month} other {# free months}}"
 msgstr "{0, plural, other {# 個月免費使用期}}"
 
-#. placeholder {0}: item.queuedHelpers
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "{0, plural, one {# helper waiting} other {# helpers waiting}}"
-msgstr ""
-
 #. placeholder {0}: images.length
 #: apps/mobile/components/media/image-attachment-deck.tsx
 msgid "{0, plural, one {# image} other {# images}}"
@@ -101,16 +96,6 @@ msgstr "{0}（最多 {ATTACHMENT_MAX_COUNT} 個附件）"
 msgid "{0} (over {1})"
 msgstr "{0}（超過 {1}）"
 
-#. placeholder {0}: label[option]
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "{0} (recommended)"
-msgstr ""
-
-#. placeholder {0}: counts.additions
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "{0} added"
-msgstr ""
-
 #. placeholder {0}: block.name
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "{0} connection"
@@ -167,27 +152,10 @@ msgstr "剩餘 {0}"
 msgid "{0} MB"
 msgstr "{0} MB"
 
-#. placeholder {0}: shown.budget.minutes
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "{0} minutes"
-msgstr ""
-
-#. placeholder {0}: status.notes
-#. placeholder {1}: status.chunks
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "{0} notes, {1} sections indexed"
-msgstr ""
-
 #. placeholder {0}: recurrence.count
 #: apps/mobile/lib/personal-calendar/device-calendar.ts
 msgid "{0} occurrences"
 msgstr "{0} 次"
-
-#. placeholder {0}: row.approvals
-#. placeholder {1}: row.threshold
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "{0} of {1} approvals"
-msgstr ""
 
 #. placeholder {0}: usd(media.leftCents / 100)
 #. placeholder {1}: usd(media.limitCents / 100)
@@ -200,56 +168,10 @@ msgstr "剩餘 {0}（共 {1}）"
 msgid "{0} rollup hours"
 msgstr "{0} 彙整時數"
 
-#. placeholder {0}: counts.running
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "{0} running"
-msgstr ""
-
-#. placeholder {0}: shown.budget.runs
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "{0} runs"
-msgstr ""
-
-#. placeholder {0}: shown.spent.runs
-#. placeholder {1}: Math.round(shown.spent.minutes)
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "{0} runs · {1} minutes"
-msgstr ""
-
-#. placeholder {0}: note.chunks
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "{0} sections"
-msgstr ""
-
-#. placeholder {0}: note.missingEmbeddings
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "{0} sections wait for the embedding service"
-msgstr ""
-
-#. placeholder {0}: status.missingEmbeddings
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "{0} sections wait for the embedding service and are found by words until then."
-msgstr ""
-
 #. placeholder {0}: parts.amount
 #: apps/web/src/components/messages/ArtifactFileCard.tsx
 msgid "{0} TB"
 msgstr "{0} TB"
-
-#. placeholder {0}: counts.waiting
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "{0} waiting"
-msgstr ""
-
-#. placeholder {0}: counts.questions
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "{0} waiting on you"
-msgstr ""
-
-#. placeholder {0}: item.title
-#: apps/mobile/app/work.tsx
-msgid "{0}, {stateText}, {agent}"
-msgstr ""
 
 #. placeholder {0}: schedule(routine.crons)
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
@@ -388,10 +310,6 @@ msgstr "{count, plural, other {# 個技能}}"
 msgid "{count, plural, one {Switch # bot to the space default?} other {Switch # bots to the space default?}}"
 msgstr "{count, plural, other {要將 # 個機器人切換為空間預設模型嗎？}}"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "{count} added"
-msgstr ""
-
 #: apps/mobile/components/thread/thread-list-controls.tsx
 msgid "{count} agents working"
 msgstr "{count} 個代理程式正在工作"
@@ -432,21 +350,9 @@ msgstr "{count} 個需要處理"
 msgid "{count} on"
 msgstr "{count} 個已開啟"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "{count} running"
-msgstr ""
-
 #: apps/mobile/components/inbox/unread-jump-overlay.tsx
 msgid "{count} unread"
 msgstr "{count} 條未讀"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "{count} waiting"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "{count} waiting on you"
-msgstr ""
 
 #: packages/i18n/src/billing.ts
 msgid "{count} weeks"
@@ -644,10 +550,6 @@ msgstr "{names} 及另外 {more} 項可能會停止，直到你重新連線。"
 #: packages/i18n/src/model-disconnect.ts
 msgid "{names} may stop until you reconnect."
 msgstr "{names} 可能會停止，直到你重新連線。"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "{option} (recommended)"
-msgstr ""
 
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "{owner}'s {peer} wants to connect to {agent}"
@@ -890,17 +792,6 @@ msgstr "{variable} 已被保留。請選擇其他名稱。"
 msgid "{vcpus} vCPU, {memoryGb} GB, {hours} computer hours a month"
 msgstr "{vcpus} vCPU、{memoryGb} GB、每月 {hours} 小時電腦時數"
 
-#. placeholder {0}: row.approvals
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "{who} runs it without asking (approved {0} times)"
-msgstr ""
-
-#. placeholder {0}: row.approvals
-#. placeholder {1}: row.threshold
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "{who}: approved {0} of {1} times"
-msgstr ""
-
 #. placeholder {0}: mention.name
 #: apps/web/src/pages/shell/composer/composer-parts.tsx
 msgid "@{0}"
@@ -1017,11 +908,6 @@ msgstr "**星期四**\n"
 msgid "/ month"
 msgstr "/ 月"
 
-#. placeholder {0}: item.position ?? 0
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "#{0}"
-msgstr ""
-
 #: apps/mobile/components/integrations/connected-apps.tsx
 msgid "1 connector"
 msgstr "1 個連接器"
@@ -1068,18 +954,6 @@ msgstr "什麼都做一點"
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "A command's output"
 msgstr "命令的輸出"
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "A first version was built before you approved this brief. Take it as a draft: approve to go on from it, or edit to say what must change."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "A first version was built before you approved this brief. Take it as a draft: approve to go on from it, or say what must change in the chat."
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "a helper"
-msgstr ""
 
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
@@ -1210,11 +1084,6 @@ msgstr "動態"
 #: apps/web/src/pages/settings/OrganizationSettingsPanel.tsx
 msgid "Activity log"
 msgstr "活動紀錄"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Adapt"
-msgstr ""
 
 #: apps/mobile/app/(settings)/plugin.tsx
 #: apps/mobile/app/page-share.tsx
@@ -1419,19 +1288,6 @@ msgstr "新增伺服器網址"
 msgid "Add skills"
 msgstr "新增技能"
 
-#: apps/mobile/components/composer/thread-composer.tsx
-#: apps/web/src/pages/shell/composer/composer-parts.tsx
-msgid "Add to queue"
-msgstr ""
-
-#: apps/mobile/components/composer/thread-composer.tsx
-msgid "Add to queue runs it after the current work."
-msgstr ""
-
-#: apps/web/src/pages/shell/composer/composer-parts.tsx
-msgid "Add to queue: runs after the current work (Alt+Enter)"
-msgstr ""
-
 #: apps/web/src/components/teach/SkillDraftCard.tsx
 msgid "Add to routine"
 msgstr "加入例行任務"
@@ -1444,11 +1300,6 @@ msgstr "新增觸發器"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Add workspace"
 msgstr "新增工作區"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "added"
-msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -1516,14 +1367,6 @@ msgstr "進階"
 msgid "Advanced..."
 msgstr "進階..."
 
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "After a correction or a lesson, it proposes a skill in the chat for you to keep, edit or discard."
-msgstr ""
-
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "After a correction or a lesson, it saves the skill and tells you in the chat. It still asks before changing a skill you wrote."
-msgstr ""
-
 #: apps/mobile/components/thread/thread-list-controls.tsx
 msgid "Agent"
 msgstr "代理程式"
@@ -1535,10 +1378,6 @@ msgstr "其他應用程式中的代理程式"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Agent messages"
 msgstr "代理程式訊息"
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "agents may only read"
-msgstr ""
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
@@ -1565,10 +1404,6 @@ msgstr "全部 {credit} 都用於模型用量。"
 msgid "All {price} goes to model usage."
 msgstr "{price} 全數用於模型使用。"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "All agents"
-msgstr ""
-
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
@@ -1591,15 +1426,6 @@ msgstr "所有檔案"
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "All models"
 msgstr "所有模型"
-
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
-msgid "All skills"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "All slots are busy: it is now next in line."
-msgstr ""
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -1645,7 +1471,6 @@ msgstr "允許跨空間機器人通訊"
 msgid "Allow in this space"
 msgstr "在此空間允許"
 
-#: apps/mobile/lib/calls/livekit-call-session.ts
 #: apps/mobile/lib/voice/voice-clip.ts
 msgid "Allow microphone access to call a bot."
 msgstr "請允許使用麥克風，以便與機器人通話。"
@@ -1691,15 +1516,6 @@ msgstr "已允許一次"
 msgid "Already connected"
 msgstr "已連結"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Already decided (covers this)"
-msgstr ""
-
-#. placeholder {0}: shown.reliesOn.map((item) => item.title).join(" · ")
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "Already decided: {0}"
-msgstr ""
-
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Already have an account?"
@@ -1709,10 +1525,6 @@ msgstr "已有帳號？"
 #: packages/i18n/src/vault.ts
 msgid "Already saved"
 msgstr "已儲存過"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Already started"
-msgstr ""
 
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -1752,7 +1564,6 @@ msgstr "一律允許"
 
 #: apps/mobile/app/(settings)/approvals.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Always ask"
 msgstr "一律詢問"
 
@@ -1765,15 +1576,6 @@ msgstr "一律開啟 {site}"
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 msgid "Amount"
 msgstr "金額"
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "an agent"
-msgstr ""
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "An agent that is gone"
-msgstr ""
 
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "An external memory service for storing and recalling context across chats."
@@ -1936,20 +1738,13 @@ msgstr "外觀"
 msgid "Appearance: {label}"
 msgstr "外觀：{label}"
 
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Applied."
-msgstr ""
-
 #: apps/mobile/app/(settings)/computers.tsx
 #: apps/web/src/components/computers/CloudComputerSizes.tsx
 msgid "Applies on its next start."
 msgstr "下次啟動時生效。"
 
 #: apps/mobile/components/cards/AskActions.tsx
-#: apps/mobile/components/cards/BriefCard.tsx
 #: apps/web/src/components/messages/AskCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
 msgid "Apply"
 msgstr "套用"
 
@@ -1974,16 +1769,8 @@ msgstr "核准模型"
 msgid "Approvals"
 msgstr "核准"
 
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Approvals before a workflow runs without asking"
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
 #: apps/mobile/components/cards/McpApprovalCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-#: apps/web/src/components/messages/PlanCard.tsx
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
-#: apps/web/src/pages/settings/BriefsSection.tsx
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Approve"
 msgstr "核准"
@@ -2007,15 +1794,6 @@ msgstr "核准此伺服器，讓代理程式使用它的工具。"
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Approved"
 msgstr "已核准"
-
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Approved {via}."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Approved and locked by you."
-msgstr ""
 
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Approving…"
@@ -2066,7 +1844,6 @@ msgstr "成品"
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
 #: apps/web/src/pages/plugins/tool-permissions.tsx
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
 msgid "Ask"
 msgstr "詢問"
 
@@ -2080,10 +1857,6 @@ msgstr "請機器人修改"
 msgid "Ask first"
 msgstr "先詢問"
 
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Ask in your own words…"
-msgstr ""
-
 #: apps/web/src/components/pages/PageAppButton.tsx
 msgid "Ask the bot questions"
 msgstr "向機器人提問"
@@ -2091,10 +1864,6 @@ msgstr "向機器人提問"
 #: apps/mobile/app/routines.tsx
 msgid "Ask this Bot in chat to set up a routine."
 msgstr "在聊天中請此機器人設定一個例行任務。"
-
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Ask until trusted"
-msgstr ""
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
@@ -2173,7 +1942,6 @@ msgstr "授權此伺服器，讓代理程式使用它的工具。接著會開啟
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
 msgid "Auto"
 msgstr "自動"
 
@@ -2241,7 +2009,6 @@ msgstr "頭像工作室"
 #: apps/web/src/pages/shell/bots/bot-panel.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 #: apps/web/src/pages/space/Board.tsx
-#: apps/web/src/pages/space/Work.tsx
 msgid "Back"
 msgstr "返回"
 
@@ -2315,15 +2082,6 @@ msgstr "Bearer 權杖"
 #: apps/mobile/app/(settings)/mcp-server.tsx
 msgid "Bearer token (optional)"
 msgstr "Bearer 權杖（選填）"
-
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Before it hands work to another agent it shows you a plan card; approve it on the card or say \"yes\" (also on a call), or say what to change."
-msgstr ""
-
-#. placeholder {0}: settings.threshold
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Before it hands work to another agent it shows you a plan card. A known workflow you approved as proposed {0} times runs without asking; it still posts the plan. Asking for changes starts the count again."
-msgstr ""
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
@@ -2521,35 +2279,6 @@ msgstr "領結"
 msgid "Brain label"
 msgstr "大腦標籤"
 
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "Brand kit"
-msgstr ""
-
-#. placeholder {0}: shown.title
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Brand kit: {0}"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Brief for the merged task (optional)"
-msgstr ""
-
-#. placeholder {0}: shown.title
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Brief: {0}"
-msgstr ""
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "Briefs"
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Bring back"
-msgstr ""
-
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 msgid "Browse"
@@ -2560,27 +2289,12 @@ msgstr "瀏覽"
 msgid "Browse MCP servers"
 msgstr "瀏覽 MCP 伺服器"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "budget"
-msgstr ""
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Budget"
-msgstr ""
-
-#. placeholder {0}: shown.title
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Budget spent: {0}"
-msgstr ""
-
 #: apps/mobile/components/cards/feedback-receipt-card.tsx
 #: apps/web/src/pages/shell/chat/message-view.tsx
 msgid "Bug report sent"
 msgstr "錯誤回報已送出"
 
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Built-in"
 msgstr "內建"
@@ -2589,10 +2303,6 @@ msgstr "內建"
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "Button “{button}” · read from the page, not checked"
 msgstr "按鈕「{button}」· 讀取自頁面，未核實"
-
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "by voice"
-msgstr ""
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Cached"
@@ -2707,10 +2417,8 @@ msgstr "無法讀取影像"
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/server.tsx
 #: apps/mobile/app/space-members.tsx
-#: apps/mobile/app/work.tsx
 #: apps/mobile/components/bots/profile-edit-dialog.tsx
 #: apps/mobile/components/cards/AskActions.tsx
-#: apps/mobile/components/composer/thread-composer.tsx
 #: apps/mobile/components/computers/computer-home-versions.tsx
 #: apps/mobile/components/computers/computer-maintenance-actions.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
@@ -2722,7 +2430,6 @@ msgstr "無法讀取影像"
 #: apps/mobile/components/settings/space-bots-model.tsx
 #: apps/mobile/components/thread/failed-send-bubble.tsx
 #: apps/mobile/components/thread/message-row.tsx
-#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/thread/quote-sheet.tsx
 #: apps/mobile/components/thread/selection-bar.tsx
 #: apps/mobile/components/ui/name-dialog-compose.tsx
@@ -2744,9 +2451,7 @@ msgstr "無法讀取影像"
 #: apps/web/src/components/ConfirmDialog.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/messages/AskCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
 #: apps/web/src/components/messages/markdown-link-prompt.tsx
-#: apps/web/src/components/messages/PlanCard.tsx
 #: apps/web/src/components/pages/PageAppButton.tsx
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
@@ -2758,7 +2463,6 @@ msgstr "無法讀取影像"
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 #: apps/web/src/pages/settings/PaymentWalletSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/create-bot-dialog.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
@@ -2773,10 +2477,6 @@ msgstr "取消語音輸入"
 #: apps/web/src/components/spaces/OrganizationMembersSettings.tsx
 msgid "Cancel invitation"
 msgstr "取消邀請"
-
-#: apps/web/src/pages/shell/chat/teaching-bar.tsx
-msgid "Cancel lesson"
-msgstr ""
 
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Cancel new group"
@@ -2845,10 +2545,6 @@ msgstr "卡片"
 msgid "Category"
 msgstr "類別"
 
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Change"
-msgstr ""
-
 #. placeholder {0}: titles[role]
 #: apps/web/src/pages/model-settings/media-model-settings.tsx
 msgid "Change {0}"
@@ -2886,12 +2582,6 @@ msgstr "變更方案"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Change server"
 msgstr "更換伺服器"
-
-#. placeholder {0}: when(note.mtime)
-#. placeholder {1}: when(note.indexedAt)
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "changed {0} · indexed {1}"
-msgstr ""
 
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 msgid "Changing…"
@@ -3188,10 +2878,6 @@ msgstr "關閉聊天整理"
 msgid "Close computer"
 msgstr "關閉電腦"
 
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Close editor"
-msgstr ""
-
 #: apps/mobile/components/media/image-artifact-viewer.tsx
 msgid "Close image"
 msgstr "關閉圖片"
@@ -3456,10 +3142,6 @@ msgstr "確認密碼"
 msgid "Confirm removal"
 msgstr "確認移除"
 
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Confirm the plan before handing work on"
-msgstr ""
-
 #: apps/mobile/app/(settings)/integrations.tsx
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/app/(settings)/plugin.tsx
@@ -3624,7 +3306,6 @@ msgid "Connecting to the screen…"
 msgstr "正在連線至畫面…"
 
 #: apps/mobile/app/(settings)/plugin.tsx
-#: apps/mobile/lib/calls/livekit-call-session.ts
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
@@ -3702,11 +3383,6 @@ msgstr "上下文長度限制"
 msgid "Continue"
 msgstr "繼續"
 
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Continue (same budget again)"
-msgstr ""
-
 #: apps/mobile/components/computers/computer-update-progress.tsx
 #: apps/web/src/components/computers/ComputerUpdateProgress.tsx
 msgid "Continue in Background"
@@ -3715,11 +3391,6 @@ msgstr "在背景繼續"
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Continue to checkout"
 msgstr "繼續結帳"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Continue unchanged"
-msgstr ""
 
 #. placeholder {0}: provider.name
 #: apps/web/src/components/account/SocialSignInButtons.tsx
@@ -3739,11 +3410,6 @@ msgstr "透過電子郵件繼續"
 #: apps/web/src/components/account/SocialSignInButtons.tsx
 msgid "Continue with passkey"
 msgstr "透過通行金鑰繼續"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Continued with the same budget once more."
-msgstr ""
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Control"
@@ -3918,10 +3584,6 @@ msgstr "無法附加檔案"
 msgid "Could not authorize this app"
 msgstr "無法授權此應用程式"
 
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Could not be saved."
-msgstr ""
-
 #: apps/mobile/app/(settings)/organization-members.tsx
 msgid "Could not cancel invitation"
 msgstr "無法取消邀請"
@@ -3958,15 +3620,6 @@ msgstr "無法變更角色"
 #: apps/web/src/pages/shell/composer/composer-model-picker.tsx
 msgid "Could not change the model"
 msgstr "無法變更模型"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Could not change the queue"
-msgstr ""
-
-#: apps/mobile/app/work.tsx
-msgid "Could not change the work"
-msgstr ""
 
 #: apps/mobile/components/settings/space-availability.tsx
 #: apps/web/src/components/integrations/space-availability.tsx
@@ -4260,10 +3913,6 @@ msgstr "無法匯出紀錄。"
 #: apps/mobile/lib/auth/use-subscription-sign-in.ts
 msgid "Could not finish sign-in"
 msgstr "無法完成登入"
-
-#: apps/web/src/pages/shell/chat/teaching-bar.tsx
-msgid "Could not finish the lesson"
-msgstr ""
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Could not grant access"
@@ -4763,10 +4412,6 @@ msgstr "無法撤銷連線授權"
 msgid "Could not revoke grant"
 msgstr "無法撤銷授權"
 
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Could not revoke the trust"
-msgstr ""
-
 #: apps/mobile/app/routine.tsx
 #: apps/web/src/pages/shell/use-routine-editor.ts
 msgid "Could not run routine"
@@ -4793,10 +4438,6 @@ msgstr "無法儲存"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not save {0}"
 msgstr "無法儲存 {0}"
-
-#: apps/web/src/components/teach/SkillDraftCard.tsx
-msgid "Could not save as a skill"
-msgstr ""
 
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
 msgid "Could not save Auto Review"
@@ -4891,14 +4532,6 @@ msgstr "無法儲存憑證"
 msgid "Could not save the default space"
 msgstr "無法儲存預設空間"
 
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "Could not save the learning setting"
-msgstr ""
-
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Could not save the plan setting"
-msgstr ""
-
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the previous server session"
 msgstr "無法儲存上一個伺服器的工作階段"
@@ -4906,14 +4539,6 @@ msgstr "無法儲存上一個伺服器的工作階段"
 #: apps/mobile/lib/api/api-server.ts
 msgid "Could not save the server URL"
 msgstr "無法儲存伺服器網址"
-
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Could not save the skill"
-msgstr ""
-
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
-msgid "Could not save the skills"
-msgstr ""
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "Could not save this choice"
@@ -4945,13 +4570,6 @@ msgstr "無法傳送重設郵件"
 #: apps/web/src/lib/calls/call-session.ts
 msgid "Could not send that"
 msgstr "無法傳送"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Could not send your decision"
-msgstr ""
 
 #: apps/mobile/components/media/audio-attachment.tsx
 msgid "Could not share file"
@@ -5025,14 +4643,8 @@ msgid "Could not start teaching"
 msgstr "無法開始教學"
 
 #: apps/mobile/lib/thread/thread-voice.ts
-#: apps/web/src/lib/calls/livekit-call-session.ts
 msgid "Could not start the call"
 msgstr "無法開始通話"
-
-#: apps/mobile/lib/calls/livekit-call-session.ts
-#: apps/mobile/lib/calls/voice-agent.ts
-msgid "Could not start the call."
-msgstr ""
 
 #: apps/mobile/components/cards/AskActions.tsx
 msgid "Could not submit answer"
@@ -5503,10 +5115,8 @@ msgstr "已拒絕"
 msgid "Default"
 msgstr "預設"
 
-#. placeholder {0}: modeLabel(settings.defaultMode ?? "until_trusted")
 #. placeholder {0}: thinkingLevelLabel(defaultThinkingLevel)
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Default ({0})"
 msgstr "預設（{0}）"
 
@@ -5820,17 +5430,6 @@ msgstr "你是指 <0>{emailSuggestion}</0> 嗎？"
 msgid "Didn't catch that."
 msgstr "沒聽清楚。"
 
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Direction changed"
-msgstr ""
-
-#. placeholder {0}: shown.title
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Directions: {0}"
-msgstr ""
-
 #: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
 msgid "Disable a tool"
 msgstr "停用工具"
@@ -5847,7 +5446,6 @@ msgstr "已停用例行任務「{name}」"
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
 #: apps/web/src/components/messages/OutgoingDraftCard.tsx
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Discard"
@@ -5869,10 +5467,6 @@ msgstr "要捨棄未儲存的變更嗎？"
 #: apps/web/src/components/messages/OutgoingDraftCard.tsx
 msgid "Discarded"
 msgstr "已捨棄"
-
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Discarded."
-msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/app/(settings)/model-connection.tsx
@@ -5993,7 +5587,6 @@ msgstr "還沒有帳號？"
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/bot-settings.tsx
-#: apps/mobile/app/work.tsx
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/mobile/components/cards/ImportSetupCard.tsx
 #: apps/mobile/components/messages/select-text-sheet.tsx
@@ -6009,22 +5602,10 @@ msgstr "還沒有帳號？"
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
 #: apps/web/src/pages/shell/bots/grok-bot-picker.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
-#: apps/web/src/pages/shell/chat/transcript.tsx
 #: apps/web/src/pages/space/ticket-status.ts
-#: apps/web/src/pages/space/Work.tsx
 #: packages/i18n/src/activity.ts
 msgid "Done"
 msgstr "完成"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Done means"
-msgstr ""
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Done, not reported"
-msgstr ""
 
 #: apps/mobile/components/computers/computer-keyboard-bar.tsx
 msgid "Down"
@@ -6079,22 +5660,6 @@ msgstr "技能草稿"
 msgid "Drag, drop, or paste an image"
 msgstr "拖放或貼上圖片"
 
-#: apps/mobile/app/work.tsx
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Drop"
-msgstr ""
-
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Drop here to run it last"
-msgstr ""
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Dropped"
-msgstr ""
-
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Duplicate"
@@ -6111,23 +5676,15 @@ msgstr "較早版本"
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/app/bot-profile.tsx
 #: apps/mobile/components/cards/AskActions.tsx
-#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/billing/SpendingLimitSettings.tsx
 #: apps/web/src/components/messages/AskCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Edit"
 msgstr "編輯"
-
-#. placeholder {0}: item.title
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Edit \"{0}\""
-msgstr ""
 
 #: apps/mobile/app/bot-settings.tsx
 msgid "Edit avatar"
@@ -6149,21 +5706,6 @@ msgstr "編輯資料"
 #: apps/mobile/app/routine.tsx
 msgid "Edit routine"
 msgstr "編輯例行任務"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Edit the queued request"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "edited"
-msgstr ""
-
-#: apps/mobile/components/thread/message-row.tsx
-#: apps/web/src/pages/shell/chat/message-view.tsx
-msgid "Edited in the queue: the task runs the edited text"
-msgstr ""
 
 #: apps/mobile/app/(settings)/organization-members.tsx
 #: apps/mobile/app/bot-profile.tsx
@@ -6344,10 +5886,6 @@ msgstr "每 {n} {unit}"
 msgid "Every {n} hours at :{minute}"
 msgstr "每 {n} 小時 {minute} 分"
 
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "Every agent always follows this skill (new agents too)"
-msgstr ""
-
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
 msgstr "此空間中的每個機器人都會讀取並更新這些筆記。"
@@ -6387,10 +5925,6 @@ msgstr "這裡的每個人都能看到這個空間的聊天、機器人和記憶
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Everyone in this bot's space can read the chats it gets from {app}."
 msgstr "此機器人空間中的每個人都能閱讀它從 {app} 收到的聊天。"
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Everything"
-msgstr ""
 
 #: apps/mobile/app/new-group.tsx
 msgid "Ex: Project Falcon"
@@ -6540,10 +6074,6 @@ msgstr "要比較的欄位（選填）"
 msgid "File"
 msgstr "檔案"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "File {number}"
-msgstr ""
-
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Files or folders on the computer"
 msgstr "電腦上的檔案或資料夾"
@@ -6561,10 +6091,6 @@ msgstr "你的機器人建立的檔案，例如報告、文件和圖片，都會
 msgid "Filter bots"
 msgstr "篩選機器人"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "Filter by agent"
-msgstr ""
-
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by bot"
 msgstr "依機器人篩選"
@@ -6573,22 +6099,10 @@ msgstr "依機器人篩選"
 msgid "Filter by date"
 msgstr "依日期篩選"
 
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Filter by path or title"
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Filter by state"
-msgstr ""
-
 #: apps/mobile/app/artifacts.tsx
 #: apps/web/src/pages/space/Artifacts.tsx
 msgid "Filter by who made it"
 msgstr "依建立者篩選"
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Filter notes"
-msgstr ""
 
 #: apps/web/src/pages/shell/sidebar/shell-sidebar.tsx
 msgid "Filters"
@@ -6659,29 +6173,6 @@ msgstr "花朵"
 msgid "Focus message"
 msgstr "移至訊息欄"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "For whom"
-msgstr ""
-
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "For your information: started without waiting. Say what to change if you want it done differently."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "For your information: the agent locked this brief and is working."
-msgstr ""
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "For your information: the agent locked this brief and is working. Say what to change if you want it different."
-msgstr ""
-
-#. placeholder {0}: brief.audience
-#. placeholder {0}: shown.audience
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "For: {0}"
-msgstr ""
-
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Forgot password?"
@@ -6736,10 +6227,6 @@ msgstr "自 {0} 起"
 #: apps/web/src/pages/plugins/github-import.tsx
 msgid "From GitHub"
 msgstr "從 GitHub 新增"
-
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "From what you taught in this chat."
-msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 msgid "Full access, nothing to pay"
@@ -6825,14 +6312,6 @@ msgstr "Git 事件"
 msgid "Give a friend {weeks} weeks free"
 msgstr "送朋友 {weeks} 週免費"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "Give to another agent"
-msgstr ""
-
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Go ahead?"
-msgstr ""
-
 #: apps/web/src/pages/NotFound.tsx
 msgid "Go home"
 msgstr "返回首頁"
@@ -6840,10 +6319,6 @@ msgstr "返回首頁"
 #: apps/web/src/pages/shell/keyboard-shortcuts-dialog.tsx
 msgid "Go to bot"
 msgstr "前往機器人"
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Goal"
-msgstr ""
 
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 msgid "Grant"
@@ -7125,21 +6600,6 @@ msgstr "https://example.com/mcp"
 msgid "https://example.com/openapi.json"
 msgstr "https://example.com/openapi.json"
 
-#. placeholder {0}: shown.name
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "I learned a new skill: {0}"
-msgstr ""
-
-#. placeholder {0}: shown.name
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "I updated a skill: {0}"
-msgstr ""
-
-#. placeholder {0}: shown.name
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "I'd like to update a skill: {0}"
-msgstr ""
-
 #: apps/mobile/app/computer.tsx
 #: apps/mobile/components/cards/ComputerCard.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -7230,10 +6690,6 @@ msgstr "進行中"
 msgid "In review"
 msgstr "審查中"
 
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "in the chat"
-msgstr ""
-
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
 msgid "In the meeting"
@@ -7282,10 +6738,6 @@ msgstr "已包含"
 #: apps/web/src/components/call/VoiceChatCard.tsx
 msgid "Incoming call"
 msgstr "來電"
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "indexing is off"
-msgstr ""
 
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Input"
@@ -7456,18 +6908,10 @@ msgstr "它可以："
 msgid "It could not be opened. Try again from the sidebar."
 msgstr "無法開啟。請從側邊欄重試。"
 
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "It hands work to other agents without showing you a plan first."
-msgstr ""
-
 #: apps/web/src/components/pages/PageViewHost.tsx
 #: apps/web/src/pages/PageAppPage.tsx
 msgid "It may have been deleted, or it belongs to someone else."
 msgstr "它可能已被刪除，或屬於其他人。"
-
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "It shows you its plan as a notice and starts at once, without waiting for you. Tell it what to change afterwards if you want something different."
-msgstr ""
 
 #: apps/web/src/components/vault/VaultSettings.tsx
 msgid "Items"
@@ -7556,7 +7000,6 @@ msgstr "看板"
 
 #. Keeps the account's current timezone instead of switching
 #: apps/mobile/lib/i18n/device-timezone.ts
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
 #: apps/web/src/pages/shell/timezone-prompt.tsx
 msgid "Keep"
 msgstr "保留"
@@ -7565,27 +7008,15 @@ msgstr "保留"
 msgid "Keep inline"
 msgstr "保留在內文中"
 
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Keep it?"
-msgstr ""
-
 #: apps/mobile/lib/bots/bot-lifecycle.ts
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "Keep memories"
 msgstr "保留記憶"
 
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Keep the change?"
-msgstr ""
-
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Keep tool results whole"
 msgstr "保留完整工具結果"
-
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Kept."
-msgstr ""
 
 #: apps/web/src/components/settings/ApiKeysSettings.tsx
 msgid "Key name"
@@ -7608,10 +7039,6 @@ msgstr "金鑰"
 #: apps/mobile/app/(settings)/vault.tsx
 msgid "Kind"
 msgstr "類型"
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Knowledge vault"
-msgstr ""
 
 #: apps/mobile/components/vault/login-fields-editor.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
@@ -7658,16 +7085,6 @@ msgstr "上次檢查 {checkedAt}：有變更"
 msgid "Last check {checkedAt}: no changes"
 msgstr "上次檢查 {checkedAt}：無變更"
 
-#. placeholder {0}: when(status.lastPassAt)
-#. placeholder {1}: status.lastPassMs ?? 0
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "last indexed {0} ({1} ms)"
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Last progress {ago}"
-msgstr ""
-
 #: apps/web/src/components/account/SocialSignInButtons.tsx
 msgid "Last used"
 msgstr "上次使用"
@@ -7679,22 +7096,6 @@ msgstr "稍後"
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Learn from conversations"
 msgstr "從對話中學習"
-
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "Learn skills from how you work"
-msgstr ""
-
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "Learned by {who} from your lesson on {when}"
-msgstr ""
-
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "Learned by {who} from your work on {when}"
-msgstr ""
-
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "Learning"
-msgstr ""
 
 #: apps/mobile/app/(settings)/messaging.tsx
 #: apps/mobile/app/space-members.tsx
@@ -7711,11 +7112,6 @@ msgstr "要退出 {0} 嗎？"
 #: apps/mobile/app/space-members.tsx
 msgid "Leave {name}?"
 msgstr "要離開 {name} 嗎？"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Leave empty and the requests are combined for you, keeping every requirement"
-msgstr ""
 
 #: apps/mobile/app/meetings.tsx
 #: apps/web/src/pages/shell/meetings/meetings-dialog.tsx
@@ -7926,18 +7322,6 @@ msgstr "本機存取權限允許機器人無需詢問就執行命令。請勿在
 msgid "Local computer access requires the latest desktop app."
 msgstr "存取本機電腦需要最新版桌面應用程式。"
 
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "Locked"
-msgstr ""
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "locked by the agent"
-msgstr ""
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "locked by you"
-msgstr ""
-
 #: apps/web/src/components/account/AccountMenu.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 msgid "Log out"
@@ -7956,14 +7340,6 @@ msgstr "登入資訊"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Logins and keys your bots can use."
 msgstr "你的機器人可使用的登入資訊和金鑰。"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Long press for actions"
-msgstr ""
-
-#: apps/mobile/components/composer/thread-composer.tsx
-msgid "Long press to add to the queue instead"
-msgstr ""
 
 #: apps/mobile/app/artifacts.tsx
 #: apps/mobile/components/thread/failed-send-bubble.tsx
@@ -8070,10 +7446,6 @@ msgstr "手動"
 msgid "Manual setup required"
 msgstr "需要手動設定"
 
-#: apps/web/src/pages/shell/chat/transcript.tsx
-msgid "Mark as done"
-msgstr ""
-
 #: apps/mobile/lib/inbox/inbox-swipe.ts
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Mark as Read"
@@ -8088,11 +7460,6 @@ msgstr "標為未讀"
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Mark as Unread"
 msgstr "標為未讀"
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Mark done"
-msgstr ""
 
 #: apps/web/src/components/messages/markdown-copy.tsx
 msgid "Markdown table"
@@ -8140,10 +7507,6 @@ msgstr "MCP 伺服器"
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 msgid "MCP servers"
 msgstr "MCP 伺服器"
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "meaning"
-msgstr ""
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 #: packages/i18n/src/thinking-level.ts
@@ -8244,31 +7607,6 @@ msgstr "提及 OpenClaw 功能"
 msgid "Mentions: {mentions}"
 msgstr "提及：{mentions}"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Merge"
-msgstr ""
-
-#. placeholder {0}: selectedItems.length
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Merge {0} selected"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Merge selected"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "merged"
-msgstr ""
-
-#: apps/mobile/components/thread/message-row.tsx
-#: apps/web/src/pages/shell/chat/message-view.tsx
-msgid "Merged with other queued requests into one task"
-msgstr ""
-
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
 #: apps/mobile/lib/thread/thread-message-text.ts
 #: apps/web/src/components/messages/OutgoingDraftCard.tsx
@@ -8357,13 +7695,8 @@ msgstr "訊息"
 
 #: apps/web/src/lib/calls/call-session.ts
 #: apps/web/src/lib/calls/dictation.ts
-#: apps/web/src/lib/calls/livekit-call-session.ts
 msgid "Microphone failed"
 msgstr "麥克風失敗"
-
-#: apps/mobile/lib/calls/livekit-call-session.ts
-msgid "Microphone failed."
-msgstr ""
 
 #: packages/i18n/src/thinking-level.ts
 msgid "Minimal"
@@ -8539,18 +7872,7 @@ msgstr "更多應用程式"
 msgid "Morning briefing"
 msgstr "晨間簡報"
 
-#. placeholder {0}: item.title
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Move \"{0}\" down"
-msgstr ""
-
-#. placeholder {0}: item.title
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Move \"{0}\" up"
-msgstr ""
-
 #: apps/mobile/components/models/model-role-settings.tsx
-#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Move down"
 msgstr "下移"
@@ -8572,20 +7894,9 @@ msgid "Move to"
 msgstr "移動到"
 
 #: apps/mobile/components/models/model-role-settings.tsx
-#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/web/src/pages/model-settings/ModelRoleSettings.tsx
 msgid "Move up"
 msgstr "上移"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Must have"
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Must not"
-msgstr ""
 
 #: apps/mobile/components/calls/CallCard.tsx
 #: apps/web/src/components/call/CallCard.tsx
@@ -8726,7 +8037,6 @@ msgstr "需要：{names}"
 
 #: apps/mobile/components/settings/approval-settings-rows.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Never ask"
 msgstr "永不詢問"
 
@@ -8865,26 +8175,17 @@ msgstr "新增工作項目"
 msgid "New variable"
 msgstr "新增變數"
 
-#: apps/web/src/lib/platform/client-update-fork-wiring.ts
-msgid "New version available"
-msgstr ""
-
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "Newest comments"
 msgstr "最新留言"
 
 #: apps/mobile/app/new-group.tsx
-#: apps/web/src/pages/space/Work.tsx
 msgid "Next"
 msgstr "下一步"
 
 #: apps/web/src/pages/shell/chat/image-gallery.tsx
 msgid "Next image"
 msgstr "下一張圖片"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Next in line"
-msgstr ""
 
 #: apps/web/src/pages/shell/chat/chat-find-bar.tsx
 msgid "Next match"
@@ -8919,10 +8220,6 @@ msgstr "下一個思考等級"
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Next week"
 msgstr "下週"
-
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "No agent uses this skill"
-msgstr ""
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "No AI services configured."
@@ -8964,10 +8261,6 @@ msgstr "沒有機器人"
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "No bots match"
 msgstr "沒有符合的機器人"
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "No briefs here."
-msgstr ""
 
 #: apps/mobile/lib/pages/page-review-comments.tsx
 msgid "No comments yet."
@@ -9037,10 +8330,6 @@ msgstr "還沒有訊息"
 #: apps/web/src/pages/model-settings/ModelSettingsOverlay.tsx
 msgid "No model catalog is available."
 msgstr "沒有可用的模型目錄。"
-
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "No open work was found that it affects."
-msgstr ""
 
 #: apps/web/src/pages/shell/bots/use-agent-import-source.ts
 msgid "No OpenClaw, Hermes or agent document found."
@@ -9155,10 +8444,6 @@ msgstr "所選範圍內沒有用量。"
 msgid "No website and password columns found."
 msgstr "找不到網站欄和密碼欄。"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "No work matches these filters."
-msgstr ""
-
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/mobile/app/(settings)/spending-limit.tsx
 #: apps/mobile/components/cards/ToolQuestionCard.tsx
@@ -9171,35 +8456,9 @@ msgstr ""
 msgid "None"
 msgstr "無"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "None of these, use my reference"
-msgstr ""
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "None of these: describe or link what you want instead"
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "None of these: your own reference is used."
-msgstr ""
-
 #: apps/web/src/pages/space/ticket-priority.ts
 msgid "Normal"
 msgstr "一般"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Not a change of direction"
-msgstr ""
-
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Not a change of direction: the earlier decision is back and the work carries on."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "Not a change of direction: the earlier decision is back."
-msgstr ""
 
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 msgid "Not a valid skill"
@@ -9223,10 +8482,6 @@ msgstr "尚未檢查"
 msgid "Not connected"
 msgstr "未連線"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "Not finished"
-msgstr ""
-
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 msgid "Not imported"
 msgstr "未匯入"
@@ -9239,10 +8494,6 @@ msgstr "不在 {organization} 中，只能看到此空間。"
 msgid "Not in {organizationName}. They'll only see this Space."
 msgstr "不在 {organizationName} 中，只能看到此空間。"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "Not in a workstream"
-msgstr ""
-
 #: apps/web/src/pages/shell/bots/import-status.ts
 msgid "Not in Rakazo's catalog"
 msgstr "不在 Rakazo 目錄中"
@@ -9251,10 +8502,6 @@ msgstr "不在 Rakazo 目錄中"
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Not in the plugin catalog"
 msgstr "不在外掛程式目錄中"
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "not indexed yet"
-msgstr ""
 
 #: apps/mobile/components/cards/McpApprovalCard.tsx
 #: apps/mobile/lib/auth/passkey.ts
@@ -9319,26 +8566,6 @@ msgstr "無法正常運作"
 msgid "Not working"
 msgstr "無法正常工作"
 
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Nothing in the vault matches."
-msgstr ""
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Nothing is built until you approve."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "Nothing is built until you approve. To change it, say what to change in the chat."
-msgstr ""
-
-#: apps/mobile/app/work.tsx
-msgid "Nothing is open."
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Nothing is open. Work you give your agents shows here until you are told it is done."
-msgstr ""
-
 #: apps/mobile/app/(settings)/memory.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Nothing remembered yet"
@@ -9367,14 +8594,6 @@ msgstr "通知已靜音"
 #: apps/mobile/components/bots/bot-avatar.tsx
 msgid "Notifications silenced"
 msgstr "通知已靜音"
-
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Notify (show the plan, do not wait)"
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Now"
-msgstr ""
 
 #: apps/web/src/components/vault/VaultItemDetail.tsx
 msgid "Number"
@@ -9407,7 +8626,6 @@ msgstr "OAuth 客戶端金鑰（選填）"
 msgid "OAuth connection failed"
 msgstr "OAuth 連線失敗"
 
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
 #: packages/i18n/src/thinking-level.ts
 msgid "Off"
 msgstr "關閉"
@@ -9439,10 +8657,6 @@ msgstr "依排程"
 msgid "on day {day} at {time}"
 msgstr "{day} 日 {time}"
 
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "on hold"
-msgstr ""
-
 #: packages/i18n/src/cron.ts
 msgid "on the 1st at {time}"
 msgstr "1 日 {time}"
@@ -9451,15 +8665,6 @@ msgstr "1 日 {time}"
 #: apps/web/src/components/messages/AskCard.tsx
 msgid "On the button"
 msgstr "按鈕上的金額"
-
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "on the card"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "one at a time"
-msgstr ""
 
 #: packages/i18n/src/cron.ts
 msgid "One-time"
@@ -9518,7 +8723,6 @@ msgstr "僅限自己"
 #: apps/mobile/app/(settings)/bot-template.tsx
 #: apps/mobile/app/(settings)/wallet.tsx
 #: apps/mobile/app/pages.tsx
-#: apps/mobile/app/work.tsx
 #: apps/mobile/components/cards/ImportSetupCard.tsx
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 #: apps/web/src/components/computers/ComputerCard.tsx
@@ -9527,7 +8731,6 @@ msgstr "僅限自己"
 #: apps/web/src/pages/settings/PaymentWalletSettingsPanel.tsx
 #: apps/web/src/pages/shell/bots/import-setup-card.tsx
 #: apps/web/src/pages/shell/computers/computer-panel.tsx
-#: apps/web/src/pages/space/Work.tsx
 msgid "Open"
 msgstr "開啟"
 
@@ -9559,10 +8762,6 @@ msgstr "開啟應用程式"
 #: apps/web/src/pages/shell/chat/chat-header.tsx
 msgid "Open call"
 msgstr "開啟通話"
-
-#: apps/web/src/components/call/CallCard.tsx
-msgid "Open chat"
-msgstr ""
 
 #. placeholder {0}: call.botName
 #: apps/web/src/components/call/CallCard.tsx
@@ -9600,10 +8799,6 @@ msgstr "在瀏覽器中開啟"
 msgid "Open in full window"
 msgstr "在完整視窗中開啟"
 
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Open in Skills"
-msgstr ""
-
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "Open link"
 msgstr "開啟連結"
@@ -9630,14 +8825,6 @@ msgstr "開啟 Rakazo"
 msgid "Open settings"
 msgstr "開啟設定"
 
-#: apps/web/src/components/call/CallCard.tsx
-msgid "Open the chat, for approvals and anything the bot wrote"
-msgstr ""
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Open the sketch"
-msgstr ""
-
 #: apps/mobile/lib/composer/composer-dictation.ts
 #: apps/mobile/lib/thread/thread-voice.ts
 msgid "Open Voice"
@@ -9651,10 +8838,6 @@ msgstr "開啟語音設定"
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Open work"
 msgstr "待辦"
-
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Open work this affects"
-msgstr ""
 
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "OpenAI API"
@@ -9883,18 +9066,6 @@ msgstr "此群組為你建立的頁面會顯示在這裡。"
 msgid "Pages this group builds for you appear here. Ask for a dashboard, tracker or plan to make one."
 msgstr "此群組為你建立的頁面會顯示在這裡。請它做一個儀表板、追蹤表或計畫即可建立。"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "Park"
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Parked"
-msgstr ""
-
-#: apps/web/src/pages/space/Work.tsx
-msgid "Parts with: {holders}"
-msgstr ""
-
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/account/PasskeySettings.tsx
 msgid "Passkey"
@@ -10053,12 +9224,6 @@ msgstr "照片"
 msgid "Photo library"
 msgstr "相簿"
 
-#. placeholder {0}: direction.letter
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Pick {0}"
-msgstr ""
-
 #: apps/web/src/pages/space/GroupPanel.tsx
 msgid "Pick {GROUP_MEMBER_MIN}–{GROUP_MEMBER_MAX}"
 msgstr "選擇 {GROUP_MEMBER_MIN}–{GROUP_MEMBER_MAX} 個"
@@ -10076,11 +9241,6 @@ msgstr "選擇聊天"
 msgid "Pick a tool to check"
 msgstr "選擇要檢查的工具"
 
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Picked. Production has started."
-msgstr ""
-
 #: apps/mobile/app/pages.tsx
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/lib/inbox/inbox-swipe.ts
@@ -10096,14 +9256,6 @@ msgstr "置頂"
 msgid "Pinned"
 msgstr "置頂"
 
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "Pinned skills are switched off on this server."
-msgstr ""
-
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
-msgid "Pinned: every agent follows it"
-msgstr ""
-
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
 msgid "Plain HTTP does not pair this computer. Use HTTPS, or a loopback server."
 msgstr "一般 HTTP 無法配對這台電腦。請使用 HTTPS 或本機迴路伺服器。"
@@ -10112,15 +9264,6 @@ msgstr "一般 HTTP 無法配對這台電腦。請使用 HTTPS 或本機迴路�
 #: apps/web/src/components/billing/PlanControls.tsx
 msgid "Plan"
 msgstr "方案"
-
-#. placeholder {0}: shown.title
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Plan: {0}"
-msgstr ""
-
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "Plans"
-msgstr ""
 
 #: apps/mobile/components/calls/voice-player-bar.tsx
 #: apps/mobile/components/media/audio-attachment.tsx
@@ -10137,13 +9280,11 @@ msgid "Playing…"
 msgstr "播放中…"
 
 #: apps/mobile/components/cards/AskActions.tsx
-#: apps/mobile/components/cards/BriefCard.tsx
 #: apps/mobile/components/cards/ChoiceCard.tsx
 #: apps/mobile/components/cards/McpApprovalCard.tsx
 msgid "Please try again."
 msgstr "請重試。"
 
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 #: apps/web/src/pages/space/KnowledgeSection.tsx
 msgid "Plugin"
 msgstr "外掛程式"
@@ -10191,10 +9332,6 @@ msgstr "偏好設定"
 #: packages/i18n/src/meeting.ts
 msgid "Preparing transcript…"
 msgstr "正在準備文字紀錄…"
-
-#: apps/mobile/app/work.tsx
-msgid "Press and hold an item to change it."
-msgstr ""
 
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/mobile/components/integrations/add-custom-integration.tsx
@@ -10372,11 +9509,6 @@ msgstr "讓你的機器人開始工作"
 msgid "Questions, approvals, takeover"
 msgstr "提問、核准和接管"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Queue is empty"
-msgstr ""
-
 #: packages/i18n/src/activity.ts
 msgid "Queued"
 msgstr "排隊中"
@@ -10514,12 +9646,6 @@ msgstr "最近付款"
 msgid "Recent servers"
 msgstr "最近的伺服器"
 
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "recommended"
-msgstr ""
-
 #: apps/web/src/pages/plugins/plugin-browse.tsx
 msgid "Recommended"
 msgstr "推薦"
@@ -10560,19 +9686,6 @@ msgstr "重新連線不會還原使用此連線的主模型選擇或其他選擇
 #: packages/i18n/src/model-disconnect.ts
 msgid "Reconnecting will not restore the main model choice that uses this connection."
 msgstr "重新連線不會還原使用此連線的主模型選擇。"
-
-#. placeholder {0}: shown.key
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Recorded for every agent as standing decision [{0}]."
-msgstr ""
-
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Recorded."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "Recorded. No open work was found that it affects."
-msgstr ""
 
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "Recording may have started, but the view could not refresh"
@@ -10657,12 +9770,7 @@ msgstr "使用兌換碼"
 msgid "Redirect URI"
 msgstr "重新導向 URI"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "References you gave or approved"
-msgstr ""
-
 #: apps/mobile/app/board.tsx
-#: apps/mobile/app/work.tsx
 #: apps/web/src/App.tsx
 #: apps/web/src/components/ErrorBoundary.tsx
 msgid "Refresh"
@@ -10691,7 +9799,6 @@ msgstr "區域"
 msgid "Registration is closed"
 msgstr "註冊已關閉"
 
-#: apps/web/src/components/messages/PlanCard.tsx
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Reject"
 msgstr "拒絕"
@@ -10705,15 +9812,10 @@ msgstr "拒絕 {0}"
 msgid "Rejected"
 msgstr "已拒絕"
 
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Rejected."
-msgstr ""
-
 #: apps/web/src/pages/plugins/PluginSubmissionsPanel.tsx
 msgid "Rejecting…"
 msgstr "正在拒絕…"
 
-#: apps/web/src/lib/platform/client-update-fork-wiring.ts
 #: apps/web/src/lib/platform/client-update.ts
 #: apps/web/src/pages/shell/bots/instruction-settings.tsx
 msgid "Reload"
@@ -10753,11 +9855,6 @@ msgstr "遠端 MCP 伺服器"
 #: apps/web/src/pages/space/ScratchpadSection.tsx
 msgid "Remove"
 msgstr "移除"
-
-#. placeholder {0}: item.title
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Remove \"{0}\" from the queue"
-msgstr ""
 
 #. placeholder {0}: attachment.file.name
 #. placeholder {0}: device.name
@@ -10860,10 +9957,6 @@ msgstr "移除結束日期"
 msgid "Remove from every space?"
 msgstr "從所有空間移除？"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Remove from queue"
-msgstr ""
-
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove Git event"
 msgstr "移除 Git 事件"
@@ -10911,11 +10004,6 @@ msgstr "要移除此已儲存的工作階段嗎？"
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Remove webhook"
 msgstr "移除 Webhook"
-
-#: apps/mobile/components/thread/message-row.tsx
-#: apps/web/src/pages/shell/chat/message-view.tsx
-msgid "Removed from the queue: this will not run"
-msgstr ""
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -10972,7 +10060,6 @@ msgstr "於 {day} 續訂"
 #: apps/mobile/lib/pages/page-review-comments.tsx
 #: apps/web/src/components/pages/PageReviewComments.tsx
 #: apps/web/src/pages/space/ScratchpadSection.tsx
-#: apps/web/src/pages/space/Work.tsx
 msgid "Reopen"
 msgstr "重新開啟"
 
@@ -11004,15 +10091,6 @@ msgstr "替換 API 金鑰"
 msgid "Replace key"
 msgstr "替換金鑰"
 
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Replaced by a newer plan."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Replaced by a newer version."
-msgstr ""
-
 #. placeholder {0}: block.replaces.origin
 #. placeholder {0}: initial.replacedSite
 #: apps/web/src/components/messages/SecretAskCard.tsx
@@ -11024,12 +10102,6 @@ msgstr "取代 {0} 已儲存的登入資訊"
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Replaces the login saved for {site}"
 msgstr "取代為 {site} 儲存的登入資訊"
-
-#. placeholder {0}: shown.previous
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Replaces: {0}"
-msgstr ""
 
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Replies and completed work"
@@ -11212,18 +10284,10 @@ msgstr "正在還原工作空間"
 msgid "Restoring…"
 msgstr "正在還原…"
 
-#: apps/web/src/pages/space/Work.tsx
-msgid "Result"
-msgstr ""
-
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/inbox/chat-menu-items.ios.tsx
 msgid "Resume notifications"
 msgstr "恢復通知"
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "Retire (no longer covers new work)"
-msgstr ""
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 #: apps/mobile/app/(settings)/bot-template.tsx
@@ -11305,11 +10369,6 @@ msgstr "審閱頁面"
 msgid "Reviews pull requests waiting on you"
 msgstr "審查等你處理的 pull request"
 
-#. placeholder {0}: shown.revision
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "revision {0}"
-msgstr ""
-
 #. placeholder {0}: comment.version
 #: apps/web/src/components/pages/PageReviewComments.tsx
 msgid "Revision {0}"
@@ -11321,10 +10380,8 @@ msgid "Revision {version}"
 msgstr "第 {version} 版"
 
 #: apps/mobile/app/(settings)/messaging.tsx
-#: apps/web/src/components/integrations/skill-agents-line.tsx
 #: apps/web/src/pages/auth/AdminAccessPage.tsx
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
 msgid "Revoke"
 msgstr "撤銷授權"
 
@@ -11395,11 +10452,6 @@ msgstr "第 {line} 列"
 msgid "Rules"
 msgstr "規則"
 
-#. placeholder {0}: item.title
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Run \"{0}\" now"
-msgstr ""
-
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Run at"
 msgstr "執行時間"
@@ -11414,13 +10466,7 @@ msgstr "執行紀錄"
 msgid "Run in the chat"
 msgstr "在聊天中執行"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Run my tasks one at a time, in order"
-msgstr ""
-
 #: apps/mobile/app/routine.tsx
-#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Run now"
 msgstr "立即執行"
@@ -11429,10 +10475,8 @@ msgstr "立即執行"
 msgid "Run time must be in the future."
 msgstr "執行時間必須是將來的時間。"
 
-#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/CloudAgentCard.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
 msgid "running"
 msgstr "執行中"
 
@@ -11451,11 +10495,6 @@ msgstr "正在執行 {name}…"
 #: apps/web/src/pages/shell/chat/transcript.tsx
 msgid "Running {workingRoutine}…"
 msgstr "正在執行 {workingRoutine}…"
-
-#. placeholder {0}: shown.title
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Running: {0}"
-msgstr ""
 
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "Running…"
@@ -11517,7 +10556,6 @@ msgstr "週六"
 #: apps/mobile/components/inbox/bot-organize-modal.tsx
 #: apps/mobile/components/models/model-providers.tsx
 #: apps/mobile/components/thread/ask-block.tsx
-#: apps/mobile/components/thread/queue-strip.tsx
 #: apps/mobile/components/ui/name-dialog-compose.tsx
 #: apps/mobile/components/ui/name-dialog.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
@@ -11538,7 +10576,6 @@ msgstr "週六"
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 #: apps/web/src/pages/space/Board.tsx
 #: apps/web/src/pages/space/GroupPanel.tsx
@@ -11550,19 +10587,10 @@ msgstr "儲存"
 msgid "Save access"
 msgstr "儲存存取權"
 
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Save and keep"
-msgstr ""
-
 #: apps/mobile/components/integrations/add-custom-integration.tsx
 #: apps/web/src/pages/plugins/source-form.tsx
 msgid "Save and sign in"
 msgstr "儲存並登入"
-
-#: apps/web/src/components/teach/SkillDraftCard.tsx
-#: apps/web/src/pages/shell/chat/teaching-bar.tsx
-msgid "Save as skill"
-msgstr ""
 
 #: apps/mobile/app/(settings)/memory-note.tsx
 msgid "Save mine"
@@ -11599,17 +10627,9 @@ msgstr "已儲存"
 msgid "Saved {name} locally"
 msgstr "已將 {name} 儲存在本機"
 
-#: apps/web/src/components/teach/SkillDraftCard.tsx
-msgid "Saved as skill"
-msgstr ""
-
 #: apps/web/src/components/computers/ComputerHomeVersions.tsx
 msgid "Saved at"
 msgstr "儲存時間"
-
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Saved automatically."
-msgstr ""
 
 #: apps/mobile/app/artifact.tsx
 #: apps/mobile/components/media/image-artifact-viewer.tsx
@@ -11729,7 +10749,6 @@ msgstr "螢幕未連線"
 #: apps/web/src/pages/model-settings/providers-section.tsx
 #: apps/web/src/pages/model-settings/role-model-picker.tsx
 #: apps/web/src/pages/plugins/domain-search.tsx
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
 #: apps/web/src/pages/shell/bots/bot-picker.tsx
 #: apps/web/src/pages/shell/chat/chat-model-picker.tsx
 #: apps/web/src/pages/shell/command-palette.tsx
@@ -11797,10 +10816,6 @@ msgstr "搜尋執行紀錄"
 msgid "Search skills"
 msgstr "搜尋技能"
 
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Search the vault as an agent does"
-msgstr ""
-
 #: apps/mobile/app/(settings)/approval-rule-add.tsx
 #: apps/web/src/components/settings/ApprovalRulesSettings.tsx
 msgid "Search tools"
@@ -11815,19 +10830,9 @@ msgstr "搜尋保管庫"
 msgid "Search: {0}"
 msgstr "搜尋：{0}"
 
-#. placeholder {0}: found.ms
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Searched by meaning and words in {0} ms."
-msgstr ""
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Searched by words only (the embedding service did not answer in time)."
-msgstr ""
-
 #: apps/mobile/app/search.tsx
 #: apps/web/src/pages/plugins/domain-search.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
 #: apps/web/src/pages/space/SpaceSearch.tsx
 msgid "Searching…"
 msgstr "正在搜尋…"
@@ -11871,11 +10876,6 @@ msgstr "資安與維運"
 msgid "Security code"
 msgstr "安全碼"
 
-#. placeholder {0}: item.title
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Select \"{0}\" to merge"
-msgstr ""
-
 #: apps/mobile/components/calls/VoiceChatCard.tsx
 #: apps/mobile/components/thread/message-row.tsx
 msgid "Select messages"
@@ -11884,10 +10884,6 @@ msgstr "選取訊息"
 #: apps/mobile/components/thread/message-row.tsx
 msgid "Select text"
 msgstr "選擇文字"
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Select to merge"
-msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -11934,11 +10930,6 @@ msgstr "傳送回答"
 msgid "Send as file"
 msgstr "以檔案傳送"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Send changes"
-msgstr ""
-
 #: apps/mobile/lib/settings/ai-consent.ts
 msgid "Send data to {name}?"
 msgstr "要傳送資料給 {name} 嗎？"
@@ -11947,10 +10938,6 @@ msgstr "要傳送資料給 {name} 嗎？"
 #: apps/web/src/components/account/AccountAccess.tsx
 msgid "Send deletion code"
 msgstr "傳送刪除驗證碼"
-
-#: apps/mobile/components/composer/thread-composer.tsx
-msgid "Send now"
-msgstr ""
 
 #: apps/web/src/pages/shell/composer/hold-to-talk.tsx
 msgid "Send recording"
@@ -11968,11 +10955,6 @@ msgstr "將此提示詞傳送給 {assistantName}"
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Send this prompt to your assistant"
 msgstr "將此提示詞傳送給你的助理"
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Send to the agent again"
-msgstr ""
 
 #: apps/mobile/app/(settings)/general.tsx
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
@@ -12292,7 +11274,6 @@ msgstr "登入"
 #: apps/mobile/components/settings/account-deletion.tsx
 #: apps/mobile/components/vault/confirm-identity.tsx
 #: apps/mobile/lib/auth/passkey.ts
-#: apps/mobile/lib/calls/voice-agent.ts
 #: apps/web/src/components/account/AccountAccess.tsx
 #: apps/web/src/components/account/ConfirmIdentityDialog.tsx
 #: apps/web/src/lib/auth/passkeys.ts
@@ -12427,17 +11408,12 @@ msgstr "技能 {name}"
 msgid "Skill {position}"
 msgstr "技能 {position}"
 
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Skill text"
-msgstr ""
-
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/mobile/app/(settings)/plugin.tsx
 #: apps/web/src/components/integrations/plugin-marketplace.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
 #: apps/web/src/pages/shell/use-palette-actions.ts
 msgid "Skills"
@@ -12454,11 +11430,6 @@ msgstr "跳過"
 #: apps/web/src/lib/models/localized-provider-hint.ts
 msgid "Skip or deploy key"
 msgstr "跳過或使用部署金鑰"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Skip the brief, just build"
-msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -12487,10 +11458,6 @@ msgstr "已跳過 {0}"
 #: apps/mobile/lib/thread/send/thread-attachments.ts
 msgid "Skipped {items}"
 msgstr "已跳過 {items}"
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "skipped: built without a brief"
-msgstr ""
 
 #: apps/mobile/lib/routines/routine.ts
 #: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
@@ -12610,15 +11577,6 @@ msgstr "{name} 的空間操作"
 msgid "Space created"
 msgstr "空間已建立"
 
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "Space default"
-msgstr ""
-
-#. placeholder {0}: modeLabel(spaceDefault)
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "Space default ({0})"
-msgstr ""
-
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
 msgid "Space limit reached"
@@ -12666,16 +11624,6 @@ msgstr "語音模型"
 msgid "Spending limit"
 msgstr "支出上限"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Spent so far"
-msgstr ""
-
-#. placeholder {0}: shown.spent.runs
-#. placeholder {1}: Math.round(shown.spent.minutes)
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "Spent so far: {0} runs, {1} minutes"
-msgstr ""
-
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"
 msgstr "嫩芽"
@@ -12688,18 +11636,6 @@ msgstr "單一登入"
 #: packages/i18n/src/user-error.ts
 msgid "SSO is temporarily unavailable. Try again."
 msgstr "SSO 暫時不可用，請重試。"
-
-#. placeholder {0}: brief.stage
-#. placeholder {1}: brief.spent.runs
-#. placeholder {2}: Math.round(brief.spent.minutes)
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "Stage: {0} · spent {1} runs, {2} minutes"
-msgstr ""
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Stalled"
-msgstr ""
 
 #: packages/i18n/src/computer-usage.ts
 msgid "Standard"
@@ -12807,19 +11743,9 @@ msgstr "步驟"
 msgid "Stop"
 msgstr "停止"
 
-#. placeholder {0}: item.title
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Stop \"{0}\""
-msgstr ""
-
 #: apps/mobile/components/composer/dictation-bar.tsx
 msgid "Stop dictating"
 msgstr "停止聽寫"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Stop here"
-msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/meeting.ts
@@ -12838,24 +11764,10 @@ msgstr "停止示範"
 msgid "Stop the computer first."
 msgstr "請先停止電腦。"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Stop this task"
-msgstr ""
-
-#. placeholder {0}: skill.name
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
-msgid "Stop using {0}"
-msgstr ""
-
 #: apps/mobile/components/thread/special-message-card.tsx
 #: apps/web/src/components/messages/SubagentCard.tsx
 msgid "Stopped"
 msgstr "已停止"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Stopped here."
-msgstr ""
 
 #. js-lingui-explicit-id
 #: apps/web/src/lib/platform/browser-notifications.ts
@@ -12937,14 +11849,6 @@ msgstr "週日"
 #: packages/i18n/src/app-icon.ts
 msgid "Sunglasses"
 msgstr "太陽眼鏡"
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "superseded"
-msgstr ""
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "Superseded"
-msgstr ""
 
 #: apps/mobile/lib/billing/self-hosted-support.ts
 msgid "Support for $25 / month"
@@ -13047,10 +11951,6 @@ msgstr "示範任務"
 msgid "Teaching in progress. Stop teaching before sending a new message."
 msgstr "正在示範，傳送新訊息前請先停止示範。"
 
-#: apps/web/src/pages/shell/chat/teaching-bar.tsx
-msgid "Teaching: {task}"
-msgstr ""
-
 #: apps/mobile/components/computers/computer-mode-picker.tsx
 #: apps/web/src/pages/shell/bots/bot-settings-sections.tsx
 msgid "Team"
@@ -13119,11 +12019,6 @@ msgstr "這看起來不像 URL"
 msgid "That isn't a Grok Bot export. Paste the Bot's whole reply."
 msgstr "這不是 Grok Bot 的匯出內容。請貼上該 Bot 的完整回覆。"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "That item had already started, so nothing was changed."
-msgstr ""
-
 #: apps/mobile/lib/api/endpoint.ts
 msgid "That URL did not look like a Rakazo server"
 msgstr "該地址看起來不是 Rakazo 伺服器"
@@ -13170,11 +12065,6 @@ msgstr "機器人的瀏覽器會為此空間的每個人保持登入"
 msgid "The browser keeps dropping the microphone. Start dictation again to retry."
 msgstr "瀏覽器反覆中斷麥克風連線。請重新啟動語音輸入。"
 
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "The budget is spent. Continue or stop?"
-msgstr ""
-
 #: apps/web/src/components/computers/ComputerHomeVersions.tsx
 msgid "The computer gets the files from the chosen time when it next starts. Its current files stay restorable."
 msgstr "電腦下次啟動時會取得所選時間的檔案。它目前的檔案仍可還原。"
@@ -13213,10 +12103,6 @@ msgstr "擁有者可能已關閉連結或刪除了它。"
 #: packages/i18n/src/page-review.ts
 msgid "The page and selected comment are sent to draft a revision."
 msgstr "將傳送頁面和所選留言，用於草擬修訂。"
-
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "The pinned skills are longer than every prompt has room for, so agents see this one shortened. Shorten it or unpin another."
-msgstr ""
 
 #: apps/mobile/lib/cards/run-error-presentation.ts
 msgid "The provider couldn't serve the model selected for this bot."
@@ -13337,10 +12223,6 @@ msgstr "思考中…"
 #: packages/i18n/src/user-error.ts
 msgid "This account is deactivated"
 msgstr "此帳戶已停用"
-
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "This agent does not write skills on its own."
-msgstr ""
 
 #: packages/i18n/src/user-error.ts
 msgid "This app needs its own sign-in setup to connect."
@@ -13702,10 +12584,6 @@ msgstr "待新增"
 msgid "To do"
 msgstr "待辦"
 
-#: apps/web/src/pages/shell/bots/bot-learning-section.tsx
-msgid "To teach it a task, write \"Let me teach you how to …\", give the steps, then say \"save as skill\"."
-msgstr ""
-
 #: apps/mobile/lib/settings/ai-consent.ts
 msgid "To turn this off, use Withdraw all permissions in Account → AI data sharing."
 msgstr "若要關閉，請前往「帳號 → AI 資料分享」，使用「撤回所有權限」。"
@@ -13862,19 +12740,10 @@ msgstr "為防止濫用，試用期的時數較少。"
 msgid "Troubleshoot"
 msgstr "疑難排解"
 
-#. placeholder {0}: row.approvals
-#: apps/web/src/pages/shell/bots/bot-plans-section.tsx
-msgid "trusted ({0} approvals)"
-msgstr ""
-
 #: apps/mobile/app/(settings)/profile.tsx
 #: apps/web/src/components/settings/TrustedLinkSitesSettings.tsx
 msgid "Trusted sites"
 msgstr "受信任的網站"
-
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Trusted workflow: running without asking."
-msgstr ""
 
 #: apps/mobile/app/(settings)/archived-bots.tsx
 #: apps/mobile/app/computer.tsx
@@ -13921,7 +12790,6 @@ msgstr "重試"
 #: apps/mobile/app/routines.tsx
 #: apps/mobile/app/search.tsx
 #: apps/mobile/app/space-members.tsx
-#: apps/mobile/app/work.tsx
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/mobile/components/inbox/organization-menu.tsx
 #: apps/mobile/components/media/attachment-file.tsx
@@ -13991,13 +12859,8 @@ msgstr "無法使用的組織模型"
 
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/web/src/components/messages/AskCard.tsx
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
 msgid "Undo"
 msgstr "復原"
-
-#: apps/web/src/components/messages/LearnedSkillCard.tsx
-msgid "Undone."
-msgstr ""
 
 #: apps/mobile/components/integrations/integration-detail.tsx
 #: apps/web/src/pages/plugins/connector-detail.tsx
@@ -14039,10 +12902,6 @@ msgstr "未讀"
 msgid "Unread"
 msgstr "未讀"
 
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Unselect"
-msgstr ""
-
 #: apps/mobile/lib/thread/send/unsent-send-warning.ts
 msgid "Unsent messages"
 msgstr "未傳送訊息"
@@ -14068,11 +12927,6 @@ msgstr "不支援的檔案類型：{0}"
 #: apps/web/src/pages/routines/RoutineList.tsx
 msgid "until {end}"
 msgstr "直到 {end}"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/DirectionChangeCard.tsx
-msgid "Until you apply this, only the expensive and outward steps of the listed work wait. Nothing is cancelled."
-msgstr ""
 
 #: apps/mobile/app/meeting-calendar.tsx
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
@@ -14148,10 +13002,6 @@ msgstr "請更新你的伺服器以匯入登入資訊。"
 msgid "Update your server to use AI data sharing in this mobile version."
 msgstr "請更新伺服器，以在此手機版本中使用 AI 資料分享功能。"
 
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "updated {patches} times since"
-msgstr ""
-
 #: apps/mobile/lib/pages/page-card.tsx
 msgid "Updated below"
 msgstr "已在下方更新"
@@ -14218,9 +13068,7 @@ msgstr "用量趨勢"
 
 #. Switches the saved timezone to this device's, e.g. 'Use Pacific/Auckland'
 #. placeholder {0}: deviceTimezone.replaceAll("_", " ")
-#. placeholder {0}: skill.name
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
-#: apps/web/src/pages/shell/bots/bot-skills-section.tsx
 msgid "Use {0}"
 msgstr "使用 {0}"
 
@@ -14347,10 +13195,6 @@ msgstr "{0}使用過"
 msgid "Used {when} by {bot}"
 msgstr "{bot} {when}使用過"
 
-#: apps/web/src/components/integrations/skill-agents-line.tsx
-msgid "Used by: {names}"
-msgstr ""
-
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "User peer"
 msgstr "使用者對端"
@@ -14447,11 +13291,6 @@ msgstr "正在驗證…"
 msgid "Version"
 msgstr "版本"
 
-#. placeholder {0}: shown.version
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "version {0}"
-msgstr ""
-
 #: apps/mobile/app/artifact.tsx
 msgid "Versions"
 msgstr "版本"
@@ -14518,14 +13357,6 @@ msgstr "等待獲准進入"
 msgid "Waiting for this bot’s response."
 msgstr "正在等待這個機器人的回覆。"
 
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "waiting for you"
-msgstr ""
-
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "Waiting for you"
-msgstr ""
-
 #: apps/web/src/components/models/SubscriptionSignInSteps.tsx
 msgid "Waiting for you to sign in"
 msgstr "正在等待你登入"
@@ -14537,22 +13368,6 @@ msgstr "正在等待你登入。驗證碼約 {minutes} 分鐘後過期。"
 #: apps/web/src/lib/chat/roster-status.ts
 msgid "Waiting in line…"
 msgstr "排隊等候…"
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Waiting on an agent"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "waiting on you"
-msgstr ""
-
-#: apps/mobile/app/work.tsx
-#: apps/web/src/pages/space/Work.tsx
-msgid "Waiting on you"
-msgstr ""
 
 #: apps/mobile/app/(settings)/voice.tsx
 msgid "Waiting sound"
@@ -14648,17 +13463,9 @@ msgstr "你想讓我先做什麼？"
 msgid "What it remembers"
 msgstr "它記得的內容"
 
-#: apps/web/src/pages/settings/BriefsSection.tsx
-msgid "What larger work must be, agreed before it is built. A brief you locked, and above all a brand kit, covers later similar work, so you are not asked again."
-msgstr ""
-
 #: apps/web/src/components/teach/TeachComputerOverlay.tsx
 msgid "What result will you demonstrate?"
 msgstr "你要示範什麼結果？"
-
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "What should change in this brief?"
-msgstr ""
 
 #: apps/web/src/pages/routines/RoutineEditor.tsx
 msgid "What should this routine do each time it runs?"
@@ -14736,14 +13543,6 @@ msgstr "機器人應在哪裡執行？"
 msgid "Where your bots pay from."
 msgstr "你的機器人從哪裡付款。"
 
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "Which direction? Production starts after your pick."
-msgstr ""
-
-#: apps/mobile/components/cards/BriefCard.tsx
-msgid "Which direction? Production starts after your pick. For none of these, say what you want in the chat."
-msgstr ""
-
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Which LLMs your bots use."
 msgstr "你的機器人使用哪些 LLM。"
@@ -14783,40 +13582,14 @@ msgstr "已喚醒"
 msgid "Won't do"
 msgstr "不處理"
 
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "words"
-msgstr ""
-
-#: apps/mobile/app/_layout.tsx
-#: apps/mobile/app/(settings)/account.tsx
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/web/src/components/account/SignupSurvey.tsx
-#: apps/web/src/pages/shell/app-rail.tsx
-#: apps/web/src/pages/shell/sidebar/sidebar-footer.tsx
-#: apps/web/src/pages/space/Work.tsx
 msgid "Work"
 msgstr "工作"
 
-#: apps/web/src/pages/shell/composer/queue-strip.tsx
-msgid "Work queue"
-msgstr ""
-
-#: apps/mobile/components/thread/queue-strip.tsx
-msgid "Work queue: {summary}"
-msgstr ""
-
-#. placeholder {0}: shown.workflow.name
-#. placeholder {1}: shown.workflow.approvals
-#. placeholder {2}: shown.workflow.threshold
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "Workflow {0} · approved {1} of {2} times before it runs without asking"
-msgstr ""
-
-#: apps/mobile/app/work.tsx
 #: apps/mobile/components/bots/bot-avatar.tsx
 #: apps/mobile/components/inbox/inbox-activity.tsx
 #: apps/web/src/pages/space/ActivityList.tsx
-#: apps/web/src/pages/space/Work.tsx
 msgid "Working"
 msgstr "工作中"
 
@@ -14890,15 +13663,6 @@ msgstr "昨天"
 msgid "You"
 msgstr "你"
 
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "You asked for changes; a revised brief follows."
-msgstr ""
-
-#: apps/web/src/components/messages/PlanCard.tsx
-msgid "You asked for changes; a revised plan follows."
-msgstr ""
-
 #: apps/web/src/pages/integrations/McpOAuthCallback.tsx
 msgid "You can close this tab if it does not redirect automatically."
 msgstr "如果沒有自動重新導向，可以關閉此分頁。"
@@ -14916,11 +13680,6 @@ msgstr "你已拒絕"
 #: apps/web/src/components/spaces/InviteDialog.tsx
 msgid "You get a free month when they start their trial with a new card."
 msgstr "對方用新卡開始試用後，你將獲得一個月免費。"
-
-#: apps/mobile/components/cards/BriefCard.tsx
-#: apps/web/src/components/messages/BriefCard.tsx
-msgid "You said: skip the brief, just build."
-msgstr ""
 
 #: apps/mobile/app/paywall.tsx
 msgid "You're all set"
@@ -15011,10 +13770,6 @@ msgstr "你的模型供應商"
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Your name"
 msgstr "你的名字"
-
-#: apps/web/src/pages/settings/KnowledgeVaultSection.tsx
-msgid "Your notes folder, which every agent searches before research and adds to when a task ends. Edit the notes in Obsidian; this page only shows the index."
-msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
