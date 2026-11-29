@@ -3098,6 +3098,70 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `work-ledger/judges.ts`, `files/deliverable-judge.ts`, `runs/turn/run-open-work.ts`, `runs/routing/queue-merge.ts`):
   the body of each call moved into `scheduleJudge(...)`; `core/runs/judge-budget.ts` (defaults).
 
+### 1.53 Decision latency: the judges' model thinks, so the switch is the model (`JUDGE_MODEL`); unattended questions by the inbox rule (`UNATTENDED_ASK_DIGEST`)
+- **Why:** on the live stack (image `main-1129d`) the decision judge gave no verdict in 4 of its first 5 real calls
+  (20 to 37 s, the limit is 20 s): an agent's question then goes to the owner, the opposite of the semi-autonomy he
+  asked for. The evals had shown p50 1 to 5 s.
+- **Cause (measured, `judges/eval/live-shape.ts`, one call at a time, every request new):** the judges' model
+  (`glm/glm-5.3-flash` on the deployment's gateway) always thinks before it answers, at about 90 tokens a second, and
+  its time is that thinking; "think in at most three short sentences" is not followed. The gateway refuses
+  `enable_thinking: false` (HTTP 400 "cannot be disabled; please use low, high, or max") and does not act on
+  `thinking: {type: "disabled"}`, `reasoning_effort` or `reasoning.effort` in the body; the level is the model id
+  (`glm/glm-5.3-flash-low`). Live-sized decision inputs (0.7 to 2.2 KB; the prompt is 2.4 to 2.6 K tokens of which
+  about 2.2 K are the fixed instructions) thought p50 655 reasoning tokens (9.3 s), 1 call in 10 all 2000 tokens
+  (22 s, `finish_reason: length`), which `chatWithBudget` then repeated with 4000; eval-sized ones 388 (6.8 s). At
+  `-low` the same live-sized inputs think 36 to 56 tokens and answer in 2.8 to 3.0 s at the median.
+- **Purpose (general, every judge):**
+  1. *One request shape* (`judges/request-options.ts`): every judge (routing, decision, reply, inbox dedupe and
+     settled, standing review, brief gate, direction change, work intake / workstream / ending, deliverable, open-work
+     promise, routed-item settled, queue merge) calls `chatWithBudget` with `judge: true`: body `temperature: 0` +
+     its `max_tokens` (`judgeRequestOptions`), and a judge's call that stopped on its budget with no answer is NOT
+     repeated with twice the budget (that is ~45 s of thinking, never inside a judge's limit; log `..._retry`
+     `gave_up: "judge"`); the judge's own second call or safe default follows. The memory ledger and the skill curator
+     (not judges) keep the doubling. No thinking field is sent (none is honoured by this gateway); no JSON mode (every
+     judge parser already takes the first JSON object). `max_tokens` stays per judge: on a thinking model it is the
+     room for thinking AND the verdict, and a small one cuts the answer off.
+  2. *`JUDGE_MODEL`*: the model of every judge that names none of its own (`DECISION_JUDGE_MODEL`,
+     `BRIEF_GATE_JUDGE_MODEL`, `MESSAGE_ROUTING_JUDGE_MODEL` still win), on the same endpoint and key
+     (`judgeModelOf` in `decisionJudgeEndpoint` / `routingJudgeEndpoint` (so the brief, work-ledger and queue-merge
+     judges), `asJudgeEndpoint` in the open-work, routed-item and deliverable judges). Unset = the memory ledger's
+     model, the behaviour before 1.53. `judge.model` in the judges' log lines shows which model answered.
+  3. *Trimmed inputs* (`core decisionJudgeInput`, `DECISION_JUDGE_INPUT_CAPS`): a final reply's detail is its last
+     600 characters (was the first 900 of its last 900), the run's task 400 (was 700) and left out when it is his
+     request again (the final-reply seam passed the same message twice), his request 500 (was 700), the policy table
+     only as his own notes on a class (`owner_policy_notes`; the judge describes the decision, `resolveDecision`
+     applies the rules). Reply judge: head 300 + tail 1200 characters of a reply (was 500 + 1800,
+     `REPLY_JUDGE_EXCERPT`). Measured: trimming alone does not make the default model fast (the thinking varies more
+     than the input); it is kept because the evals hold their score with it.
+  4. *Unattended questions* (`decisions/run-hooks.ts`): a routine counts as owner-started for action approvals
+     (`isOwnerStartedRun`), so `personStarted` was true for every routine and EVERY routine question pushed, and a
+     question whose decision judge gave no verdict (basis `judge_*`) pushed in any run. Now a run nobody watches
+     (`isUnattendedRun`: routine, webhook, bot_message, tickets) goes by the inbox rule: the question is in "Waiting on
+     you" and the digest (`ask_digest`), and only a must-ask question whose delay is costly pushes now; a judge
+     fallback is must-ask with cost of delay medium, so it waits for the digest. A reply of such a run that ends on a
+     question for him (tracked in the inbox, no result in it) goes the same way (digest reason `needs_owner`). A run a
+     person started or follows (user, follow_up, messaging, reaction, talk, call end) pushes as before. Unchanged: an
+     ask card pauses its run until answered (the run does not go on with other work; that is the ask tool's contract).
+- **Env (name = default; all three compose files):** `JUDGE_MODEL` = unset (the memory ledger's model);
+  `UNATTENDED_ASK_DIGEST` = on (`0` / `false` / `off` = the push behaviour before 1.53).
+- **Recommendation (not set here; the stack `.env` is the deployer's):** `JUDGE_MODEL=glm/glm-5.3-flash-low` (numbers
+  in `WORKER-DL-decision-latency-1129.md`).
+- **Migration:** none.
+- **Guarding tests:** `judges/request-options.test.ts` (model precedence for the decision, routing and brief judges;
+  the judge body; no doubled budget for a judge, doubled for the ledger; a decision call goes to `JUDGE_MODEL`);
+  `core decisions.test.ts` "sends the judge only what the verdict needs ..."; journey `46i` (a routine whose decision
+  judge answers after the limit: the ask card and a reply ending on a question are in the inbox and the digest, no
+  push; fails without the run-hooks change: the card is pushed and no digest entry is written).
+- **Live verify:** with `JUDGE_MODEL` set, `decision.judge` lines show `judge.model` = that model and `judge.ms`
+  mostly under 5 s, `decision.judge_fallback` rare; a routine's question writes an `owner_digest_entries` row
+  (`ask_digest`) and no "needs an answer" push.
+- **Limits:** one model family measured; the `-low` level is a gateway route whose behaviour can change with the
+  gateway; the reasoning models' thinking time varies a lot call to call (10-call samples).
+- **Conflicts:** every judge file (one `judge: true` line each, the endpoint lines of `decisions/judge.ts`,
+  `runs/routing/routing-judge.ts`, `runs/turn/run-open-work.ts`, `files/deliverable-judge.ts`),
+  `memory-ledger/model.ts` (`chatWithBudget`), `core/decisions/decision-policy.ts` (`decisionJudgeInput`),
+  `core/decisions/reply-judge.ts`, `decisions/run-hooks.ts` (`personStarted`, the two push seams), journeys (46i).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the
