@@ -2123,7 +2123,8 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Why:** 24-29 Nov: 364 of 1,090 replies to the owner named a file or folder path, 342 of them with nothing to tap;
   he is often on the phone only. `attach_file` worked (3% errors) but agents used it in 6% of those runs; office
   files and `.svg` had no preview; a 61 MB video could not be attached; the file-browser API had no screen.
-- **F1 auto-attach (`runs/turn/run-auto-attach.ts`, called in `run-model-turn.ts` right after `completeRun`):** for a
+- **F1 auto-attach (`runs/turn/run-auto-attach.ts`, called in `run-model-turn.ts` after `completeRun` and the
+  continuation checks, so it never delays a continuation or the "finished" notice):** for a
   run that replies to a person (not a background trigger, not `bot_message`) the platform gathers (i) paths the
   run's own tool calls wrote (`files/run-produced-files.ts`: `write_file` paths and the file-shaped words of `shell`
   commands, kept in memory per run) and (ii) paths the reply names (`extractFilePaths`, by shape only), resolves them
@@ -2152,10 +2153,12 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   out). SAFE DEFAULT on off / no endpoint / error / timeout / malformed / confidence under
   `ARTIFACT_JUDGE_MIN_CONFIDENCE`: the files the reply itself names, nothing else. Log `artifact.deliverable_judged`
   (verdict, ms, counts). Kill switch `ARTIFACT_JUDGE=0`. Evaluation: `files/eval/deliverable-eval.ts` + 56 cases.
-- **Prompt:** one sentence appended to the computer paragraph (`NAMED_FILES_INSTRUCTION` in
-  `run-instructions.prompt.ts`): a file named in the final reply is given to the person with it, so name the file by
-  its full path, never only its folder. His rule "tell him where the files are" stays true. Snapshots unchanged
-  (the computer paragraph is not in a snapshot); guarded by `run-instructions.named-files.fork.test.ts`.
+- **Prompt:** one sentence (187 bytes) added after the computer paragraph where it is used
+  (`namedFilesInstruction` in `run-instructions.prompt.ts`, joined in `run-assembly-capabilities.ts`; upstream's
+  `persistentComputerInstruction` stays byte for byte): a file named in the final reply is given to the person
+  with it, so name the file by its full path, never only its folder. His rule "tell him where the files are" stays
+  true. Snapshots unchanged (the computer paragraph is not in a snapshot); `promptVersion()` changes; guarded by
+  `run-instructions.named-files.fork.test.ts`.
 - **F2 limits and types:** `.svg` (`image/svg+xml`) is an allowed attachment type, stored as a FILE (never an inline
   image block). A produced file up to `ARTIFACT_AUTO_ATTACH_MAX_MB` (25) is copied into artifact storage; where the
   provider's one-reply cap is lower (host computer: 8 MiB) it is read in pieces. Over the cap it is never dropped:
@@ -2210,13 +2213,16 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   false`; three indexes. `IF NOT EXISTS`. The table's row security is unchanged and covers them.
 - **Dependency:** `pdfjs-dist` added to `apps/api` (`pnpm-lock.yaml` changed); the API serves its two build files.
 - **Seams (upstream files edited):** `run-model-turn.ts` (one call), `run-tools-files.ts` and `run-tools-computer.ts`
-  (one recorder line each), `run-instructions.prompt.ts` (wrapper + sentence), `adapters/src/index.ts`,
+  (one recorder line each), `run-instructions.prompt.ts` (one function + the sentence),
+  `run-assembly-capabilities.ts` (the join), `prompt-version.ts` (one key), `adapters/src/index.ts`,
   `providers/computer/fake/fake-sandbox.ts` and `runtime/scripted-runtime.ts` (journeys: a redirect writes a file;
   "make the file(s) …"), `contracts`: `index.ts`, `rpc/app-contract.ts`, `threads/attachments.ts` (svg), `core`:
   `index.ts`, `messages/attachments.ts` (svg), `db/prisma/schema.prisma`, `api`: `router.ts`, `app.ts`,
   `http/sessionless-routes.ts`, `content/artifacts.ts` (link-only guard, previewKey removal), web `App.tsx`,
   `app-rail.tsx`, `sidebar-footer.tsx`, `shell-sidebar.tsx`, `ArtifactFileCard.tsx`, mobile `_layout.tsx`,
-  `inbox-header.tsx`, `attachment-file.tsx`, the three compose files, `infra/updater/src/compose-images.test.ts`.
+  `inbox-header.tsx`, `attachment-file.tsx`, the three compose files, and three upstream tests that list what
+  changed on purpose: `infra/updater/src/compose-images.test.ts` (service list), `apps/web/src/call-routes.test.tsx`
+  (the rail is on every /app page), `apps/mobile/lib/artifacts/artifacts-navigation.test.tsx` (home header buttons).
 - **Tests:** core `files/produced-files.test.ts`; adapters `files/deliverable-judge.test.ts`,
   `files/computer-file-stream.fork.test.ts` (real desktop provider and `sh`), `run-instructions.named-files.fork.test.ts`;
   api `files/file-links.test.ts`, `files/file-render.test.ts`, `files/files.postgres.test.ts` (through the router and

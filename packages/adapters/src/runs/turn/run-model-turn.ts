@@ -94,11 +94,6 @@ export async function runModelTurn(
     holdAuditSummary(runId);
     // Fork (1.33): a continuation run's "finished" notification waits for the open-work check.
     const completion = await completeRun(ctx, { holdFinishNotice: holdsFinishNotice(ctx.run) });
-    // Fork (FORK.md 1.47): the files the reply names, and those the run made for the person,
-    // are attached to the reply.
-    await autoAttachRunFiles(ctx).catch((error) => {
-      getLogger().error("auto attach", error);
-    });
     // The work is only done if it was done: a run that only announced it is continued once.
     // Fork (L5): with the open-work rule on, that is decided there, as one of its facts; this
     // call starts something only when one of the two rules is switched off.
@@ -109,6 +104,12 @@ export async function runModelTurn(
     // nothing else will wake the agent, is continued; a chain that stops moving tells the owner.
     await continueOpenWork(ctx, completion?.heldFinishNotice).catch((error) => {
       getLogger().error("open work check", error);
+    });
+    // Fork (FORK.md 1.47): the files the reply names, and those the run made for the person,
+    // are attached to the reply. After the checks above, so it never holds back a continuation
+    // or the "finished" notice while it looks at files or waits for the judge.
+    await autoAttachRunFiles(ctx).catch((error) => {
+      getLogger().error("auto attach", error);
     });
     await releaseAuditSummary(deps.prisma, auditTarget(hold, turn)).catch(() => undefined);
   } catch (turnError) {
