@@ -21,10 +21,11 @@ class FakeRpc:
     def call(self, path, payload):
         self.calls.append((path, payload))
         if path == "inbox/list":
-            return self.items
+            return {"status": 200, "text": "{}", "json": self.items}
         if payload["id"] in self.fail:
             raise RuntimeError("server said no")
-        return {"items": [self.outcomes[payload["id"]]]} if payload["id"] in self.outcomes else {"items": []}
+        out = {"items": [self.outcomes[payload["id"]]]} if payload["id"] in self.outcomes else {"items": []}
+        return {"status": 200, "text": "{}", "json": out}
 
 
 class Loop(unittest.TestCase):

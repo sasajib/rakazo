@@ -44,15 +44,24 @@ def line(item, outcome):
     )
 
 
+def body(out):
+    """Rpc.call returns {status, text, json}; the payload is `json`. A non-200 answer is an error."""
+    if isinstance(out, dict) and "status" in out and "text" in out:
+        if out.get("status") != 200 or out.get("json") is None:
+            raise RuntimeError("HTTP %s: %s" % (out.get("status"), str(out.get("text"))[:200]))
+        return out["json"]
+    return out
+
+
 def run(rpc, apply, limit):
-    rows = candidates(rpc.call("inbox/list", {"state": "open", "limit": 200}))[:limit]
+    rows = candidates(body(rpc.call("inbox/list", {"state": "open", "limit": 200})))[:limit]
     if not rows:
         print("Nothing of these kinds is waiting on you.")
         return {"keep": 0, "retire": 0, "decided": 0}
     counts = {"keep": 0, "retire": 0, "decided": 0}
     for item in rows:
         try:
-            out = rpc.call("inbox/recheck", {"apply": apply, "id": item["id"]}).get("items") or []
+            out = body(rpc.call("inbox/recheck", {"apply": apply, "id": item["id"]})).get("items") or []
         except Exception as error:  # one item failing never stops the rest
             out = [{"action": "keep", "basis": "error", "reason": str(error)[:120]}]
         outcome = out[0] if out else {"action": "keep", "basis": "closed", "reason": "no longer open"}
