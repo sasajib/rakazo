@@ -16,7 +16,7 @@ import { updateWork } from "../work-ledger/service.js";
 import { runWorkLedgerPass } from "../work-ledger/stall-watch.js";
 import { ingestOwnerAttention } from "./attention.js";
 import { decisionsConfig } from "./config.js";
-import { refreshInboxItem } from "./inbox.js";
+import { refreshInboxItem, retireCardsOfOwnerEndedWork } from "./inbox.js";
 import type { RecheckDeps } from "./recheck.js";
 import { filedOnJudgeTimeout, recheckSpaceInbox } from "./recheck.js";
 import type { InboxItemRow } from "./store.js";
@@ -364,6 +364,122 @@ describePostgres("inbox items follow their work and are re-read (PostgreSQL, 1.5
     expect((await stateOf(w, offCard.id)).state).toBe("open");
     row = await stateOf(w, offCard.id);
     expect(row.askers[0]?.state).toBe("waiting");
+  });
+
+  // FORK.md 1.56 (live 1129e D12): he marked the work done on his Work page. The trigger cannot
+  // tell who ended it, so it keeps cards asked by the work's own run; his action retires them,
+  // and a run still waiting on its card is told and goes on. The re-check agrees.
+  it("live D12: his done on the Work page retires the cards of the work's own run and tells the waiting run", async () => {
+    const w = await world();
+    const waiting = await run(w, "waiting_input");
+    const askMsg = await system(() =>
+      createThreadMessage(prisma, {
+        threadId: w.threadId,
+        role: "bot",
+        botId: w.botId,
+        runId: waiting.id,
+        blocks: [
+          {
+            kind: "ask",
+            text: "Which colour?",
+            status: "pending",
+            actions: [{ id: "choice-1", label: "Teal" }],
+          },
+        ] as MessageBlock[],
+      }),
+    );
+    const job = await work(w, { state: "waiting_on_owner", stalledAt: null, runId: waiting.id });
+    const askCard = await item(w, {
+      workItemId: job.id,
+      kind: "ask",
+      runId: waiting.id,
+      messageId: askMsg.id,
+    });
+    const completed = await run(w, "completed");
+    const proseMsg = await say(w, "Give me a real URL and I will build it.", "bot", completed.id);
+    const job2 = await work(w, { state: "waiting_on_owner", stalledAt: null, runId: completed.id });
+    const proseCard = await item(w, {
+      workItemId: job2.id,
+      kind: "prose",
+      runId: completed.id,
+      messageId: proseMsg.id,
+    });
+    const brief = await item(w, { workItemId: job.id, kind: "brief" });
+    answered.length = 0;
+    woken.length = 0;
+    for (const id of [job.id, job2.id])
+      await runAsTenant({ spaceId: w.spaceId, userId: w.userId }, async () => {
+        await updateWork(prisma, { spaceId: w.spaceId, id, by: "owner" }, { action: "done" });
+        await retireCardsOfOwnerEndedWork(inbox(), {
+          spaceId: w.spaceId,
+          workItemId: id,
+          ended: "done",
+          userId: w.userId,
+        });
+      });
+    const ask = await stateOf(w, askCard.id);
+    expect(ask.state).toBe("retired");
+    expect(ask.retiredReason).toMatch(/you marked this done/);
+    expect((await stateOf(w, proseCard.id)).state).toBe("retired");
+    expect((await stateOf(w, brief.id)).state).toBe("open");
+    // The waiting run is told through its answer path and woken: it does not hang.
+    expect(answered).toEqual([
+      { runId: waiting.id, answer: expect.stringMatching(/marked this work done/) },
+    ]);
+    expect(woken.some((job) => job.includes(waiting.id))).toBe(true);
+
+    // The re-check agrees: a card an older release left open on work he ended is retired, with
+    // no judge asked; the same card on work the agent ended is not settled by this rule.
+    const leftRun = await run(w, "completed");
+    const leftMsg = await say(w, "Shall I add a second page?", "bot", leftRun.id);
+    const ownerDone = await work(w, {
+      state: "done_told",
+      stateReason: "confirmed by him",
+      stalledAt: null,
+      runId: leftRun.id,
+    });
+    const leftCard = await item(w, {
+      workItemId: ownerDone.id,
+      kind: "prose",
+      runId: leftRun.id,
+      messageId: leftMsg.id,
+    });
+    const agentRun = await run(w, "completed");
+    const agentMsg = await say(w, "Done. Want a second page too?", "bot", agentRun.id);
+    const agentDone = await work(w, {
+      state: "done_told",
+      stateReason: "the agent reported it done",
+      stalledAt: null,
+      runId: agentRun.id,
+    });
+    const agentCard = await item(w, {
+      workItemId: agentDone.id,
+      kind: "prose",
+      runId: agentRun.id,
+      messageId: agentMsg.id,
+    });
+    const deps: RecheckDeps = {
+      ...inbox(),
+      slotFree: () => true,
+      replyJudge: async () => ({ answer: "timeout" }),
+      settledJudge: async () => ({ answer: "timeout" }) as never,
+    };
+    const outcomes = await system(() =>
+      recheckSpaceInbox(deps, {
+        spaceId: w.spaceId,
+        apply: true,
+        all: true,
+        ids: [leftCard.id, agentCard.id],
+      }),
+    );
+    expect(outcomes.find((row) => row.id === leftCard.id)).toMatchObject({
+      action: "retire",
+      basis: "work_ended_by_owner",
+      judged: false,
+    });
+    expect((await stateOf(w, leftCard.id)).state).toBe("retired");
+    expect(outcomes.find((row) => row.id === agentCard.id)?.basis).not.toBe("work_ended_by_owner");
+    expect((await stateOf(w, agentCard.id)).state).toBe("open");
   });
 
   it("live D11/D6/D5: a cancelled run's chat card goes, a removed queued task is dropped, an edited one is judged on his new words", async () => {

@@ -202,6 +202,81 @@ describePostgres("work ledger procedures (PostgreSQL)", () => {
     ).rejects.toThrow("No such workstream");
   });
 
+  // FORK.md 1.56 (live 1129e D12): his done on the Work page answers what the work's own run asked.
+  it("done from the Work page retires the card the work's own run asked, as him", async () => {
+    const w = await world();
+    const { createDecisionStore } = await import("@rakazo/adapters");
+    const card = await system(async () => {
+      const task = await prisma.task.create({
+        data: {
+          spaceId: w.actor.spaceId,
+          userId: w.actor.userId,
+          botId: w.chief.id,
+          threadId: w.thread.id,
+          prompt: "work",
+          status: "completed",
+        },
+      });
+      const run = await prisma.run.create({
+        data: {
+          spaceId: w.actor.spaceId,
+          userId: w.actor.userId,
+          botId: w.chief.id,
+          threadId: w.thread.id,
+          taskId: task.id,
+          status: "completed",
+          trigger: "user",
+          startedAt: new Date(),
+          completedAt: new Date(),
+        },
+      });
+      const asked = await createThreadMessage(prisma, {
+        threadId: w.thread.id,
+        role: "bot",
+        botId: w.chief.id,
+        runId: run.id,
+        blocks: [{ kind: "text", text: "Give me a real URL and I will build it." }],
+      });
+      await prisma.workItem.update({
+        where: { id: w.item.id },
+        data: { runId: run.id, state: "waiting_on_owner", stalledAt: null },
+      });
+      return createDecisionStore(prisma).insertItem({
+        spaceId: w.actor.spaceId,
+        userId: w.actor.userId,
+        kind: "prose",
+        blockKind: "prose",
+        title: "t",
+        question: "Give me a real URL?",
+        rule: "must_ask",
+        class: null,
+        askers: [
+          {
+            botId: w.chief.id,
+            threadId: w.thread.id,
+            state: "waiting",
+            askedAt: new Date().toISOString(),
+            runId: run.id,
+            messageId: asked.id,
+          },
+        ],
+        workItemId: w.item.id,
+      });
+    });
+    const service = createWorkLedgerService(prisma, {
+      inbox: {
+        events: { answerRunInput: async () => true, notify: async () => undefined },
+        jobs: { enqueue: async () => undefined } as never,
+      },
+    });
+    await runAsTenant(w.actor, () => service.update(w.actor, { id: w.item.id, action: "done" }));
+    const after = await system(() => createDecisionStore(prisma).getItem(w.actor.spaceId, card.id));
+    expect(after).toMatchObject({
+      state: "retired",
+      retiredReason: expect.stringMatching(/you marked this done/),
+    });
+  });
+
   it("the text sent to the agent names the work and quotes his words once", () => {
     expect(workSendText({ title: "Fix it", request: "Fix it", reason: "reopen" })).not.toContain(
       "What I asked",

@@ -167,6 +167,7 @@ export function threadsRoutes(ctx: RouterContext) {
   // (the same service routes/memory.ts serves `work/*` with).
   const workLedger = createWorkLedgerService(deps.prisma, {
     ledger: { events: deps.events, jobs: deps.jobs },
+    inbox: { events: deps.events, jobs: deps.jobs },
     send: async (actor, input) => {
       const sent = await sendAsUser(deps, actor, {
         botId: input.botId,

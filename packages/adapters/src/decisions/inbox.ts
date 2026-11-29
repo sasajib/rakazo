@@ -769,6 +769,80 @@ export async function retireInboxItem(
 }
 
 /**
+ * Fork (FORK.md 1.56): the `stateReason` his own Work-page actions write (service.ts `updateWork`,
+ * by "owner"): how a later reader tells that HE ended the work, not one of its runs.
+ */
+export const OWNER_ENDED_WORK_REASONS: Readonly<Record<"done" | "dropped", string>> = {
+  done: "confirmed by him",
+  dropped: "dropped by him",
+};
+
+/** Whether a work row was ended by his own action (done / dropped on the Work page). */
+export function workEndedByOwner(
+  work: { state: string; stateReason: string | null } | null | undefined,
+): "done" | "dropped" | undefined {
+  if (!work) return undefined;
+  if (work.state === "done_told" && work.stateReason === OWNER_ENDED_WORK_REASONS.done)
+    return "done";
+  if (work.state === "dropped" && work.stateReason === OWNER_ENDED_WORK_REASONS.dropped)
+    return "dropped";
+  return undefined;
+}
+
+/** What the card and a run still waiting on it are told when he ended the work himself. */
+export function ownerEndedWorkTexts(ended: "done" | "dropped"): { reason: string; run: string } {
+  return ended === "done"
+    ? {
+        reason: "No longer waiting: you marked this done.",
+        run: "He marked this work done on his Work page, so this question is no longer needed. Do not go on with it; end with one short line.",
+      }
+    : {
+        reason: "No longer waiting: you dropped this work.",
+        run: "He dropped this work on his Work page, so this question is no longer needed. Do not go on with it; end with one short line.",
+      };
+}
+
+/**
+ * Fork (FORK.md 1.56, live 1129e D12): he ended a work item himself (done or dropped on the Work
+ * page). The 1.54 trigger keeps the cards the work's own run asked (it cannot tell who ended the
+ * work) and those whose run still waits; his action is the answer to all of them. Every open
+ * card linked to the item (not a brief or a change of direction: their own feature) is retired
+ * through `retireInboxItem`, so a run still waiting on its card is told and goes on. Returns how
+ * many were retired.
+ */
+export async function retireCardsOfOwnerEndedWork(
+  deps: InboxDeps,
+  input: {
+    spaceId: string;
+    workItemId: string;
+    ended: "done" | "dropped";
+    userId?: string | undefined;
+  },
+): Promise<number> {
+  const store = createDecisionStore(deps.prisma);
+  const rows = await deps.prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "owner_inbox_items"
+     WHERE "spaceId" = ${input.spaceId} AND "workItemId" = ${input.workItemId}
+       AND "state" = 'open' AND "kind" NOT IN ('brief', 'direction')
+     ORDER BY "createdAt" LIMIT 50`;
+  const texts = ownerEndedWorkTexts(input.ended);
+  let retired = 0;
+  for (const row of rows) {
+    const item = await store.getItem(input.spaceId, row.id);
+    if (item?.state !== "open") continue;
+    const after = await retireInboxItem(deps, {
+      item,
+      reason: texts.reason,
+      basis: "owner",
+      userId: input.userId,
+      runAnswer: texts.run,
+    });
+    if (after.state === "retired") retired += 1;
+  }
+  return retired;
+}
+
+/**
  * Bring one open item in line with its cards: answered in the chat -> the item is answered and
  * the answer goes to the other askers; a card whose run ended -> that asker is retired (the card
  * says so); no asker left waiting -> the item closes.

@@ -46,7 +46,7 @@ import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.
 import type { DecideDeps, DecideInput } from "./decide.js";
 import { judgeDecision, recordDecision } from "./decide.js";
 import type { InboxDeps } from "./inbox.js";
-import { retireInboxItem } from "./inbox.js";
+import { ownerEndedWorkTexts, retireInboxItem, workEndedByOwner } from "./inbox.js";
 import { judgeFinalReply, judgeSettledByAnswer } from "./judge.js";
 import type { InboxItemRow } from "./store.js";
 import { createDecisionStore } from "./store.js";
@@ -490,6 +490,51 @@ export async function recheckSpaceInbox(
     const started = Date.now();
     let verdict: Omit<RecheckOutcome, "id" | "kind" | "question" | "createdAt">;
     try {
+      // Fork (FORK.md 1.56, live 1129e D12): he ended the work himself (done / dropped on the
+      // Work page): whatever it asked is answered by that, with no judge (a card an older
+      // release, or a path that missed it, left open).
+      const ended = item.workItemId
+        ? workEndedByOwner(
+            await deps.prisma.workItem.findFirst({
+              where: { id: item.workItemId, spaceId: item.spaceId },
+              select: { state: true, stateReason: true },
+            }),
+          )
+        : undefined;
+      if (ended) {
+        const texts = ownerEndedWorkTexts(ended);
+        verdict = {
+          action: "retire",
+          basis: "work_ended_by_owner",
+          reason: texts.reason,
+          judged: false,
+        };
+        if (input.apply)
+          await retireInboxItem(deps, {
+            item,
+            reason: texts.reason,
+            basis: "owner",
+            userId: input.userId,
+            runAnswer: texts.run,
+          });
+        out.push({
+          id: item.id,
+          kind: item.kind,
+          question: item.question,
+          createdAt: item.createdAt.toISOString(),
+          ...verdict,
+        });
+        getLogger().info("inbox.rechecked", {
+          "inbox.item_id": item.id,
+          "inbox.kind": item.kind,
+          "inbox.action": verdict.action,
+          "inbox.basis": verdict.basis,
+          "inbox.judged": false,
+          "inbox.apply": input.apply,
+          "inbox.ms": Date.now() - started,
+        });
+        continue;
+      }
       const timeout =
         config.inboxReaskTimeouts !== false && config.policy
           ? checkSlot()

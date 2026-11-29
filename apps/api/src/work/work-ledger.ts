@@ -6,12 +6,13 @@
  */
 
 import { ORPCError } from "@orpc/server";
-import type { WorkChange, WorkItemView, WorkLedgerDeps } from "@rakazo/adapters";
+import type { InboxDeps, WorkChange, WorkItemView, WorkLedgerDeps } from "@rakazo/adapters";
 import {
   backfillWork,
   getWork,
   listWork,
   listWorkstreams,
+  retireCardsOfOwnerEndedWork,
   updateWork,
   updateWorkstream,
   WorkChangeError,
@@ -48,7 +49,15 @@ export function workSendText(input: {
 
 export function createWorkLedgerService(
   prisma: PrismaClient,
-  options: { send?: SendWorkToAgent; ledger?: Pick<WorkLedgerDeps, "events" | "jobs"> } = {},
+  options: {
+    send?: SendWorkToAgent;
+    ledger?: Pick<WorkLedgerDeps, "events" | "jobs">;
+    /**
+     * Fork (FORK.md 1.56): the inbox's answer path. With it, his done / drop retires the cards
+     * linked to the item (also those the work's own run asked) and tells a run waiting on one.
+     */
+    inbox?: Pick<InboxDeps, "events" | "jobs">;
+  } = {},
 ) {
   const names = async (spaceId: string, ids: Iterable<string | null>) => {
     const wanted = [...new Set([...ids].filter((id): id is string => Boolean(id)))];
@@ -184,6 +193,18 @@ export function createWorkLedgerService(
             throw new ORPCError("BAD_REQUEST", { message: "No such workstream." });
         }
         const item = await updateWork(prisma, target, input as WorkChange);
+        // Fork (FORK.md 1.56, live 1129e D12): he ended the work himself; what it asked him is
+        // answered by that. Best effort: the work change stands whatever this does.
+        if (item && options.inbox && (input.action === "done" || input.action === "drop"))
+          await retireCardsOfOwnerEndedWork(
+            { prisma, ...options.inbox },
+            {
+              spaceId: actor.spaceId,
+              workItemId: item.id,
+              ended: input.action === "done" ? "done" : "dropped",
+              userId: actor.userId,
+            },
+          ).catch(() => undefined);
         return { item: item ? ((await shown(actor.spaceId, [item]))[0] ?? null) : null };
       } catch (error) {
         if (error instanceof WorkChangeError)

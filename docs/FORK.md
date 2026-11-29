@@ -3303,14 +3303,23 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `resolveDecision` step 3a: `picksTask` -> must_ask (basis `task_choice`), whatever the class or a cover. Missing in
   an answer = false (old behaviour). +24 cases in `decision-eval-set.json` (12 `live-1129e-what` involve, 12
   `live-1129e-how` decide). `ops/post-sync-check.py`: the exact-repeat check counts only `bot_message` runs created
-  after its own test message.
+  after its own test message. (D12) his `work/update` done / drop retires every open card linked to the item (not a
+  brief / direction), also those the work's own run asked and those a run still waits on
+  (`retireCardsOfOwnerEndedWork`, basis `owner`, "No longer waiting: you marked this done."); a waiting run is
+  answered through its answer path ("He marked this work done on his Work page ...") and woken, so it does not hang.
+  The re-check agrees: an open card whose work HE ended (`workEndedByOwner`: `done_told` "confirmed by him" /
+  `dropped` "dropped by him") is retired with no judge (`inbox.rechecked basis=work_ended_by_owner`). The 1.54
+  trigger is unchanged (it cannot tell who ended the work, so it keeps its guards for the other paths).
 - **Files/seams:** `core/decisions/decision-policy.ts` (prompt, parse, resolve), `decisions/eval/decision-eval-set.json`,
-  `ops/post-sync-check.py`.
+  `ops/post-sync-check.py`, `decisions/inbox.ts`, `decisions/recheck.ts`, `apps/api/src/work/work-ledger.ts` (+ the
+  `inbox` option in `routes/threads.ts`, `routes/memory.ts`).
 - **Migration:** none so far.
 - **Env:** none new.
-- **Guarding tests:** core `decisions.test.ts` ("asks him when the question is which task ...").
+- **Guarding tests:** core `decisions.test.ts` ("asks him when the question is which task ..."), `inbox-retire.postgres`
+  ("live D12 ..."), api `work-ledger.postgres` ("done from the Work page retires the card ...").
 - **Live verify:** a new agent with no task that asks "which task should I start with?": `decision.judged must_ask
-  basis=task_choice`, a card for him, no `message_bot` call.
+  basis=task_choice`, a card for him, no `message_bot` call. (D12) an agent asks on a card and waits; mark its work
+  done on the Work page: the card retires at once ("you marked this done"), the run ends with one line.
 - **Likely upstream conflicts:** none upstream (fork files).
 
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)

@@ -33,6 +33,7 @@ export function memoryRoutes(ctx: RouterContext) {
   // Fork (1.45): the work ledger. Reopen and reassign go to the agent through the ordinary send.
   const work = createWorkLedgerService(deps.prisma, {
     ledger: { events: deps.events, jobs: deps.jobs },
+    inbox: { events: deps.events, jobs: deps.jobs },
     send: async (actor, input) => {
       const sent = await sendAsUser(deps, actor, {
         botId: input.botId,
