@@ -17,9 +17,13 @@ import { runJobKey } from "@rakazo/adapter-kit";
 import type { QueueConfig } from "@rakazo/adapters";
 import {
   chatRunProgress,
+  noteQueueItemsMerged,
+  noteQueueItemsRemoved,
   queueConfig,
+  refreshWorkstream,
   routingConfig,
   wakeRun,
+  workLedgerConfig,
   writeMergedBrief,
 } from "@rakazo/adapters";
 import type { Actor, ChatQueue, ChatQueueItem, MessageBlock } from "@rakazo/contracts";
@@ -435,6 +439,8 @@ type Committed = {
   eventSeq?: number | undefined;
   cancelledRunIds?: string[];
   wakeRunIds?: string[];
+  /** Fork (integration 1129): workstreams whose items the change closed (work ledger, 1.45). */
+  workstreamIds?: string[];
 };
 
 /** Lock the runs and say which of them no longer wait (started, finished, stopped or gone). */
@@ -539,6 +545,8 @@ async function finish(deps: QueueDeps, actor: Actor, target: QueueTarget, done: 
   for (const id of done.cancelledRunIds ?? [])
     await deps.jobs.cancel(runJobKey(id)).catch(() => undefined);
   for (const id of done.wakeRunIds ?? []) await wakeRun(deps.jobs, id);
+  for (const id of done.workstreamIds ?? [])
+    await refreshWorkstream(deps.prisma, id).catch(() => undefined);
   if (done.eventSeq !== undefined) {
     await deps.events.notify(target.threadId, done.eventSeq);
     if (done.cancelledRunIds?.length || done.wakeRunIds?.length)
@@ -617,11 +625,19 @@ export async function removeQueueItem(
         data: { queueState: "removed", runId: null },
         select: { id: true, blocks: true },
       });
+      // Fork (integration 1129): the work item kept for the message (1.45) is dropped with it.
+      const work = workLedgerConfig().enabled
+        ? await noteQueueItemsRemoved(tx, { spaceId: actor.spaceId, messageIds: [row.messageId] })
+        : undefined;
       const event = await systemLine(tx, {
         ...scope,
         text: queueRemovedNotice(taskTitle(textOf(readMessageBlocks(message).blocks))),
       });
-      return { result: { ok: true }, eventSeq: event.seq };
+      return {
+        result: { ok: true },
+        eventSeq: event.seq,
+        ...(work ? { workstreamIds: work.workstreamIds } : {}),
+      };
     }
     const { runs, started } = await lockWaitingRuns(tx, target, actor, [ref.id]);
     const run = runs[0];
@@ -631,7 +647,7 @@ export async function removeQueueItem(
     // routing kept for them (1.42), so nothing is started later for work that was withdrawn.
     const attached = await tx.steeringMessage.findMany({
       where: { runId: run.id, claimedAt: null },
-      select: { id: true },
+      select: { id: true, messageId: true },
     });
     for (const row of attached)
       await tx.scratchpadItem.deleteMany({
@@ -647,11 +663,25 @@ export async function removeQueueItem(
       where: { id: { in: sourceIds(run) }, threadId: target.threadId },
       data: { queueState: "removed" },
     });
+    // Fork (integration 1129): the work items of the task and of what he added to it (1.45) are
+    // dropped as his own act; a cancelled run would otherwise read as stalled work.
+    const work = workLedgerConfig().enabled
+      ? await noteQueueItemsRemoved(tx, {
+          spaceId: actor.spaceId,
+          runIds: [run.id],
+          messageIds: [...sourceIds(run), ...attached.map((row) => row.messageId)],
+        })
+      : undefined;
     const event = await systemLine(tx, {
       ...scope,
       text: queueRemovedNotice(taskTitle(queueBriefText(run.task.prompt))),
     });
-    return { result: { ok: true }, eventSeq: event.seq, cancelledRunIds: [run.id] };
+    return {
+      result: { ok: true },
+      eventSeq: event.seq,
+      cancelledRunIds: [run.id],
+      ...(work ? { workstreamIds: work.workstreamIds } : {}),
+    };
   });
   log("remove", target, done.result, { "queue.item_kind": ref.kind });
   return finish(deps, actor, target, done);
@@ -832,6 +862,17 @@ export async function mergeQueueItems(
       where: { id: { in: sources }, threadId: target.threadId },
       data: { queueState: "merged" },
     });
+    // Fork (integration 1129): one work item carries the merged task; the others are closed as
+    // merged into it (1.45), instead of stalling on their cancelled runs.
+    const work = workLedgerConfig().enabled
+      ? await noteQueueItemsMerged(tx, {
+          spaceId: actor.spaceId,
+          keepRunId: keep.id,
+          keepMessageIds: sourceIds(keep),
+          mergedRunIds: otherIds,
+          mergedMessageIds: others.flatMap(sourceIds),
+        })
+      : undefined;
     const event = await systemLine(tx, {
       ...scope,
       text: queueMergedNotice(ordered.length, taskTitle(brief)),
@@ -840,6 +881,7 @@ export async function mergeQueueItems(
       result: { ok: true, itemId: queueItemId({ kind: "task", id: keep.id }), basis },
       eventSeq: event.seq,
       cancelledRunIds: otherIds,
+      ...(work ? { workstreamIds: work.workstreamIds } : {}),
     };
   });
   log("merge", target, done.result, {

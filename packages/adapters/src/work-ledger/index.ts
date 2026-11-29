@@ -22,6 +22,30 @@ export {
   shortlistWorkstreams,
 } from "./ledger.js";
 export type {
+  BriefWait,
+  LinkedWork,
+  OwnerAttentionInput,
+  OwnerAttentionItem,
+  OwnerAttentionKind,
+} from "./links.js";
+export {
+  BRIEF_WAIT_PREFIX,
+  briefAwaits,
+  briefWaitReason,
+  briefWaitReasonOf,
+  linkBriefToWork,
+  linkWorkItemToBrief,
+  mergedRequestIds,
+  noteBriefAnswered,
+  noteBriefRun,
+  noteBriefWaiting,
+  noteQueueItemsMerged,
+  noteQueueItemsRemoved,
+  ownerAttentionItems,
+  QUEUE_REMOVED_REASON,
+  WORK_MERGED_PREFIX,
+} from "./links.js";
+export type {
   BackfillInput,
   BackfillPage,
   WorkChange,

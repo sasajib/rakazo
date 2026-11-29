@@ -3383,6 +3383,52 @@ describeJourneys("required product journeys", () => {
         expect((await messageOf(chat.id, "q2-beta")).runId).toBe(a);
       });
 
+      // Fork (integration 1129): the queue's changes reach the work ledger (1.45). Without the link
+      // the cancelled waiting runs made their items read as stalled work.
+      it("14q-11: a removed queue item drops its work item; merged items become one item; none is left stalled", async () => {
+        const { cookie, bot, chat } = await newChief("Queue Work");
+        const first = await send(cookie, bot.id, "work for 3 seconds on the q11 base");
+        await waitStatus(first.runId, ["running"]);
+        const a = await enqueue(cookie, bot.id, "zz-lost work for 1 seconds on q11 alpha");
+        const b = await enqueue(cookie, bot.id, "zz-lost work for 1 seconds on q11 beta");
+        const c = await enqueue(cookie, bot.id, "zz-lost work for 1 seconds on q11 gamma");
+        const itemOf = async (text: string) =>
+          prisma.workItem.findUnique({
+            where: { sourceMessageId: (await messageOf(chat.id, text)).id },
+          });
+        await waitForDatabase(
+          async () => (await prisma.workItem.count({ where: { threadId: chat.id } })) === 3,
+        );
+        expect(await itemOf("q11 gamma")).toMatchObject({ runId: c, state: "working" });
+        expect(await change(cookie, "remove", { itemId: item(c) })).toMatchObject({ ok: true });
+        const gone = (await itemOf("q11 gamma"))!;
+        expect(gone).toMatchObject({
+          state: "dropped",
+          stateReason: "removed from the queue by him",
+        });
+        expect(gone.closedAt).not.toBeNull();
+        const merged = await change(cookie, "merge", {
+          itemIds: [item(a), item(b)],
+          text: "work for 1 seconds on q11 alpha and beta",
+        });
+        expect(merged).toMatchObject({ ok: true, itemId: item(a), basis: "given" });
+        const kept = (await itemOf("q11 alpha"))!;
+        expect(kept.runId).toBe(a);
+        expect(["open", "working"]).toContain(kept.state);
+        expect(await itemOf("q11 beta")).toMatchObject({
+          state: "dropped",
+          stateReason: `merged into: ${kept.title}`,
+          runId: a,
+        });
+        await ended(a);
+        // The cancelled runs of the removed and the merged-away item stall nothing.
+        expect(await runRow(b)).toMatchObject({ status: "cancelled" });
+        expect(await runRow(c)).toMatchObject({ status: "cancelled" });
+        expect((await itemOf("q11 beta"))!.state).toBe("dropped");
+        expect((await itemOf("q11 gamma"))!.state).toBe("dropped");
+        expect((await itemOf("q11 alpha"))!.state).not.toBe("dropped");
+      });
+
       it("14q-2b: a merge brief that lost a requirement is not used: the requests are joined in order; the person's own text is taken as given", async () => {
         const { cookie, bot } = await newChief("Queue Merge Safe");
         const first = await send(cookie, bot.id, "work for 30 seconds on the q2b base");
