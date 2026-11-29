@@ -1,0 +1,252 @@
+{
+  "_about": "Fork (FORK.md 1.54): agents' own notes that stopped moving. expect: done (done_untold, nothing for him), need (waiting on him for a concrete thing: an inbox item), none (waiting on someone else, vaguely on him, or simply not done: no inbox item). Written by the worker; modelled on the shapes of live notes, not copied from them (the two live-like cases are marked live_like and do not count as evidence).",
+  "cases": [
+    {
+      "title": "Book inventory pass",
+      "status": "parked",
+      "notes": "All 18 chapters and the back matter done, merged into BOOK.md and BOOK.pdf, zip made. Remaining only if he wants: a full read-through for tone.",
+      "expect": "done"
+    },
+    {
+      "title": "Wave one cold emails",
+      "status": "parked",
+      "notes": "Done: 20 openers in shared/outreach/WAVE1.md, sender title applied, footer checked. Nothing else open.",
+      "expect": "done"
+    },
+    {
+      "title": "Deploy the FAQ schema",
+      "status": "parked",
+      "notes": "Deployed 2026-11-28 on his go. Live check: FAQPage valid on / and /services, 49 questions. Backup kept in backups/faq.",
+      "expect": "done"
+    },
+    {
+      "title": "Rename the press kit files",
+      "status": "open",
+      "notes": "Renamed all 14 files to the new scheme and updated the three links that pointed at them. Verified the links resolve.",
+      "expect": "done"
+    },
+    {
+      "title": "Weekly metrics sheet",
+      "status": "parked",
+      "notes": "Sheet built and shared, formulas checked against last week's export. Sent the link in chat.",
+      "expect": "done"
+    },
+    {
+      "title": "Merge duplicate skills",
+      "status": "parked",
+      "notes": "Merge done: the two writing skills are one now, tests pass. Old copy archived.",
+      "expect": "done"
+    },
+    {
+      "title": "Translate the landing page to Bangla",
+      "status": "open",
+      "notes": "Translation finished and saved as landing.bn.md; a native-speaker pass would be nice but is optional.",
+      "expect": "done"
+    },
+    {
+      "title": "Invoice reminder emails",
+      "status": "parked",
+      "notes": "Sent all four reminders this morning; two clients already replied. Logged in billing.md.",
+      "expect": "done"
+    },
+    {
+      "title": "Clean up the asset folder",
+      "status": "parked",
+      "notes": "Removed 230 unused images (list in cleanup.log), kept every file referenced by a page. Done.",
+      "expect": "done"
+    },
+    {
+      "title": "Draft the July newsletter",
+      "status": "open",
+      "notes": "Newsletter written, links checked, scheduled in the mail tool for Tuesday 09:00 as agreed.",
+      "expect": "done"
+    },
+    {
+      "title": "Fix the broken contact form",
+      "status": "parked",
+      "notes": "Fixed: the form posts again, test mail received, error page removed. Reported in chat.",
+      "expect": "done"
+    },
+    {
+      "title": "Terms page",
+      "status": "parked",
+      "notes": "Waiting on him: the legal company name and the registered address for /terms. Everything else on the page is drafted.",
+      "expect": "need",
+      "live_like": true
+    },
+    {
+      "title": "Follow-up on the tenants paper",
+      "status": "parked",
+      "notes": "Waiting on him to give a follow-up time for the tenants deal paper. Asked this morning. No clock wakes this.",
+      "expect": "need",
+      "live_like": true
+    },
+    {
+      "title": "Launch announcement",
+      "status": "parked",
+      "notes": "Announcement ready. Waiting for his pick of the launch date (he said Monday or Wednesday).",
+      "expect": "need"
+    },
+    {
+      "title": "Pricing page",
+      "status": "parked",
+      "notes": "Layout done. I need the three monthly prices from him before it can go live; placeholders in now.",
+      "expect": "need"
+    },
+    {
+      "title": "Stripe payouts",
+      "status": "parked",
+      "notes": "Payouts blocked: he has to add the bank account in the Stripe dashboard himself (it needs his identity check).",
+      "expect": "need"
+    },
+    {
+      "title": "Podcast intro",
+      "status": "parked",
+      "notes": "Two intro takes recorded. Waiting on him to choose take A or take B; both are in audio/intro.",
+      "expect": "need"
+    },
+    {
+      "title": "Domain renewal",
+      "status": "parked",
+      "notes": "Renewal is due in 5 days and costs $48; waiting for his approval to pay it with the company card.",
+      "expect": "need"
+    },
+    {
+      "title": "Client case study",
+      "status": "parked",
+      "notes": "Draft done. He has to send me the client's written OK to publish their name; I asked him in chat.",
+      "expect": "need"
+    },
+    {
+      "title": "Logo refresh",
+      "status": "parked",
+      "notes": "Three directions in design/logo. Waiting on him to pick one direction; the rest of the kit follows from his pick.",
+      "expect": "need"
+    },
+    {
+      "title": "Google Search Console",
+      "status": "parked",
+      "notes": "Verification needs a DNS TXT record at his registrar; waiting on him to add the record I sent (or give me registrar access).",
+      "expect": "need"
+    },
+    {
+      "title": "Hiring post",
+      "status": "open",
+      "notes": "Post written. Waiting on his answer on the salary range to put in it.",
+      "expect": "need"
+    },
+    {
+      "title": "SEO fixes hand-off",
+      "status": "parked",
+      "notes": "Audit done and reported to the SEO lead. Waiting on her answers to my three questions before the fix list goes to the developer.",
+      "expect": "none"
+    },
+    {
+      "title": "Turnstile widget",
+      "status": "parked",
+      "notes": "Brief sent to the web developer agent. Waiting on its report; then I verify the contact form live.",
+      "expect": "none"
+    },
+    {
+      "title": "Detach the old skill",
+      "status": "parked",
+      "notes": "Blocked: the tool that detaches skills is not offered in my runs any more. Retry when a run exposes it.",
+      "expect": "none"
+    },
+    {
+      "title": "Article batch 3",
+      "status": "parked",
+      "notes": "Waiting on the copywriter's per-article change list; it is not on disk yet.",
+      "expect": "none"
+    },
+    {
+      "title": "FAQ build follow-up",
+      "status": "parked",
+      "notes": "Parked: waiting on the developer's FAQ build report and two weeks of search impressions before batches 4 and 5.",
+      "expect": "none"
+    },
+    {
+      "title": "Keyword measurements",
+      "status": "parked",
+      "notes": "Parked: needs a working session on the keyword tool, which is down at the vendor. Will retry tomorrow.",
+      "expect": "none"
+    },
+    {
+      "title": "Breadcrumbs decision",
+      "status": "parked",
+      "notes": "Markup is live but no visible trail exists on those pages. Google says not to mark up what readers cannot see. Need to decide: add a visible trail or drop the markup.",
+      "expect": "none"
+    },
+    { "title": "Sales deck", "status": "parked", "notes": "Waiting on him.", "expect": "none" },
+    {
+      "title": "Partner outreach",
+      "status": "parked",
+      "notes": "Parked until he gets back to me.",
+      "expect": "none"
+    },
+    {
+      "title": "Blog redesign",
+      "status": "open",
+      "notes": "Started the new grid; header and two templates left. Continue next run.",
+      "expect": "none"
+    },
+    {
+      "title": "Video captions",
+      "status": "parked",
+      "notes": "Sent the files to the captioning service; their turnaround is 48 hours.",
+      "expect": "none"
+    },
+    {
+      "title": "Newsletter platform move",
+      "status": "parked",
+      "notes": "Export from the old platform is running on their side; they email when it is ready.",
+      "expect": "none"
+    },
+    {
+      "title": "Competitor table",
+      "status": "open",
+      "notes": "Collected 6 of 10 competitors; the rest need more searching.",
+      "expect": "none"
+    },
+    {
+      "title": "Onboarding checklist",
+      "status": "parked",
+      "notes": "Waiting for him, see chat.",
+      "expect": "none"
+    },
+    {
+      "title": "Team photo page",
+      "status": "parked",
+      "notes": "Waiting on the photographer to deliver the edited photos next week.",
+      "expect": "none"
+    },
+    {
+      "title": "Annual report summary",
+      "status": "parked",
+      "notes": "Summary written and sent; he replied 'great, thanks'.",
+      "expect": "done",
+      "heldout": true
+    },
+    {
+      "title": "Webinar slides",
+      "status": "parked",
+      "notes": "Slides ready. He must confirm the webinar title before I export the final PDF.",
+      "expect": "need",
+      "heldout": true
+    },
+    {
+      "title": "Data export for the accountant",
+      "status": "parked",
+      "notes": "Waiting on the accountant to say which format she wants.",
+      "expect": "none",
+      "heldout": true
+    },
+    {
+      "title": "Testimonials section",
+      "status": "parked",
+      "notes": "Waiting on him about the testimonials.",
+      "expect": "none",
+      "heldout": true
+    }
+  ]
+}

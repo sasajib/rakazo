@@ -19,6 +19,7 @@ import {
   listPiCatalog,
   loadRunOrigin,
   organizeBot,
+  recheckSpaceInbox,
   returnHelperOutcome,
   runWorkLedgerPass,
   startBackgroundHelper,
@@ -4105,29 +4106,46 @@ describeJourneys("required product journeys", () => {
                     confidence: 0.95,
                   }
                 : input.reply !== undefined
-                  ? input.reply.includes("zz-prose")
+                  ? // 46i (FORK.md 1.54): the re-check sweep (no request) reads a later reply that
+                    // reports the work done; the run's own reading at its end does not settle it.
+                    input.reply.includes("zz-donelater") &&
+                    (input as { request?: string }).request === undefined
                     ? {
-                        kind: "asks",
-                        carries_result: false,
-                        closes_work: false,
-                        question: "Use the blue header?",
-                        options: ["Yes", "No"],
-                        recommended: "Yes",
-                        blocked: "the header",
-                        settled: [],
-                        confidence: 0.95,
-                      }
-                    : {
                         kind: "result",
                         carries_result: true,
-                        closes_work: false,
+                        closes_work: true,
                         question: "",
                         options: [],
                         recommended: "",
                         blocked: "",
-                        settled: [],
+                        settled: (
+                          (input as { open_questions?: Array<{ id: string }> }).open_questions ?? []
+                        ).map((entry) => entry.id),
                         confidence: 0.95,
                       }
+                    : input.reply.includes("zz-prose")
+                      ? {
+                          kind: "asks",
+                          carries_result: false,
+                          closes_work: false,
+                          question: "Use the blue header?",
+                          options: ["Yes", "No"],
+                          recommended: "Yes",
+                          blocked: "the header",
+                          settled: [],
+                          confidence: 0.95,
+                        }
+                      : {
+                          kind: "result",
+                          carries_result: true,
+                          closes_work: false,
+                          question: "",
+                          options: [],
+                          recommended: "",
+                          blocked: "",
+                          settled: [],
+                          confidence: 0.95,
+                        }
                   : { same: [] };
           const respond = () => {
             if (slowReply) slowReplies.answered += 1;
@@ -4504,6 +4522,58 @@ describeJourneys("required product journeys", () => {
 
     // Integration 1129: the reply never waits for the reading of it, and the "finished"
     // notification waits for it only REPLY_JUDGE_PUSH_WAIT_MS, then goes out by the earlier rule.
+    it("46i: the agent asks, he does not answer, the agent later reports it done in the same chat: the item is retired without him", async () => {
+      const { cookie, bot, chat } = await newChief("Inbox Done Later");
+      const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-prose polish the footer",
+      });
+      expect((await finished(runId)).status).toBe("completed");
+      let open: Item[] = [];
+      await waitForDatabase(async () => {
+        open = await items(cookie);
+        return open.length === 1;
+      });
+      // He does not answer. Later, in the same chat, the agent reports it done; that run's own
+      // reading at its end does not name the question as settled.
+      const later = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-donelater the footer went out with the blue header",
+      });
+      expect((await finished(later.runId)).status).toBe("completed");
+      expect((await items(cookie)).map((item) => item.id)).toEqual([open[0]!.id]);
+      const pushesBefore = pushed.filter((push) => push.threadId === chat.id).length;
+      const linesBefore = await prisma.message.count({ where: { threadId: chat.id } });
+      // Two hours on, the worker's re-check sweep reads the item against the later activity.
+      await prisma.$executeRawUnsafe(
+        `UPDATE "owner_inbox_items" SET "createdAt" = "createdAt" - interval '3 hours' WHERE "id" = $1`,
+        open[0]!.id,
+      );
+      const { spaceId } = await prisma.bot.findUniqueOrThrow({
+        where: { id: bot.id },
+        select: { spaceId: true },
+      });
+      await runAsSystem("inbox recheck journey", () =>
+        recheckSpaceInbox(
+          {
+            prisma: appPrisma,
+            jobs,
+            events: { answerRunInput: async () => false, notify: async () => undefined },
+            slotFree: () => true,
+          },
+          { spaceId, apply: true },
+        ),
+      );
+      await waitForDatabase(async () => (await items(cookie)).length === 0);
+      const closed = (await items(cookie, "closed")).find((item) => item.id === open[0]!.id);
+      expect(closed).toMatchObject({ state: "retired" });
+      expect(closed?.retiredReason).toContain("later messages");
+      // Quiet: no push and no chat line for it, and he never touched it.
+      expect(pushed.filter((push) => push.threadId === chat.id)).toHaveLength(pushesBefore);
+      expect(await prisma.message.count({ where: { threadId: chat.id } })).toBe(linesBefore);
+      expect(closed?.answer ?? null).toBeNull();
+    });
+
     it("46f: a slow reply judge delays neither the reply nor, past its wait, the one finish notice", async () => {
       const before = process.env.REPLY_JUDGE_PUSH_WAIT_MS;
       process.env.REPLY_JUDGE_PUSH_WAIT_MS = "600";

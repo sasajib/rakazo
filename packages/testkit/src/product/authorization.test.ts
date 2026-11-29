@@ -582,6 +582,8 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["inbox/answer", { id: "missing-item", text: "yes" }],
       ["inbox/snooze", { id: "missing-item", hours: 4 }],
       ["inbox/retire", { id: "missing-item" }],
+      // Fork (1.54): the re-check of open items.
+      ["inbox/recheck", {}],
       ["plans/settings", { botId: "missing-bot" }],
       ["plans/setMode", { botId: "missing-bot", mode: "always" }],
       ["plans/decide", { planId: "missing-plan", decision: "approve" }],
