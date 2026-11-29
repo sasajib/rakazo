@@ -3,6 +3,7 @@
  * direction-change judge. Every behaviour is on unless its switch is 0 / false / off. Values are
  * read by literal name so the compose-env test can see each key.
  */
+import { JUDGE_BLOCKING_HEDGE_DEFAULT_MS, judgeBudgetMs } from "@rakazo/core";
 
 export interface BriefConfig {
   /** `BRIEF_GATE=0`: no gate at all (every verdict is none; plan mode alone decides, as before). */
@@ -89,8 +90,13 @@ export function briefConfig(env: Record<string, string | undefined> = process.en
   return {
     gate: on(env.BRIEF_GATE),
     judge: on(env.BRIEF_GATE_JUDGE),
-    judgeTimeoutMs: intEnv(env.BRIEF_GATE_JUDGE_TIMEOUT_MS, 6_000, 1_000, 30_000),
-    judgeHedgeMs: intEnv(env.BRIEF_GATE_JUDGE_HEDGE_MS, 3_000, 0, 30_000),
+    // Integration 1129: both judges of this feature are "blocking" (judge-budget.ts): they run
+    // together before the run's first model call, each within the same limit.
+    judgeTimeoutMs: judgeBudgetMs("blocking", env.BRIEF_GATE_JUDGE_TIMEOUT_MS, env, {
+      min: 1_000,
+      max: 30_000,
+    }),
+    judgeHedgeMs: intEnv(env.BRIEF_GATE_JUDGE_HEDGE_MS, JUDGE_BLOCKING_HEDGE_DEFAULT_MS, 0, 30_000),
     judgeModel: text(env.BRIEF_GATE_JUDGE_MODEL),
     judgeUrl: text(env.BRIEF_GATE_JUDGE_URL),
     judgeApiKey: text(env.BRIEF_GATE_JUDGE_API_KEY),
@@ -112,7 +118,10 @@ export function briefConfig(env: Record<string, string | undefined> = process.en
     defaultMaxMinutes: intEnv(env.BRIEF_DEFAULT_MAX_MINUTES, 120, 1, 100_000),
     liveHours: intEnv(env.BRIEF_LIVE_HOURS, 72, 1, 24 * 60),
     pivot: on(env.DIRECTION_CHANGE),
-    pivotTimeoutMs: intEnv(env.DIRECTION_CHANGE_JUDGE_TIMEOUT_MS, 8_000, 1_000, 30_000),
+    pivotTimeoutMs: judgeBudgetMs("blocking", env.DIRECTION_CHANGE_JUDGE_TIMEOUT_MS, env, {
+      min: 1_000,
+      max: 30_000,
+    }),
     pivotMinConfidence: numberEnv(env.DIRECTION_CHANGE_MIN_CONFIDENCE, 0.8, 0, 1),
     pivotMaxInputBytes: intEnv(env.DIRECTION_CHANGE_JUDGE_MAX_INPUT_BYTES, 6_000, 1_000, 30_000),
     vault: on(env.DIRECTION_CHANGE_VAULT),

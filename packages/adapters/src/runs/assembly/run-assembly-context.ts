@@ -1,14 +1,16 @@
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
+import type { JudgeOverhead } from "@rakazo/core";
 import {
   expandSkillReferencesInPrompt,
   formatSkillRunPrompt,
   formatSkillsCatalogInstruction,
+  NO_JUDGE_OVERHEAD,
   promptInvokesSkill,
   redactSecrets,
   renderBotDirectory,
   TALK_RUN_TRIGGER,
 } from "@rakazo/core";
-import { bestEffort } from "@rakazo/logging";
+import { bestEffort, getLogger } from "@rakazo/logging";
 import { loadBotGroupDirectory } from "../../bots/group-handoff.js";
 import { parsePlaybook } from "../../bots/teaching-session.js";
 import {
@@ -372,10 +374,15 @@ export async function buildTurnPrompt(
     runId: run.id,
     threadId: run.threadId,
   });
+  // Integration 1129: what this run waits for judges before its first model call, logged once.
+  let judgeOverhead: JudgeOverhead = NO_JUDGE_OVERHEAD;
   const briefState =
     nonOwnerChatRun || ownerComputerRoutine || callEndRun
       ? undefined
       : await briefPromptState({ prisma: deps.prisma, events: deps.events }, briefRun, {
+          onJudged: (overhead) => {
+            judgeOverhead = overhead;
+          },
           ownerStartedRun,
           voiceCall: Boolean(voiceCall),
           botName: ctx.bot.name,
@@ -389,6 +396,17 @@ export async function buildTurnPrompt(
                 })
             : undefined,
         });
+  // One line per run assembly (0 = no judge was awaited: a card tap, a resumed run, a run nobody
+  // sizes). Times only, never content.
+  getLogger().info("run.judge_overhead_ms", {
+    "run.id": run.id,
+    "run.trigger": run.trigger,
+    "judge.overhead_ms": judgeOverhead.waitMs,
+    "judge.count": Object.keys(judgeOverhead.judges).length,
+    "judge.brief_gate_ms": judgeOverhead.judges.brief_gate,
+    "judge.direction_change_ms": judgeOverhead.judges.direction_change,
+    "judge.timed_out": judgeOverhead.timedOut.join(",") || undefined,
+  });
   // Fork (FORK.md 1.42/1.43): the task this run serves, beside the chat's other tasks in flight
   // and their progress, and the answers other runs already gave here (talk runs too). Fork (1.43b):
   // kept apart too, so the turn's later blocks (resume, steering) are compared with it.

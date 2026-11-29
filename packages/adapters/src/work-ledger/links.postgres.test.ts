@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { MessageBlock } from "@rakazo/contracts";
-import type { GateJudgeAnswer, WorkEndingAnswer, WorkIntakeAnswer } from "@rakazo/core";
+import type {
+  GateJudgeAnswer,
+  JudgeOverhead,
+  WorkEndingAnswer,
+  WorkIntakeAnswer,
+} from "@rakazo/core";
 import {
   asSystem,
   createDb,
@@ -180,7 +185,27 @@ describePostgres("work ledger links under PostgreSQL (integration 1129)", () => 
         const owner = { ownerStartedRun: true, botName: "Chief", config };
         const big = await w.turn("design the website for our agency");
         const work = await w.item(big, "Agency website");
-        await briefPromptState(w.deps, big, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        // What the run waited for its judges is reported once (run.judge_overhead_ms).
+        const waited: JudgeOverhead[] = [];
+        await briefPromptState(w.deps, big, {
+          ...owner,
+          gateJudge: judgeOf(LARGE_TASTE),
+          directionChange: async () => undefined,
+          onJudged: (overhead) => void waited.push(overhead),
+        });
+        expect(waited).toHaveLength(1);
+        expect(Object.keys(waited[0]!.judges).sort()).toEqual(["brief_gate", "direction_change"]);
+        // Together, not one after the other: the wait is the slower judge, not the sum.
+        expect(waited[0]!.waitMs).toBeGreaterThanOrEqual(
+          Math.max(...Object.values(waited[0]!.judges)),
+        );
+        expect(waited[0]!.timedOut).toEqual([]);
+        // A resumed run reads its stored verdict: no judge, nothing reported.
+        await briefPromptState(w.deps, big, {
+          ...owner,
+          onJudged: (overhead) => void waited.push(overhead),
+        });
+        expect(waited).toHaveLength(1);
         const written = await writeBrief(w.deps, big, BRIEF_ARGS, {
           ownerStartedRun: true,
           config,

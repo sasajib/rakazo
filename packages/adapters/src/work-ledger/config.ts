@@ -7,6 +7,7 @@ import {
   DEFAULT_WORK_INTAKE_MIN_CONFIDENCE,
   DEFAULT_WORKSTREAM_ATTACH_MIN_CONFIDENCE,
   DEFAULT_WORKSTREAM_NOW_CAP,
+  judgeBudgetMs,
 } from "@rakazo/core";
 
 export interface WorkLedgerConfig {
@@ -69,7 +70,11 @@ export function workLedgerConfig(
   return {
     enabled: on(env.WORK_LEDGER),
     judge: on(env.WORK_LEDGER_JUDGE),
-    judgeTimeoutMs: intEnv(env.WORK_LEDGER_JUDGE_TIMEOUT_MS, 30_000, 500, 120_000),
+    // Integration 1129: "background" judges (judge-budget.ts): no reply ever waits for them.
+    judgeTimeoutMs: judgeBudgetMs("background", env.WORK_LEDGER_JUDGE_TIMEOUT_MS, env, {
+      min: 500,
+      max: 120_000,
+    }),
     intakeMinConfidence: unitEnv(
       env.WORK_INTAKE_MIN_CONFIDENCE,
       DEFAULT_WORK_INTAKE_MIN_CONFIDENCE,

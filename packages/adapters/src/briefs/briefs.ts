@@ -32,7 +32,7 @@ import type {
   BriefSpent,
   MessageBlock,
 } from "@rakazo/contracts";
-import type { GateCoverCandidate, GateDecision } from "@rakazo/core";
+import type { GateCoverCandidate, GateDecision, JudgeOverhead } from "@rakazo/core";
 import { BOT_MESSAGE_MAX_LENGTH, briefGateJudgeInput, decideBriefGate } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -443,6 +443,11 @@ export interface BriefStateOptions {
   /** Test seams. */
   gateJudge?: typeof judgeBriefGate | undefined;
   judgeOptions?: JudgeOptions | undefined;
+  /**
+   * Integration 1129: told once what the run waited for its blocking judges (the gate and the
+   * direction-change judge run together), also when no judge was asked (0).
+   */
+  onJudged?: ((overhead: JudgeOverhead) => void) | undefined;
   /** Reads the owner's message for a change of direction (pivot.ts), when the caller wires it. */
   directionChange?:
     | ((input: {
@@ -773,7 +778,30 @@ export async function briefPromptState(
                 return undefined;
               })
           : Promise.resolve(undefined);
-      [gate, pivot] = await Promise.all([gateWork, pivotWork]);
+      // Integration 1129: both judges block the reply, so they run together and the run waits
+      // for the slower one, not for their sum. What it waited is reported once (run.judge_overhead_ms).
+      const waitStarted = Date.now();
+      const judgedGate = !known && !options.voiceCall && config.judge;
+      const judgedPivot = Boolean(options.directionChange && config.pivot && !options.voiceCall);
+      const timed = async <T>(work: Promise<T>): Promise<{ value: T; ms: number }> => {
+        const value = await work;
+        return { value, ms: Date.now() - waitStarted };
+      };
+      const [gateDone, pivotDone] = await Promise.all([timed(gateWork), timed(pivotWork)]);
+      gate = gateDone.value;
+      pivot = pivotDone.value;
+      if (judgedGate || judgedPivot)
+        options.onJudged?.({
+          waitMs: Date.now() - waitStarted,
+          judges: {
+            ...(judgedGate ? { brief_gate: gateDone.ms } : {}),
+            ...(judgedPivot ? { direction_change: pivotDone.ms } : {}),
+          },
+          timedOut: [
+            ...(judgedGate && gate.basis === "judge_timeout" ? ["brief_gate"] : []),
+            ...(judgedPivot && pivotDone.ms >= config.pivotTimeoutMs ? ["direction_change"] : []),
+          ],
+        });
     }
     let bound = await store.boundTo(run.id);
     const live = await store.liveInChat(run.threadId, run.botId, since);

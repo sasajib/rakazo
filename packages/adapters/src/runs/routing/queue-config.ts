@@ -2,6 +2,7 @@
  * Fork (FORK.md 1.48): settings of the chat work queue. Everything is on unless its switch is set
  * to 0 / false / off. Values are read by literal name so the compose-env test can see each key.
  */
+import { judgeBudgetMs } from "@rakazo/core";
 
 export interface QueueConfig {
   /**
@@ -34,7 +35,11 @@ export function queueConfig(env: Record<string, string | undefined> = process.en
   return {
     enabled: on(env.CHAT_QUEUE),
     mergeModel: on(env.CHAT_QUEUE_MERGE_MODEL),
-    mergeTimeoutMs: intEnv(env.CHAT_QUEUE_MERGE_TIMEOUT_MS, 12_000, 1_000, 60_000),
+    // Integration 1129: an "interactive" judge (judge-budget.ts): he pressed Merge and watches.
+    mergeTimeoutMs: judgeBudgetMs("interactive", env.CHAT_QUEUE_MERGE_TIMEOUT_MS, env, {
+      min: 1_000,
+      max: 60_000,
+    }),
     agentView: on(env.CHAT_QUEUE_AGENT_VIEW),
   };
 }
