@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@rakazo/ui-web";
-import { MessagesSquare, SquareKanban } from "lucide-react";
+import { FolderOpen, MessagesSquare, SquareKanban } from "lucide-react";
 import type { ReactNode } from "react";
 import { createContext, Suspense, use } from "react";
 import { Link, Outlet, useMatch } from "react-router-dom";
@@ -16,12 +16,12 @@ export function useAppRail() {
 }
 
 /** Chats and Board share one frame, so switching between them keeps the rail in place. */
-export function AppRailLayout({ enabled }: { enabled: boolean }) {
+export function AppRailLayout({ enabled, board = true }: { enabled: boolean; board?: boolean }) {
   if (!enabled) return <Outlet />;
   return (
     <AppRailContext value>
       <div className="flex h-full min-w-0">
-        <AppRail />
+        <AppRail board={board} />
         <div className="h-full min-w-0 flex-1">
           {/* A page still loading leaves the rail on screen instead of blanking the window. */}
           <Suspense fallback={null}>
@@ -34,10 +34,12 @@ export function AppRailLayout({ enabled }: { enabled: boolean }) {
 }
 
 /** As wide as the macOS window controls, which sit at its top on desktop. */
-function AppRail() {
+function AppRail({ board }: { board: boolean }) {
   const { t } = useLingui();
   // Matched like the route itself, so a trailing slash still marks the Board.
   const onBoard = useMatch("/app/board") !== null;
+  // Fork (FORK.md 1.47): Files is a section of its own, beside Chats.
+  const onFiles = useMatch("/app/files/*") !== null;
   return (
     <nav
       data-testid="app-rail"
@@ -45,11 +47,16 @@ function AppRail() {
       className="app-drag hidden w-18 shrink-0 flex-col items-center gap-2 border-e border-sidebar-border bg-sidebar pt-5 pb-3 md:flex"
     >
       {desktopBridge() ? <WindowChrome className="mb-2" /> : null}
-      <RailLink to="/app" label={t`Chats`} active={!onBoard}>
+      <RailLink to="/app" label={t`Chats`} active={!onBoard && !onFiles}>
         <MessagesSquare strokeWidth={1.75} />
       </RailLink>
-      <RailLink to="/app/board" label={t`Board`} active={onBoard}>
-        <SquareKanban strokeWidth={1.75} />
+      {board ? (
+        <RailLink to="/app/board" label={t`Board`} active={onBoard}>
+          <SquareKanban strokeWidth={1.75} />
+        </RailLink>
+      ) : null}
+      <RailLink to="/app/files" label={t`Files`} active={onFiles}>
+        <FolderOpen strokeWidth={1.75} />
       </RailLink>
     </nav>
   );

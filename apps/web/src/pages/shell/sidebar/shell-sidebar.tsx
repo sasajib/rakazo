@@ -434,6 +434,11 @@ function ShellSidebarFooter({
           closeMobileSidebar();
           navigate("/review");
         }}
+        onFiles={() => {
+          setMenuOpen(false);
+          closeMobileSidebar();
+          navigate("/app/files");
+        }}
         onArtifacts={() => {
           setMenuOpen(false);
           closeMobileSidebar();

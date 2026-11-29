@@ -26,6 +26,7 @@ import {
 import { selectFilePreviewContents } from "../../lib/pages/file-preview-selection";
 import { errorText } from "../../lib/query/user-error";
 import { BuiCard } from "../ai/primitives";
+import { ArtifactPreviewDialog } from "../files/FilePreviewPane";
 import { IconTooltip } from "../IconTooltip";
 import { Notice } from "../Notice";
 import { PdfViewer } from "./PdfViewer";
@@ -82,21 +83,47 @@ export function ArtifactFileCard(props: ArtifactFileCardProps) {
     );
   }
 
-  if (!previewable) {
+  // Fork (FORK.md 1.47): a file this card cannot draw itself (office files, spreadsheets, SVG,
+  // archives, a file kept only as a link) and every PDF opens the server preview, the same one
+  // the Files page shows; a phone browser cannot show a PDF in a frame.
+  if (!previewable || artifactPreviewKind(props.mimeType) === "pdf") {
     return (
       <div>
-        <button
-          type="button"
-          onClick={() => void startDownload()}
-          className="rounded-2xl bg-card px-4 py-3 text-start text-body text-foreground hover:bg-accent"
-        >
-          <div className="font-medium">{props.name}</div>
-          <div className="mt-1 flex gap-2 text-muted-foreground">
-            <span>{props.mimeType}</span>
-            <span>{formatSize(props.size)}</span>
-          </div>
-        </button>
+        <BuiCard className="flex min-w-[280px] overflow-hidden text-start text-foreground">
+          <button
+            type="button"
+            aria-label={t`Preview ${props.name}`}
+            onClick={() => setPreviewOpen(true)}
+            className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-start hover:bg-accent"
+          >
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted text-foreground">
+              <FileText size={21} strokeWidth={1.8} />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-body font-medium">{props.name}</div>
+              <div className="mt-0.5 text-body-sm text-muted-foreground">
+                <span>{formatSize(props.size)}</span>
+              </div>
+            </div>
+          </button>
+          <IconTooltip label={t`Download ${props.name}`}>
+            <button
+              type="button"
+              aria-label={t`Download ${props.name}`}
+              onClick={() => void startDownload()}
+              className="grid w-14 shrink-0 place-items-center border-s border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <Download size={19} strokeWidth={1.8} />
+            </button>
+          </IconTooltip>
+        </BuiCard>
         {downloadError ? <DownloadError message={downloadError} /> : null}
+        <ArtifactPreviewDialog
+          artifactId={props.artifactId}
+          name={props.name}
+          open={previewOpen}
+          onOpenChange={setPreviewOpen}
+        />
       </div>
     );
   }

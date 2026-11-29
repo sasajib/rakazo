@@ -15,6 +15,7 @@ import {
   Check,
   ChevronRight,
   Download,
+  Files,
   FolderOpen,
   Gauge,
   Link2,
@@ -48,6 +49,8 @@ type Props = {
   links?: NavLink[];
   onLink?: (link: NavLink) => void;
   onArtifacts: () => void;
+  /** Fork (FORK.md 1.47): the Files library; the phone drawer has no rail to reach it. */
+  onFiles?: () => void;
   onSharedPages?: () => void;
   onSettings: () => void;
   /** How much of the member's allowance is used; the Usage row shows only with one. */
@@ -83,6 +86,7 @@ export function SidebarFooter({
   links = [],
   onLink,
   onArtifacts,
+  onFiles,
   onSharedPages,
   onSettings,
   usage,
@@ -212,6 +216,17 @@ export function SidebarFooter({
               <ScrollText className="text-muted-foreground" strokeWidth={1.75} />
               <Trans>Skills</Trans>
             </Button>
+            {onFiles ? (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="w-full justify-start gap-2.5 font-normal"
+                onClick={onFiles}
+              >
+                <Files className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>Files</Trans>
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="lg"

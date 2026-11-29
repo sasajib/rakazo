@@ -26,14 +26,16 @@ afterEach(async () => {
   host.remove();
 });
 
-async function render(path: string, enabled: boolean) {
+async function render(path: string, enabled: boolean, board = true) {
   await act(async () =>
     root.render(
       <MemoryRouter key={path} initialEntries={[path]}>
         <Routes>
-          <Route element={<AppRailLayout enabled={enabled} />}>
+          <Route element={<AppRailLayout enabled={enabled} board={board} />}>
             <Route path="/app" element={<p>chats</p>} />
             <Route path="/app/board" element={<p>board</p>} />
+            <Route path="/app/files" element={<p>files</p>} />
+            <Route path="/app/files/:fileId" element={<p>one file</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
@@ -62,4 +64,19 @@ it("leaves the page alone when the board is off", async () => {
   await render("/app", false);
   expect(host.textContent).toContain("chats");
   expect(host.querySelector('[data-testid="app-rail"]')).toBeNull();
+});
+
+// Fork (FORK.md 1.47): Files is a section in the main navigation, with or without the Board.
+it("lists Files as a section and marks it while a file is open", async () => {
+  await render("/app/files", true);
+  expect(host.textContent).toContain("files");
+  expect(current()).toBe("Files");
+  await render("/app/files/abc", true);
+  expect(current()).toBe("Files");
+  await render("/app", true, false);
+  const labels = [...host.querySelectorAll('[data-testid="app-rail"] a')].map((link) =>
+    link.getAttribute("aria-label"),
+  );
+  expect(labels).toEqual(["Chats", "Files"]);
+  expect(current()).toBe("Chats");
 });
