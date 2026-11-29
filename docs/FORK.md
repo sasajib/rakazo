@@ -2207,7 +2207,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   out). SAFE DEFAULT on off / no endpoint / error / timeout / malformed / confidence under
   `ARTIFACT_JUDGE_MIN_CONFIDENCE`: the files the reply itself names, nothing else. Log `artifact.deliverable_judged`
   (verdict, ms, counts). Kill switch `ARTIFACT_JUDGE=0`. Evaluation: `files/eval/deliverable-eval.ts` + 56 cases.
-- **Prompt:** one sentence (187 bytes) added after the computer paragraph where it is used
+- **Prompt:** one sentence (182 bytes) added after the computer paragraph where it is used
   (`namedFilesInstruction` in `run-instructions.prompt.ts`, joined in `run-assembly-capabilities.ts`; upstream's
   `persistentComputerInstruction` stays byte for byte): a file named in the final reply is given to the person
   with it, so name the file by its full path, never only its folder. His rule "tell him where the files are" stays
