@@ -473,7 +473,11 @@ export const conversationTools: ConnectorTool[] = [
             required: ["point", "met"],
           },
         },
-        owner_reply: { type: "string", enum: ["approve", "skip", "change"] },
+        owner_reply: {
+          type: "string",
+          enum: ["approve", "skip", "change", "continue", "stop"],
+        },
+        owner_pick: { type: "string", description: "His pick: a letter, or his own reference." },
       },
     },
   },

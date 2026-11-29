@@ -345,6 +345,8 @@ export interface BriefPromptState {
   active: Array<{ brief: BriefRow; budget: BudgetState }>;
   /** A brief of this chat still waiting for the owner's approval. */
   pending?: BriefRow | undefined;
+  /** Briefs of this chat whose directions wait for his pick, or whose budget card waits. */
+  waiting?: Array<{ brief: BriefRow; on: "pick" | "budget" }> | undefined;
   /** A change of direction read from this run's message (pivot.ts). */
   pivot?:
     | { changeId: string; key: string; statement: string; previous?: string; affected: number }
@@ -725,12 +727,32 @@ export async function briefPromptState(
       active.push({ brief, budget: await budgetState(store, brief, config) });
     for (const item of active) await raiseBudgetCardIfSpent(deps, store, item.brief, item.budget);
     const pending = live.find((row) => row.state === "draft" && !row.skipped);
-    if (!gate && !active.length && !pending && !pivot) return undefined;
-    return { gate, active, pending, pivot, config };
+    const waiting = live.flatMap(
+      (row): NonNullable<BriefPromptState["waiting"]> =>
+        awaitsPick(row)
+          ? [{ brief: row, on: "pick" }]
+          : row.budgetAskedAt && !row.budgetStoppedAt
+            ? [{ brief: row, on: "budget" }]
+            : [],
+    );
+    if (!gate && !active.length && !pending && !waiting.length && !pivot) return undefined;
+    return { gate, active, pending, waiting, pivot, config };
   } catch (error) {
     getLogger().warn("brief.prompt_state_failed", { error: String(error) });
     return undefined;
   }
+}
+
+/** The directions are posted and he has neither picked one nor given his own reference. */
+export function awaitsPick(row: BriefRow): boolean {
+  return (
+    row.state !== "draft" &&
+    row.state !== "superseded" &&
+    row.stage === "options" &&
+    Boolean(row.directionsMessageId) &&
+    !row.pickedDirection &&
+    !row.ownerReference
+  );
 }
 
 // --- What the prompt says ----------------------------------------------------------------------
@@ -746,6 +768,7 @@ export function budgetSpentNote(title: string, budget: BudgetState): string {
 }
 
 function stageLine(row: BriefRow, config: BriefConfig): string {
+  if (awaitsPick(row)) return "";
   if (row.stage === "options")
     return `STAGE, directions first: make ${config.optionsCount} cheap, clearly different directions for it (low fidelity: a thumbnail, an outline, one paragraph or one screen each; no finished work) within ${config.optionsMaxRuns} runs and ${config.optionsMaxMinutes} minutes. Then call brief_write with id "${row.id}" and directions (title, summary, how each differs from the others, the sketch's file or link, and the one you recommend) and end your turn with one short line. Full production starts only after he picks one or gives his own reference. A request you hand to another agent in this stage asks for these low-fidelity directions only.`;
   if (row.stage === "production")
@@ -790,6 +813,16 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
   if (state.pending)
     lines.push(
       `Brief ${state.pending.id} "${state.pending.title}" (v${state.pending.version}) waits for the owner's approval on its card. Do not build it and hand nothing on for it. If his message approves it, says to skip the brief and just build, or asks for changes to it, call brief_write with id "${state.pending.id}" and owner_reply ("approve", "skip" or "change"); for a change, also pass the changed fields. If his message is about something else, answer that.`,
+    );
+  for (const { brief, on } of state.waiting ?? [])
+    lines.push(
+      on === "pick"
+        ? `The directions for "${brief.title}" (brief ${brief.id}: ${brief.directions
+            .map((d) => `${d.letter} ${d.title}`)
+            .join(
+              ", ",
+            )}) wait for the owner's pick on their card. If his message picks one, or says none of them and gives his own reference, call brief_write with id "${brief.id}" and owner_pick (the letter, or his reference in his words). Do not start production before that.`
+        : `The budget of "${brief.title}" (brief ${brief.id}) is spent and its card waits for the owner. If his message says to continue or to stop, call brief_write with id "${brief.id}" and owner_reply ("continue" or "stop").`,
     );
   const gate = state.gate;
   const hasBrief = state.active.length > 0 || Boolean(state.pending);
@@ -994,33 +1027,84 @@ export async function writeBrief(
   const store = createBriefStore(deps.prisma);
   const card = { id: run.id, lease: options.lease };
 
-  // 1. The owner's typed or spoken answer to a waiting brief, read by the agent.
-  if (args.owner_reply !== undefined) {
-    const reply = clip(args.owner_reply, 20).toLowerCase();
-    if (reply !== "approve" && reply !== "skip" && reply !== "change")
-      return { error: 'owner_reply must be "approve", "skip" or "change"' };
-    const row = await ownBrief(store, run, args.id, config);
-    if (!row) return { error: "no brief of yours with that id in this chat" };
-    if (row.state !== "draft" || row.skipped)
-      return { ok: true, note: `Brief ${row.id} is already settled (${row.state}).` };
-    // Only his own message, written after the card, can settle it.
+  // 1. The owner's typed or spoken answer to a waiting card, read by the agent. Only his own
+  // message, written after that card, can settle it: the agent cannot answer for him.
+  const ownerAnswer = async (after: Date | null) => {
     const source = run.sourceMessageId
       ? await deps.prisma.message.findFirst({
           where: { id: run.sourceMessageId, threadId: run.threadId },
           select: { role: true, createdAt: true, clientNonce: true },
         })
       : null;
-    if (
-      !options.ownerStartedRun ||
-      !source ||
-      source.role !== "user" ||
-      source.createdAt < row.createdAt
-    )
+    if (!options.ownerStartedRun || !source || source.role !== "user" || !after) return undefined;
+    if (source.createdAt < after) return undefined;
+    return {
+      via: source.clientNonce?.startsWith("call:") ? ("voice" as const) : ("text" as const),
+    };
+  };
+  const NOT_HIS_ANSWER = {
+    error:
+      "Only the owner's own message after the card can settle it. Wait for his answer on the card.",
+  };
+  if (args.owner_pick !== undefined) {
+    const row = await ownBrief(store, run, args.id, config);
+    if (!row) return { error: "no brief of yours with that id in this chat" };
+    if (!awaitsPick(row)) return { ok: true, note: `Brief ${row.id} has no directions waiting.` };
+    const posted = row.directionsMessageId
+      ? await deps.prisma.message.findFirst({
+          where: { id: row.directionsMessageId, threadId: row.threadId },
+          select: { createdAt: true },
+        })
+      : null;
+    if (!(await ownerAnswer(posted?.createdAt ?? null))) return NOT_HIS_ANSWER;
+    const said = String(args.owner_pick ?? "").trim();
+    const wanted = said.toLowerCase();
+    const direction = row.directions.find(
+      (d) =>
+        d.letter.toLowerCase() === wanted || d.id === wanted || d.title.toLowerCase() === wanted,
+    );
+    if (!direction && said.length < 3)
+      return { error: "owner_pick: a direction's letter, or his own reference in his words" };
+    const picked = await pickBriefDirection(
+      deps,
+      row,
+      direction ? { directionId: direction.id } : { reference: said.slice(0, 4_000) },
+    );
+    await store.addRun(row.id, run.id);
+    return {
+      ok: true,
+      briefId: row.id,
+      stage: picked.row.stage,
+      note: afterLockNote(picked.row, config),
+    };
+  }
+  if (args.owner_reply !== undefined) {
+    const reply = clip(args.owner_reply, 20).toLowerCase();
+    if (!["approve", "skip", "change", "continue", "stop"].includes(reply))
+      return { error: 'owner_reply must be "approve", "skip", "change", "continue" or "stop"' };
+    const row = await ownBrief(store, run, args.id, config);
+    if (!row) return { error: "no brief of yours with that id in this chat" };
+    if (reply === "continue" || reply === "stop") {
+      if (!row.budgetAskedAt || row.budgetStoppedAt)
+        return { ok: true, note: `Brief ${row.id} has no budget question waiting.` };
+      if (!(await ownerAnswer(row.budgetAskedAt))) return NOT_HIS_ANSWER;
+      const decided = await decideBriefBudget(deps, row, reply, config);
+      resetBriefHoldCache();
       return {
-        error:
-          "Only the owner's own message after the card can settle a brief. Wait for his answer on the card.",
+        ok: true,
+        briefId: row.id,
+        stage: decided.row.stage,
+        note:
+          reply === "continue"
+            ? "He allowed the same budget once more. Carry on under the brief."
+            : "He stopped it here. Report what exists; build nothing more for it.",
       };
-    const via = source.clientNonce?.startsWith("call:") ? "voice" : "text";
+    }
+    if (row.state !== "draft" || row.skipped)
+      return { ok: true, note: `Brief ${row.id} is already settled (${row.state}).` };
+    const answered = await ownerAnswer(row.createdAt);
+    if (!answered) return NOT_HIS_ANSWER;
+    const { via } = answered;
     if (reply === "change") {
       await applyBriefDecision(deps, row, "change", via);
       return {
@@ -1029,7 +1113,14 @@ export async function writeBrief(
         note: `Now call brief_write with id "${row.id}" and the fields he wants changed; the revised brief goes to him as a new card.`,
       };
     }
-    const decided = await applyBriefDecision(deps, row, reply, via, undefined, options);
+    const decided = await applyBriefDecision(
+      deps,
+      row,
+      reply === "skip" ? "skip" : "approve",
+      via,
+      undefined,
+      options,
+    );
     await store.addRun(row.id, run.id);
     return {
       ok: true,

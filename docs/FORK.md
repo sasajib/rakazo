@@ -2145,8 +2145,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      recommended default, state (`draft`, `locked_by_agent`, `locked_by_owner`, `superseded`), stage (`brief`,
      `options`, `production`, `done`), version. One card (`brief` block, view `brief`): Approve (defaults stand unless
      he picks another option) / Edit (says what to change; the agent posts a revised version) / "Skip the brief, just
-     build". A typed or spoken answer is read by the agent, which calls `brief_write {id, owner_reply}`; that is
-     accepted only in a run his own message started after the card. The locked brief is in the prompt of every run of
+     build". A typed or spoken answer to any of the three cards is read by the agent, which calls `brief_write
+     {id, owner_reply: approve|skip|change|continue|stop}` or `{id, owner_pick: <letter or his reference>}`; that is
+     accepted only in a run his own message started after that card (the agent cannot answer for him). The locked brief is in the prompt of every run of
      that work in the chat, rides (as text) with every `message_bot` request and `run_subagent` task handed on under
      it, and the production stage asks for the report by acceptance point; `brief_write {id, results}` records them on
      the card ("point 3 not met: ...").
@@ -2195,7 +2196,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `briefs/decide {briefId, decision: approve|change|skip, edit?, text?, via?}`, `briefs/pick {briefId, directionId? |
   reference?}`, `briefs/budget {briefId, decision: continue|stop}`, `briefs/decideDirectionChange {changeId, actions?,
   undo?}`. Only the owner of the brief's agent (for a direction change: the person whose words it was read from).
-- **Tool:** `brief_write` (pinned; +1,895 bytes of pinned definitions per owner-chat run, cap 50_040 -> 51_930).
+- **Tool:** `brief_write` (pinned; +2,002 bytes of pinned definitions per owner-chat run, cap 50_040 -> 52_040).
 - **Env (all in the three compose anchors; defaults in brackets):** `BRIEF_GATE` (on), `BRIEF_GATE_JUDGE` (on),
   `BRIEF_GATE_JUDGE_TIMEOUT_MS` (6000), `BRIEF_GATE_JUDGE_HEDGE_MS` (3000), `BRIEF_GATE_JUDGE_MODEL` / `_URL` /
   `_API_KEY` (empty = the routing judge's, else the memory ledger's), `BRIEF_GATE_JUDGE_MAX_INPUT_BYTES` (4000),

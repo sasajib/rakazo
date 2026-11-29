@@ -123,7 +123,9 @@ export function DirectionChangeCard({
           ? t`Until you apply this, only the expensive and outward steps of the listed work wait. Nothing is cancelled.`
           : shown.status === "undone"
             ? t`Not a change of direction: the earlier decision is back and the work carries on.`
-            : t`Applied.`}
+            : shown.items.length
+              ? t`Applied.`
+              : t`Recorded.`}
       </div>
       {shown.status !== "undone" ? (
         <div className="mt-3 flex flex-wrap gap-2">
