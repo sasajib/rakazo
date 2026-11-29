@@ -84,7 +84,6 @@ export * from "./email/lifecycle-email.js";
 export * from "./files/artifacts-config.js";
 export * from "./files/computer-file-stream.js";
 export { judgeDeliverables } from "./files/deliverable-judge.js";
-export { appendBlocksToMessage } from "./runs/turn/run-auto-attach.js";
 export * from "./ingress/ingress-factory.js";
 export * from "./integrations/connection-cleanup.js";
 export {
@@ -247,6 +246,7 @@ export { notifyMemberMessage } from "./runs/lifecycle/run-notifications.js";
 export { loadRunOrigin } from "./runs/lifecycle/run-origin.js";
 export * from "./runs/lifecycle/work-activity.js";
 export * from "./runs/routing/index.js";
+export { appendBlocksToMessage } from "./runs/turn/run-auto-attach.js";
 export { disarmOpenWorkInTransaction, followOpenWork } from "./runs/turn/run-open-work.js";
 export * from "./runs/wakeups/background-job-handlers.js";
 export * from "./runs/wakeups/job-reconciler.js";
