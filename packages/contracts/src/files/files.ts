@@ -276,6 +276,42 @@ export const filesRpc = {
           truncated: z.boolean(),
         }),
       ),
+    /**
+     * Past replies that name files which still exist but carry no attachment: with `apply`, the
+     * files become artifacts linked to those messages (ops/artifacts-backfill.py). Without it,
+     * nothing is written and the answer says what would be.
+     */
+    backfill: oc
+      .input(
+        z.object({
+          days: z.number().int().min(1).max(365),
+          /** Messages looked at in this call, newest first. */
+          limit: z.number().int().min(1).max(200).optional(),
+          cursor: z.string().max(400).optional(),
+          apply: z.boolean().optional(),
+        }),
+      )
+      .output(
+        z.object({
+          applied: z.boolean(),
+          scanned: z.number().int(),
+          /** Replies that name at least one existing, allowed file and have no attachment. */
+          replies: z.number().int(),
+          attached: z.number().int(),
+          linked: z.number().int(),
+          /** Why a named path was left out, by reason. No path or content. */
+          reasons: z.record(z.string(), z.number().int()),
+          items: z.array(
+            z.object({
+              messageId: z.string(),
+              botId: z.string().nullable(),
+              createdAt: z.string(),
+              files: z.array(z.object({ name: z.string(), size: z.number(), linked: z.boolean() })),
+            }),
+          ),
+          nextCursor: z.string().nullable(),
+        }),
+      ),
     /** Signed links for one file of a browsed folder. */
     pathLink: oc
       .input(z.object({ botId: Id, root: z.enum(FOLDER_ROOTS), path: z.string().min(1).max(2000) }))

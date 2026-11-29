@@ -589,6 +589,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["files/list"],
       ["files/search", { query: "report" }],
       ["files/get"],
+      ["files/backfill", { days: 1 }],
       ["files/browse", { botId: "missing-bot", root: "home", path: "" }],
       ["files/pathLink", { botId: "missing-bot", root: "home", path: "a.md" }],
       ["pageReviews/list"],

@@ -84,6 +84,7 @@ export * from "./email/lifecycle-email.js";
 export * from "./files/artifacts-config.js";
 export * from "./files/computer-file-stream.js";
 export { judgeDeliverables } from "./files/deliverable-judge.js";
+export { appendBlocksToMessage } from "./runs/turn/run-auto-attach.js";
 export * from "./ingress/ingress-factory.js";
 export * from "./integrations/connection-cleanup.js";
 export {

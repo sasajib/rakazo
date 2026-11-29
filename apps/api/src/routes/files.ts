@@ -3,6 +3,7 @@ import { artifactsConfig } from "@rakazo/adapters";
 import { filePreviewKind } from "@rakazo/contracts";
 import { ClientError, secretLookingPath } from "@rakazo/core";
 import { IsolationError } from "@rakazo/db";
+import { backfillReplyFiles } from "../files/file-backfill.js";
 import { fileLinkKey } from "../files/file-links.js";
 import type { FileServiceDeps, LibraryFilters } from "../files/file-service.js";
 import {
@@ -64,6 +65,9 @@ export function filesRoutes(ctx: RouterContext) {
         if (!bot.computer) throw new IsolationError();
         return browseFolder(service, context.actor, bot, input.root, input.path);
       }),
+      backfill: authed.files.backfill.handler(({ context, input }) =>
+        backfillReplyFiles({ ...service, events: deps.events }, context.actor, input),
+      ),
       pathLink: authed.files.pathLink.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer) throw new IsolationError();

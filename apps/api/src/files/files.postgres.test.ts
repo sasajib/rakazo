@@ -87,7 +87,7 @@ describe.skipIf(!enabled)("files library and signed links (PostgreSQL)", () => {
   let converter: ReturnType<typeof createServer>;
   const previousConverter = process.env.ARTIFACT_CONVERTER_URL;
   const fileIds: Record<string, string> = {};
-  const big = randomBytes(300_000);
+  const big = randomBytes(1_300_000);
 
   const deps = () =>
     ({
@@ -603,5 +603,126 @@ describe.skipIf(!enabled)("files library and signed links (PostgreSQL)", () => {
       () => ({ status: 500, body: "" }),
     );
     expect(leaked.body).not.toContain("outside the workspace");
+  });
+
+  it("backfills past replies that name files: dry run writes nothing, apply links the files to the messages", async () => {
+    const thread = await system.thread.create({
+      data: { spaceId: ids.space, userId: ids.user, botId: ids.bot },
+    });
+    const post = (seq: number, text: string, daysAgo: number, extra: object[] = []) =>
+      system.message.create({
+        data: {
+          threadId: thread.id,
+          seq,
+          role: "bot",
+          botId: ids.bot,
+          blocks: [{ kind: "text", text }, ...extra],
+          createdAt: new Date(Date.now() - daysAgo * 86_400_000),
+        },
+      });
+    const named = await post(
+      1,
+      "Done. The report is at out/REPORT.md, the logo at shared/brand/logo.svg, keys in .env and a draft at out/missing.md.",
+      2,
+    );
+    const video = await post(2, "The episode is ready: `shared/episode.mp4`.", 3);
+    await post(3, "Already attached: out/REPORT.md", 1, [
+      {
+        kind: "file",
+        artifactId: fileIds["page.html"],
+        mimeType: "text/html",
+        name: "page.html",
+        size: 1,
+      },
+    ]);
+    await post(4, "Old news about out/REPORT.md", 40);
+    await post(5, "No file here, just words.", 1);
+    const before = await system.artifact.count({ where: { spaceId: ids.space } });
+
+    const dry = await as(owner, (rpc) => rpc.files.backfill({ days: 7 }));
+    expect(dry).toMatchObject({
+      applied: false,
+      scanned: 4,
+      replies: 2,
+      attached: 0,
+      linked: 0,
+      nextCursor: null,
+    });
+    expect(
+      dry.items.find((item) => item.messageId === named.id)?.files.map((file) => file.name),
+    ).toEqual(["REPORT.md", "logo.svg"]);
+    expect(dry.reasons).toMatchObject({
+      denied_secret_name: 1,
+      not_found: 1,
+      already_has_attachment: 1,
+    });
+    expect(await system.artifact.count({ where: { spaceId: ids.space } })).toBe(before);
+    expect(
+      JSON.stringify((await system.message.findUniqueOrThrow({ where: { id: named.id } })).blocks),
+    ).not.toContain("artifactId");
+
+    // With a 1 MB copy cap the 1.3 MB video is linked, not copied; the others are copied.
+    const savedCap = process.env.ARTIFACT_AUTO_ATTACH_MAX_MB;
+    process.env.ARTIFACT_AUTO_ATTACH_MAX_MB = "1";
+    let applied: Awaited<ReturnType<ReturnType<typeof client>["files"]["backfill"]>>;
+    try {
+      applied = await as(owner, (rpc) => rpc.files.backfill({ days: 7, apply: true }));
+    } finally {
+      if (savedCap === undefined) delete process.env.ARTIFACT_AUTO_ATTACH_MAX_MB;
+      else process.env.ARTIFACT_AUTO_ATTACH_MAX_MB = savedCap;
+    }
+    expect(applied).toMatchObject({ applied: true, replies: 2, attached: 2, linked: 1 });
+    const rows = await system.artifact.findMany({
+      where: { spaceId: ids.space, origin: "backfill" },
+      orderBy: { name: "asc" },
+    });
+    expect(rows.map((row) => [row.name, row.messageId]).sort()).toEqual(
+      [
+        ["REPORT.md", named.id],
+        ["episode.mp4", video.id],
+        ["logo.svg", named.id],
+      ].sort(),
+    );
+    const linkedRow = rows.find((row) => row.name === "episode.mp4")!;
+    expect(linkedRow).toMatchObject({
+      linkOnly: true,
+      size: big.byteLength,
+      sourcePath: "shared/episode.mp4",
+    });
+    const linkedFile = await as(owner, (rpc) => rpc.files.get({ fileId: linkedRow.id }));
+    expect(Buffer.from(await (await get(linkedFile.links.rawUrl)).arrayBuffer()).equals(big)).toBe(
+      true,
+    );
+    // Dated as the reply, so the library shows it where it belongs.
+    expect(
+      Math.abs(
+        rows.find((row) => row.name === "REPORT.md")!.createdAt.getTime() -
+          named.createdAt.getTime(),
+      ),
+    ).toBeLessThan(1000);
+    const blocks = (await system.message.findUniqueOrThrow({ where: { id: named.id } }))
+      .blocks as Array<{ kind: string; name?: string }>;
+    expect(blocks.filter((block) => block.kind === "file").map((block) => block.name)).toEqual([
+      "REPORT.md",
+      "logo.svg",
+    ]);
+    expect(blocks[0]).toMatchObject({ kind: "text" });
+    // Running it again adds nothing.
+    const again = await as(owner, (rpc) => rpc.files.backfill({ days: 7, apply: true }));
+    expect(again).toMatchObject({ replies: 0, attached: 0, linked: 0 });
+    expect(await system.artifact.count({ where: { spaceId: ids.space, origin: "backfill" } })).toBe(
+      3,
+    );
+    // Pages, and another Space sees none of it.
+    const first = await as(owner, (rpc) => rpc.files.backfill({ days: 7, limit: 2 }));
+    expect(first.scanned).toBe(2);
+    expect(first.nextCursor).toBeTruthy();
+    const rest = await as(owner, (rpc) =>
+      rpc.files.backfill({ days: 7, limit: 2, cursor: first.nextCursor! }),
+    );
+    expect(rest.nextCursor).toBeNull();
+    expect(
+      (await as(stranger, (rpc) => rpc.files.backfill({ days: 7, apply: true }))).scanned,
+    ).toBe(0);
   });
 });

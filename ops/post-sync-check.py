@@ -196,7 +196,8 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # streaming a large file from a computer
             ("autoAttachRunFiles(", 2), ("noteRunShellCommand(", 2), ("noteRunWrotePath(", 2),
             ("NAMED_FILES_INSTRUCTION", 1), ("secretLookingPath(", 3), ("mountFileRoutes(", 2),
-            ("filesRoutes(", 2), ("readComputerFileChunks(", 2), ("artifact.auto_attached", 1)]
+            ("filesRoutes(", 2), ("readComputerFileChunks(", 2), ("artifact.auto_attached", 1),
+            ("backfillReplyFiles(", 2)]
 results = []
 
 
