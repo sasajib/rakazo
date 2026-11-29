@@ -56,13 +56,17 @@ export async function readNote(
   let size: number;
   try {
     const info = await stat(file);
-    if (!info.isFile()) throw new VaultPathError(`${relative} is not a note.`);
+    if (!info.isFile()) throw new VaultPathError(`${relative} is not a note.`, "not_found");
     size = info.size;
   } catch (error) {
     if (error instanceof VaultPathError) throw error;
-    throw new VaultPathError(`${relative} is not in the vault; knowledge_search finds notes.`);
+    throw new VaultPathError(
+      `${relative} is not in the vault; knowledge_search finds notes.`,
+      "not_found",
+    );
   }
-  if (size > VAULT_NOTE_MAX_BYTES) throw new VaultPathError(`${relative} is over 2 MB.`);
+  if (size > VAULT_NOTE_MAX_BYTES)
+    throw new VaultPathError(`${relative} is over 2 MB.`, "too_large");
   const text = await readFile(file, "utf8");
   const note = parseNote(relative, text);
   const { body } = splitFrontmatter(text);
@@ -72,6 +76,7 @@ export async function readNote(
     if (section === undefined)
       throw new VaultPathError(
         `No heading "${input.heading}" in ${relative}; its headings: ${note.headings.slice(0, 40).join(" | ") || "none"}.`,
+        "not_found",
       );
     content = section;
   }

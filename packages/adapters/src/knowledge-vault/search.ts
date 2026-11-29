@@ -7,12 +7,18 @@ export interface KnowledgeSearchResult {
   title: string;
   heading: string;
   excerpt: string;
-  /** Cosine similarity (the best section's, blended with the whole note's) plus up to 0.03 for matching words (words only: 0.44-0.47; without a vector: 0-0.03). */
+  /**
+   * Found by meaning: cosine similarity (the best section's, blended with the whole note's) plus
+   * up to 0.03 for the query words it holds. Found by words only: 0-0.6 by how much of the query
+   * the section holds and how rare those words are (`wordsOnlyScore`).
+   */
   score: number;
   /** Cosine similarity of the best chunk when it was found by meaning. */
   similarity?: number;
   /** Cosine similarity of the note as a whole (only with `explain`). */
   noteSimilarity?: number;
+  /** Share of the query's words in the section (only with `explain`). */
+  coverage?: number;
   /** Found by meaning (vector), by words, or both. */
   match: "meaning" | "words" | "both";
 }
@@ -31,10 +37,35 @@ export interface KnowledgeSearchOutcome {
  */
 export const KNOWLEDGE_MIN_SIMILARITY = 0.45;
 const CANDIDATES = 30;
-/** What matching words add to a chunk found by meaning (at most). */
+/** What matching words add to a chunk found by meaning (at most: all of the query's words). */
 const WORDS_WEIGHT = 0.03;
-/** A chunk found by words only, when the query had a vector: just under the meaning floor (tuned on the vault copy: an exact name in one note beats a weak meaning hit elsewhere). */
-const WORDS_ONLY_BASE = 0.44;
+/**
+ * Fork (1.44 follow-up): a chunk found by words only earns its score from the query it covers.
+ * All of the query's words, one of them found in a single chunk of the vault: 0.6, above a
+ * meaning hit of ordinary strength, so an exact name or title still comes first. One common word
+ * of a long question: a few hundredths, far under the meaning floor.
+ */
+export const WORDS_ONLY_FULL = 0.6;
+/** Words-only hits holding less of the query than this are not listed beside meaning results (noise). */
+export const WORDS_MIN_COVERAGE = 0.3;
+/**
+ * A section up to this far under the meaning floor still counts when it also holds some of the
+ * query's words (at least WEAK_MEANING_MIN_COVERAGE of them): neither signal is enough alone
+ * (an unrelated question's nearest note sits in the same band), together they are.
+ */
+export const WEAK_MEANING_MARGIN = 0.05;
+export const WEAK_MEANING_MIN_COVERAGE = 0.1;
+
+/**
+ * The score of a chunk found by words alone: `coverage` (share of the query's words it holds,
+ * rare words weighing more, words the vault lacks counting against it) times a factor for how
+ * rare its rarest query word is (0.5 for a word in every chunk, 1 for a word in one).
+ */
+export function wordsOnlyScore(coverage: number | undefined, rarity: number | undefined): number {
+  const share = Math.min(Math.max(coverage ?? 0, 0), 1);
+  const rare = Math.min(Math.max(rarity ?? 0, 0), 1);
+  return WORDS_ONLY_FULL * share * (0.5 + 0.5 * rare);
+}
 /**
  * How much of a meaning hit's score is the note as a whole (its title and opening) instead of
  * its best section: a long note has a section near almost any question, a note that is about
@@ -102,7 +133,7 @@ export async function searchKnowledge(
   const meaning = vector
     ? (
         await deps.store.vectorSearch(input.spaceId, vectorLiteral(vector), CANDIDATES, folder)
-      ).filter((hit) => hit.score >= minSimilarity)
+      ).filter((hit) => hit.score >= minSimilarity - WEAK_MEANING_MARGIN)
     : [];
   // The note-level similarity of the notes those chunks belong to. A note without a note
   // vector (not embedded yet) is ranked by its chunk alone.
@@ -116,24 +147,31 @@ export async function searchKnowledge(
           .catch(() => new Map<string, number>())
       : new Map<string, number>();
   // Meaning decides the order: a chunk's score is its cosine similarity blended with its note's
-  // (KNOWLEDGE_NOTE_WEIGHT), plus up to
-  // WORDS_WEIGHT for matching words (relative to the best word match of this search). A chunk
-  // found by words alone starts just under the meaning floor, so an exact name in one note beats
-  // a weak meaning hit elsewhere; without a vector (service down or slow) words alone decide.
+  // (KNOWLEDGE_NOTE_WEIGHT), plus up to WORDS_WEIGHT for the share of the query's words it holds.
+  // A chunk found by words alone is scored by that share and the rarity of the words
+  // (`wordsOnlyScore`): an exact name beats a weak meaning hit, one shared common word does not,
+  // and under WORDS_MIN_COVERAGE it is not listed. Without a vector (service down or slow) words
+  // alone decide and every word hit is listed.
   type Entry = {
     hit: ChunkHit;
     score: number;
     similarity?: number;
+    coverage?: number;
     byWords: boolean;
     byMeaning: boolean;
   };
   const byChunk = new Map<string, Entry>();
+  const weak = new Map<string, number>();
   const key = (hit: ChunkHit) => `${hit.path}\u0000${hit.heading}\u0000${hit.text.slice(0, 64)}`;
   for (const hit of meaning) {
     const whole = noteSimilarity.get(hit.path);
     const score = whole === undefined ? hit.score : hit.score + noteWeight * (whole - hit.score);
-    // A section near the question in a note that is not: under the floor it is not a meaning hit.
-    if (score < minSimilarity) continue;
+    // A section near the question in a note that is not: under the floor it is not a meaning hit
+    // by itself. Just under it, it is kept aside: the query's words in it can still vouch for it.
+    if (score < minSimilarity) {
+      if (score >= minSimilarity - WEAK_MEANING_MARGIN) weak.set(key(hit), score);
+      continue;
+    }
     byChunk.set(key(hit), {
       hit,
       score,
@@ -142,20 +180,28 @@ export async function searchKnowledge(
       byMeaning: true,
     });
   }
-  const bestWords = Math.max(...words.map((hit) => hit.score), 0) || 1;
   for (const hit of words) {
-    const bonus = WORDS_WEIGHT * (hit.score / bestWords);
+    const coverage = Math.min(Math.max(hit.coverage ?? 0, 0), 1);
+    const alone = wordsOnlyScore(coverage, hit.rarity);
     const entry = byChunk.get(key(hit));
     if (entry) {
-      entry.score += bonus;
+      // Never under a section that holds the same words without the meaning match.
+      entry.score = Math.max(entry.score, alone) + WORDS_WEIGHT * coverage;
+      entry.coverage = coverage;
       entry.byWords = true;
-    } else
+    } else if (weak.has(key(hit)) && coverage >= WEAK_MEANING_MIN_COVERAGE) {
+      // Two weak signals that agree: nearly a meaning hit, and it holds some of the query's words.
+      const similarity = weak.get(key(hit)) ?? 0;
       byChunk.set(key(hit), {
         hit,
-        score: (vector ? WORDS_ONLY_BASE : 0) + bonus,
+        score: Math.max(similarity, alone) + WORDS_WEIGHT * coverage,
+        similarity,
+        coverage,
         byWords: true,
-        byMeaning: false,
+        byMeaning: true,
       });
+    } else if (!vector || coverage >= WORDS_MIN_COVERAGE)
+      byChunk.set(key(hit), { hit, score: alone, coverage, byWords: true, byMeaning: false });
   }
   // One result per note: its best chunk.
   const byNote = new Map<string, Entry>();
@@ -175,6 +221,9 @@ export async function searchKnowledge(
       ...(entry.similarity === undefined
         ? {}
         : { similarity: Math.round(entry.similarity * 1000) / 1000 }),
+      ...(input.explain && entry.byWords
+        ? { coverage: Math.round((entry.coverage ?? 0) * 1000) / 1000 }
+        : {}),
       ...(input.explain && noteSimilarity.has(entry.hit.path)
         ? {
             noteSimilarity: Math.round((noteSimilarity.get(entry.hit.path) ?? 0) * 1000) / 1000,
