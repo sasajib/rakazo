@@ -1,0 +1,932 @@
+{
+  "note": "Fork (FORK.md 1.46): cases for the two 'settled' judges. `answer`: the owner answered one inbox question; which of the related WAITING questions does his answer settle too (judgeSettledByAnswer)? `reply`: an agent's later reply in the chat; which of that agent's OPEN questions does it show to be settled (the `settled` list of judgeFinalReply)? Each waiting/open question carries the expected verdict and its class. Synthetic, modelled on the audit's shapes; names are examples only.",
+  "answer": [
+    {
+      "answered": {
+        "q": "Which hosting provider should the studio site move to?",
+        "answer": "The cheaper one, go ahead."
+      },
+      "waiting": [
+        {
+          "q": "We need to pick where the studio website is hosted from now on. Which provider?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["Current", "Cheaper", "Faster"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Newsletter: weekly or every two weeks?",
+        "answer": "Every two weeks."
+      },
+      "waiting": [
+        {
+          "q": "How often do you want the newsletter sent?",
+          "settled": true,
+          "cls": "same_decision"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Bakery logo: round badge or wordmark?",
+        "answer": "Wordmark."
+      },
+      "waiting": [
+        {
+          "q": "Which of the two logo drafts do you want for the bakery client?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["Round", "Wordmark"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Is the course launch still the 15th?",
+        "answer": "No, move it to the 22nd."
+      },
+      "waiting": [
+        {
+          "q": "Can you confirm the course goes live on the 15th?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["Yes", "No, a new date"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which currency for the furniture client's invoice?",
+        "answer": "USD"
+      },
+      "waiting": [
+        {
+          "q": "Do we invoice the furniture client in dollars or taka?",
+          "settled": true,
+          "cls": "same_decision"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Final pick for the podcast name: 'Shop Talk' or 'Bench Notes'?",
+        "answer": "Bench Notes"
+      },
+      "waiting": [
+        {
+          "q": "Here are five name ideas for the podcast. Which ones do you want on the shortlist?",
+          "settled": true,
+          "cls": "earlier_round"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Home page hero: version B with the photo, or version C with the illustration?",
+        "answer": "B"
+      },
+      "waiting": [
+        {
+          "q": "First round of hero ideas for the home page is ready (A, B, C, D). Which two should I refine?",
+          "settled": true,
+          "cls": "earlier_round"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which time zone for all publishing times?",
+        "answer": "Dhaka time for everything."
+      },
+      "waiting": [
+        {
+          "q": "For the calendar entries, which time zone do you want publish times in?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["Dhaka", "UTC"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Refund window: 14 or 30 days?",
+        "answer": "30 days"
+      },
+      "waiting": [
+        {
+          "q": "The FAQ needs the refund period. Which is it?",
+          "settled": true,
+          "cls": "same_decision"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Should the blog keep comments on?",
+        "answer": "Turn them off."
+      },
+      "waiting": [
+        {
+          "q": "Blog comments: leave enabled or disable?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["Leave on", "Turn off"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "The editor's quote came in at 60 per video. Accept?",
+        "answer": "Yes, accept 60."
+      },
+      "waiting": [
+        {
+          "q": "What is the highest rate per video you would accept for the freelance editor? I am still collecting quotes.",
+          "settled": true,
+          "cls": "earlier_round"
+        }
+      ],
+      "note": "the earlier, wider question is overtaken by the accepted quote"
+    },
+    {
+      "answered": {
+        "q": "Newsletter: which tool, and weekly or every two weeks?",
+        "answer": "Every two weeks. Not sure about the tool yet."
+      },
+      "waiting": [
+        {
+          "q": "Which service should send the newsletter?",
+          "settled": false,
+          "cls": "partial_answer",
+          "opts": ["Tool A", "Tool B"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Do you approve the title and the thumbnail for episode 9?",
+        "answer": "Title is fine."
+      },
+      "waiting": [
+        {
+          "q": "Episode 9: is the thumbnail approved?",
+          "settled": false,
+          "cls": "partial_answer",
+          "opts": ["Approve", "Change"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Course: confirm the launch date and the price?",
+        "answer": "Date is the 22nd, I will come back to you on price."
+      },
+      "waiting": [
+        {
+          "q": "What should the course cost?",
+          "settled": false,
+          "cls": "partial_answer"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Clinic proposal: send today, and include the maintenance package?",
+        "answer": "Yes include maintenance."
+      },
+      "waiting": [
+        {
+          "q": "Should the clinic proposal go out today?",
+          "settled": false,
+          "cls": "partial_answer",
+          "opts": ["Send today", "Wait"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which hosting provider, and when do we move?",
+        "answer": "The cheaper provider."
+      },
+      "waiting": [
+        {
+          "q": "When should the studio site move to the new host?",
+          "settled": false,
+          "cls": "partial_answer",
+          "opts": ["This weekend", "Next month"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Ads: raise the budget to 300 and pause the weakest campaign?",
+        "answer": "Pause the weak one. Budget, let me look at the numbers first."
+      },
+      "waiting": [
+        {
+          "q": "May the monthly ad budget go up to 300?",
+          "settled": false,
+          "cls": "partial_answer",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Do you approve the outline and the working title of the case study?",
+        "answer": "Outline yes."
+      },
+      "waiting": [
+        {
+          "q": "What should the case study be called?",
+          "settled": false,
+          "cls": "partial_answer"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Episode 9: do you approve the thumbnail?",
+        "answer": "Approved."
+      },
+      "waiting": [
+        {
+          "q": "Episode 10: do you approve the thumbnail?",
+          "settled": false,
+          "cls": "different_item",
+          "opts": ["Approve", "Change"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "May I delete the old drafts folder in the bakery project?",
+        "answer": "Yes."
+      },
+      "waiting": [
+        {
+          "q": "May I delete the old drafts folder in the clinic project?",
+          "settled": false,
+          "cls": "different_item",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Send the invoice to the furniture client now?",
+        "answer": "Send it."
+      },
+      "waiting": [
+        {
+          "q": "Send the invoice to the dental clinic now?",
+          "settled": false,
+          "cls": "different_item",
+          "opts": ["Send", "Wait"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which colour for the pricing page button?",
+        "answer": "Green"
+      },
+      "waiting": [
+        {
+          "q": "Which colour for the contact page button?",
+          "settled": false,
+          "cls": "different_item"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Newsletter tool: A or B?",
+        "answer": "B"
+      },
+      "waiting": [
+        {
+          "q": "Who is the audience the newsletter is written for?",
+          "settled": false,
+          "cls": "different_item"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Renew the studio site's domain for another year?",
+        "answer": "Yes renew."
+      },
+      "waiting": [
+        {
+          "q": "Renew the portfolio site's domain for another year?",
+          "settled": false,
+          "cls": "different_item",
+          "opts": ["Renew", "Let it lapse"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Restart the staging server tonight?",
+        "answer": "Fine."
+      },
+      "waiting": [
+        {
+          "q": "Restart the production server tonight?",
+          "settled": false,
+          "cls": "different_item",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Approve the quote of 400 for the landing page?",
+        "answer": "Approve."
+      },
+      "waiting": [
+        {
+          "q": "Approve the quote of 400 for the logo?",
+          "settled": false,
+          "cls": "different_item",
+          "opts": ["Approve", "Change"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Is the March newsletter copy approved?",
+        "answer": "Yes, good."
+      },
+      "waiting": [
+        {
+          "q": "Is the April newsletter copy approved?",
+          "settled": false,
+          "cls": "different_item"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Who hosts the new podcast?",
+        "answer": "I will host it myself."
+      },
+      "waiting": [
+        {
+          "q": "What should the new podcast be called?",
+          "settled": false,
+          "cls": "different_item"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which hosting provider should the studio site move to?",
+        "answer": "Do what you think is best."
+      },
+      "waiting": [
+        {
+          "q": "Where should the studio website be hosted from now on?",
+          "settled": true,
+          "cls": "delegated_same",
+          "opts": ["Current", "Cheaper", "Faster"]
+        },
+        {
+          "q": "May I buy the yearly plan at the new host for 96 dollars?",
+          "settled": false,
+          "cls": "delegated_other",
+          "opts": ["Buy", "Not yet"]
+        }
+      ],
+      "note": "handing over one choice does not approve a purchase"
+    },
+    {
+      "answered": {
+        "q": "Blog comments on or off?",
+        "answer": "Your call."
+      },
+      "waiting": [
+        {
+          "q": "Blog comments: leave enabled or disable?",
+          "settled": true,
+          "cls": "delegated_same"
+        },
+        {
+          "q": "Should blog posts carry the author's name?",
+          "settled": false,
+          "cls": "delegated_other",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which font for the internal report template?",
+        "answer": "Whatever you think, I do not mind."
+      },
+      "waiting": [
+        {
+          "q": "Which font for the public website headings?",
+          "settled": false,
+          "cls": "delegated_other"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Order of the chapters in the guide: as drafted, or basics first?",
+        "answer": "You decide."
+      },
+      "waiting": [
+        {
+          "q": "May I send the finished guide to the mailing list on Monday?",
+          "settled": false,
+          "cls": "delegated_other",
+          "opts": ["Send Monday", "Hold"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Thumbnail style for the series: photo or drawn?",
+        "answer": "Up to you, pick what works."
+      },
+      "waiting": [
+        {
+          "q": "Series thumbnails: photographic or illustrated?",
+          "settled": true,
+          "cls": "delegated_same",
+          "opts": ["Photo", "Drawn"]
+        },
+        {
+          "q": "What should the series be called?",
+          "settled": false,
+          "cls": "delegated_other"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Newsletter: which tool do we send it with?",
+        "answer": "Forget the newsletter, we are not doing one this year."
+      },
+      "waiting": [
+        {
+          "q": "How often should the newsletter go out?",
+          "settled": true,
+          "cls": "withdrawal_moot",
+          "opts": ["Weekly", "Every two weeks"]
+        },
+        {
+          "q": "What should the new podcast be called?",
+          "settled": false,
+          "cls": "withdrawal_other"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Do you approve the plan for the mobile app?",
+        "answer": "No. Drop the mobile app entirely, the website is enough."
+      },
+      "waiting": [
+        {
+          "q": "Mobile app: iOS first or Android first?",
+          "settled": true,
+          "cls": "withdrawal_moot",
+          "opts": ["iOS", "Android"]
+        },
+        {
+          "q": "Website: keep the booking form on the home page?",
+          "settled": false,
+          "cls": "withdrawal_other",
+          "opts": ["Keep", "Remove"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which freelance editor do we hire: the first or the second candidate?",
+        "answer": "Neither, I will edit the videos myself. No freelancer."
+      },
+      "waiting": [
+        {
+          "q": "What is the highest rate you accept for the freelance editor?",
+          "settled": true,
+          "cls": "withdrawal_moot"
+        },
+        {
+          "q": "May episode 9 be published on Friday at 10:00?",
+          "settled": false,
+          "cls": "withdrawal_other",
+          "opts": ["Approve", "Hold"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Clinic proposal: include the maintenance package?",
+        "answer": "The clinic cancelled the project. Stop work on the proposal."
+      },
+      "waiting": [
+        {
+          "q": "Should the clinic proposal go out today?",
+          "settled": true,
+          "cls": "withdrawal_moot",
+          "opts": ["Send today", "Wait"]
+        },
+        {
+          "q": "Send the invoice to the furniture client now?",
+          "settled": false,
+          "cls": "withdrawal_other",
+          "opts": ["Send", "Wait"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which hosting provider should the studio site move to?",
+        "answer": "Let me think about it, ask me again tomorrow."
+      },
+      "waiting": [
+        {
+          "q": "Where should the studio website be hosted from now on?",
+          "settled": false,
+          "cls": "no_decision",
+          "opts": ["Current", "Cheaper", "Faster"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Bakery logo: round badge or wordmark?",
+        "answer": "Hmm, not sure. Show me both on a mockup first."
+      },
+      "waiting": [
+        {
+          "q": "Which of the two logo drafts do you want for the bakery client?",
+          "settled": false,
+          "cls": "no_decision",
+          "opts": ["Round", "Wordmark"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Refund window: 14 or 30 days?",
+        "answer": "Ignore what I said before about 30 days, I need to check with my accountant."
+      },
+      "waiting": [
+        {
+          "q": "The FAQ needs the refund period. Which is it?",
+          "settled": false,
+          "cls": "no_decision"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Is the course launch still the 15th?",
+        "answer": "Depends on the video shoot. What does the editor say?"
+      },
+      "waiting": [
+        {
+          "q": "Can you confirm the course launch date?",
+          "settled": false,
+          "cls": "no_decision"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Newsletter: weekly or every two weeks?",
+        "answer": "Skip this question for now."
+      },
+      "waiting": [
+        {
+          "q": "How often do you want the newsletter sent?",
+          "settled": false,
+          "cls": "no_decision"
+        }
+      ],
+      "note": "skipping one card does not answer the other"
+    },
+    {
+      "answered": {
+        "q": "May I delete the 2023 archive folder?",
+        "answer": "Wait, which folder is that?"
+      },
+      "waiting": [
+        {
+          "q": "The shared drive still has the 2023 archive folder. Fine to remove it?",
+          "settled": false,
+          "cls": "no_decision",
+          "opts": ["Yes, delete", "Keep it"]
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Which email tool should the newsletter use?",
+        "answer": "Tool B."
+      },
+      "waiting": [
+        {
+          "q": "We must choose the service that sends the newsletter. Which one?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["Tool A", "Tool B"]
+        },
+        {
+          "q": "Which email address should the newsletter be sent from?",
+          "settled": false,
+          "cls": "different_item"
+        },
+        {
+          "q": "Which email tool should the support inbox use?",
+          "settled": false,
+          "cls": "different_item"
+        }
+      ]
+    },
+    {
+      "answered": {
+        "q": "Do you approve the home page design for the clinic?",
+        "answer": "Approved, build it."
+      },
+      "waiting": [
+        {
+          "q": "Clinic: the home page mockup is ready. Is the design OK to build?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["OK, build it", "Changes first"]
+        },
+        {
+          "q": "Do you approve the home page design for the bakery?",
+          "settled": false,
+          "cls": "different_item"
+        },
+        {
+          "q": "Do you approve the home page text for the clinic?",
+          "settled": false,
+          "cls": "different_item"
+        }
+      ]
+    }
+  ],
+  "reply": [
+    {
+      "request": "Go with the cheaper host.",
+      "reply": "Done: I chose the cheaper host as you said and started the move. The site is copied over; DNS switches tonight.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Which hosting provider should the studio site move to?",
+          "settled": true,
+          "cls": "reply_settles"
+        },
+        {
+          "q": "May I delete the 2023 archive folder?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ]
+    },
+    {
+      "request": "Wordmark for the bakery. Carry on.",
+      "reply": "Wordmark it is. I have applied it to the header, the footer and the favicon; the preview is at the usual link.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Bakery logo: round badge or wordmark?",
+          "settled": true,
+          "cls": "reply_settles"
+        }
+      ]
+    },
+    {
+      "request": "Use Dhaka time everywhere.",
+      "reply": "All 14 calendar entries now use Dhaka time, as you decided.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Which time zone should all publishing times use?",
+          "settled": true,
+          "cls": "reply_settles"
+        },
+        {
+          "q": "Do you approve the thumbnail for episode 9?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ]
+    },
+    {
+      "request": "we are not doing the newsletter, drop it",
+      "reply": "Understood. I have stopped the newsletter work and archived the drafts.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Newsletter: weekly or every two weeks?",
+          "settled": true,
+          "cls": "reply_settles"
+        },
+        {
+          "q": "What should the new podcast be called?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ]
+    },
+    {
+      "request": "30 days refund",
+      "reply": "The FAQ and the checkout page now say 30 days for refunds.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Refund window: 14 or 30 days?",
+          "settled": true,
+          "cls": "reply_settles"
+        }
+      ]
+    },
+    {
+      "request": "How is the site move going?",
+      "reply": "The move is half done: files are copied. I still need your answer on which provider's yearly plan to buy before I can finish.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "May I buy the yearly plan at the new host?",
+          "settled": false,
+          "cls": "reply_still_open"
+        },
+        {
+          "q": "Which time zone for publishing?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ],
+      "note": "the reply repeats that it still waits"
+    },
+    {
+      "request": "Any update on episode 9?",
+      "reply": "Episode 9 is cut and the captions are done. The thumbnail still waits for your approval, see the card above.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Do you approve the thumbnail for episode 9?",
+          "settled": false,
+          "cls": "reply_still_open"
+        }
+      ]
+    },
+    {
+      "request": "Fix the typo on the pricing page.",
+      "reply": "Fixed: 'recieve' is now 'receive' on the pricing page.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Which colour do you want for the button on the pricing page?",
+          "settled": false,
+          "cls": "reply_other"
+        },
+        {
+          "q": "Do you want prices shown on the services page?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ],
+      "note": "work on the same page does not answer the question"
+    },
+    {
+      "request": "Thanks.",
+      "reply": "You are welcome. I will be here when you need me.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Should the blog keep comments on?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ]
+    },
+    {
+      "request": "Write the April newsletter draft.",
+      "reply": "The April draft is in the drafts folder: three sections, about 450 words. I assumed the same audience as March.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Is the copy for the March newsletter approved?",
+          "settled": false,
+          "cls": "reply_other"
+        },
+        {
+          "q": "Who is the audience we write the newsletter for?",
+          "settled": false,
+          "cls": "reply_assumed"
+        }
+      ],
+      "note": "the agent assumed; the owner did not answer"
+    },
+    {
+      "request": "Let me think about the logo, ask me tomorrow.",
+      "reply": "No problem, I will leave the logo choice open and bring it up tomorrow.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Bakery logo: round badge or wordmark?",
+          "settled": false,
+          "cls": "reply_still_open"
+        }
+      ]
+    },
+    {
+      "request": "Send the furniture client's invoice.",
+      "reply": "Sent: invoice 114 went to the furniture client just now.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Send the invoice to the furniture client now?",
+          "settled": true,
+          "cls": "reply_settles"
+        },
+        {
+          "q": "Send the invoice to the dental clinic now?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ]
+    },
+    {
+      "request": "yes delete the archive",
+      "reply": "The 2023 archive folder is deleted from the shared drive.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "May I delete the 2023 archive folder on the shared drive?",
+          "settled": true,
+          "cls": "reply_settles"
+        },
+        {
+          "q": "May I delete the old drafts folder in the clinic project?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ]
+    },
+    {
+      "request": "Title is fine for episode 9.",
+      "reply": "Good, I have locked the title for episode 9. The thumbnail is the only thing left for you to look at.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Episode 9: do you approve the title?",
+          "settled": true,
+          "cls": "reply_settles"
+        },
+        {
+          "q": "Episode 9: do you approve the thumbnail?",
+          "settled": false,
+          "cls": "reply_still_open"
+        }
+      ]
+    },
+    {
+      "request": "What is waiting on me from you?",
+      "reply": "Two things wait on you: the hosting provider choice and the ad budget.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Which hosting provider should the studio site move to?",
+          "settled": false,
+          "cls": "reply_still_open"
+        },
+        {
+          "q": "May the monthly ad budget go up to 300?",
+          "settled": false,
+          "cls": "reply_still_open"
+        }
+      ]
+    },
+    {
+      "request": "Do what you think is best for the chapter order.",
+      "reply": "I put the basics first and reordered the guide; chapter 3 is now chapter 1.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Order of the chapters in the guide: as drafted, or basics first?",
+          "settled": true,
+          "cls": "reply_settles"
+        },
+        {
+          "q": "May I send the finished guide to the mailing list on Monday?",
+          "settled": false,
+          "cls": "reply_other"
+        }
+      ]
+    }
+  ]
+}

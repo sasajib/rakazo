@@ -1,0 +1,742 @@
+{
+  "note": "Fork (FORK.md 1.46): pairs for the inbox dedupe judge (judgeSameQuestion). Each case is a NEW question and the OPEN questions the vector shortlist would hand the judge; every open one carries whether one answer from the owner would settle both (same) and its class. Synthetic, modelled on the audit's question shapes; names are examples only.",
+  "cases": [
+    {
+      "new": {
+        "q": "Which hosting provider should the studio site move to?"
+      },
+      "open": [
+        {
+          "q": "We need to pick where the studio website will be hosted from now on. Which provider do you want?",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["The current one", "The cheaper one", "The faster one"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Should the newsletter go out weekly or every two weeks?",
+        "opts": ["Every two weeks", "Weekly"]
+      },
+      "open": [
+        {
+          "q": "How often do you want the newsletter sent: once a week or fortnightly?",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["Weekly", "Every two weeks"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Do you want prices shown on the services page or kept behind 'contact us'?"
+      },
+      "open": [
+        {
+          "q": "Services page: list the prices openly, or hide them and ask visitors to get in touch?",
+          "same": true,
+          "cls": "same_reworded"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "What name should the new podcast have?"
+      },
+      "open": [
+        {
+          "q": "We still need a title for the new podcast. What do you want to call it?",
+          "same": true,
+          "cls": "same_reworded"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Is the launch date for the course still the 15th?"
+      },
+      "open": [
+        {
+          "q": "Can you confirm the course goes live on the 15th as planned?",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["Yes, the 15th", "No, a new date"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Which of the two logo drafts do you want for the bakery client: the round one or the wordmark?",
+        "opts": ["Wordmark", "Round"]
+      },
+      "open": [
+        {
+          "q": "Bakery client logo: round badge or plain wordmark? I need your pick.",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["Round badge", "Wordmark"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "May I delete the 2023 archive folder on the shared drive?"
+      },
+      "open": [
+        {
+          "q": "The shared drive still has the 2023 archive folder. Is it fine to remove it?",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["Yes, delete", "Keep it"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Who should be the contact person named on the proposal for the clinic?"
+      },
+      "open": [
+        {
+          "q": "Whose name goes as the contact on the clinic proposal?",
+          "same": true,
+          "cls": "same_reworded"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Do we invoice the furniture client in dollars or in taka?"
+      },
+      "open": [
+        {
+          "q": "Which currency for the furniture client's invoice: USD or BDT?",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["USD", "BDT"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Should the blog keep comments switched on?"
+      },
+      "open": [
+        {
+          "q": "Blog comments: leave them enabled, or turn them off?",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["Leave on", "Turn off"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "What is the monthly budget cap for ads?"
+      },
+      "open": [
+        {
+          "q": "How much may we spend on advertising per month at most?",
+          "same": true,
+          "cls": "same_reworded"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Design agent here: I need the brand's primary colour to finish the mockups. Which one is it?"
+      },
+      "open": [
+        {
+          "q": "Writer agent: the style guide draft needs the brand's main colour. What is it?",
+          "same": true,
+          "cls": "same_other_agent"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Before I schedule posts: which time zone should all publishing times use?"
+      },
+      "open": [
+        {
+          "q": "For the calendar entries I am creating, which time zone do you want all publish times in?",
+          "same": true,
+          "cls": "same_other_agent",
+          "opts": ["Dhaka", "UTC", "New York"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Jobs agent: I need to know whether you are open to remote roles outside your country before I shortlist."
+      },
+      "open": [
+        {
+          "q": "For the CV summary: are you willing to work remotely for a company abroad?",
+          "same": true,
+          "cls": "same_other_agent",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "SEO agent: should the site's main language be English or Bangla?"
+      },
+      "open": [
+        {
+          "q": "Web builder: I am setting the site's default language. English or Bangla?",
+          "same": true,
+          "cls": "same_other_agent",
+          "opts": ["English", "Bangla"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Research agent: do you want the competitor report to cover local agencies only, or international ones too?"
+      },
+      "open": [
+        {
+          "q": "Strategy agent: for the competitor report we are both feeding, local agencies only or also international?",
+          "same": true,
+          "cls": "same_other_agent"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Uploader: may episode 9 be published on Friday at 10:00 as scheduled?"
+      },
+      "open": [
+        {
+          "q": "Editor: episode 9 is cut. Do you approve it going public Friday 10:00?",
+          "same": true,
+          "cls": "same_other_agent",
+          "opts": ["Approve", "Hold"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Support agent: what refund window do we promise customers, 14 or 30 days?"
+      },
+      "open": [
+        {
+          "q": "Copywriter: the FAQ needs the refund period. Is it 14 days or 30?",
+          "same": true,
+          "cls": "same_other_agent",
+          "opts": ["14 days", "30 days"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Finance agent: which bank account should client payments be sent to?"
+      },
+      "open": [
+        {
+          "q": "Invoice agent: I need the account that goes on invoices for clients to pay into. Which one?",
+          "same": true,
+          "cls": "same_other_agent"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Ops agent: is it fine to move the daily backup to 03:00?"
+      },
+      "open": [
+        {
+          "q": "Server agent: I would like the nightly backup to run at 3 AM instead. OK?",
+          "same": true,
+          "cls": "same_other_agent",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Which hosting provider should the studio site move to?"
+      },
+      "open": [
+        {
+          "q": "When should the studio site's move to the new host happen: this weekend or next month?",
+          "same": false,
+          "cls": "related_different",
+          "opts": ["This weekend", "Next month"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Should the newsletter go out weekly or every two weeks?"
+      },
+      "open": [
+        {
+          "q": "On which weekday should the newsletter be sent?",
+          "same": false,
+          "cls": "related_different",
+          "opts": ["Tuesday", "Thursday", "Sunday"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "What name should the new podcast have?"
+      },
+      "open": [
+        {
+          "q": "Who should host the new podcast?",
+          "same": false,
+          "cls": "related_different"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Do you want prices shown on the services page?"
+      },
+      "open": [
+        {
+          "q": "What should the prices on the services page be?",
+          "same": false,
+          "cls": "related_different"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "May I delete the 2023 archive folder on the shared drive?"
+      },
+      "open": [
+        {
+          "q": "May I move the 2023 archive folder to cold storage?",
+          "same": false,
+          "cls": "related_different",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Is the launch date for the course still the 15th?"
+      },
+      "open": [
+        {
+          "q": "Is the price for the course still 49 dollars?",
+          "same": false,
+          "cls": "related_different"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Which of the two logo drafts do you want for the bakery client?"
+      },
+      "open": [
+        {
+          "q": "The bakery client picked the round logo. Which colour palette do you want with it?",
+          "same": false,
+          "cls": "related_different",
+          "opts": ["Warm", "Cool"]
+        }
+      ],
+      "note": "a narrower follow-up"
+    },
+    {
+      "new": {
+        "q": "Should I reply to the clinic's email today?"
+      },
+      "open": [
+        {
+          "q": "What should the reply to the clinic's email say about the delay?",
+          "same": false,
+          "cls": "related_different"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Do you approve the outline of the case study?",
+        "opts": ["Approve", "Change something"]
+      },
+      "open": [
+        {
+          "q": "Do you approve the finished text of the case study?",
+          "same": false,
+          "cls": "related_different",
+          "opts": ["Approve", "Change something"]
+        }
+      ],
+      "note": "another step of the same work"
+    },
+    {
+      "new": {
+        "q": "Which payment provider should the shop use?"
+      },
+      "open": [
+        {
+          "q": "Should the shop offer cash on delivery too?",
+          "same": false,
+          "cls": "related_different",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Episode 9: do you approve the thumbnail?",
+        "opts": ["Approve", "Change"]
+      },
+      "open": [
+        {
+          "q": "Episode 9: do you approve the title?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Approve", "Change"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Newsletter: which tool do we send it with?"
+      },
+      "open": [
+        {
+          "q": "Newsletter: who is the audience we write it for?",
+          "same": false,
+          "cls": "same_topic_other_decision"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Hiring a freelance editor: what is the highest rate you accept?"
+      },
+      "open": [
+        {
+          "q": "Hiring a freelance editor: do you want to interview the candidates yourself?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Clinic site redesign: keep the booking form on the home page?",
+        "opts": ["Keep", "Remove"]
+      },
+      "open": [
+        {
+          "q": "Clinic site redesign: keep the blue colour scheme?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Keep", "Change"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Ads: raise the monthly budget to 300?",
+        "opts": ["Yes", "No"]
+      },
+      "open": [
+        {
+          "q": "Ads: pause the campaign that performs worst?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Pause", "Keep running"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "The proposal for the furniture client: send it today?",
+        "opts": ["Send", "Wait"]
+      },
+      "open": [
+        {
+          "q": "The proposal for the furniture client: include the maintenance package?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Include", "Leave out"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Course launch: do we offer an early-bird discount?",
+        "opts": ["Yes", "No"]
+      },
+      "open": [
+        {
+          "q": "Course launch: do we open a waiting list first?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Domain renewal: renew for one year or three?",
+        "opts": ["One year", "Three years"]
+      },
+      "open": [
+        {
+          "q": "Domain renewal: also buy the .net version?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Backup policy: how many days of backups do we keep?"
+      },
+      "open": [
+        {
+          "q": "Backup policy: where should the backups be stored?",
+          "same": false,
+          "cls": "same_topic_other_decision"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Blog: should posts carry the author's name?",
+        "opts": ["Yes", "No"]
+      },
+      "open": [
+        {
+          "q": "Blog: should posts show the publishing date?",
+          "same": false,
+          "cls": "same_topic_other_decision",
+          "opts": ["Show", "Hide"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Do you approve the thumbnail for episode 9?",
+        "opts": ["Approve", "Change"]
+      },
+      "open": [
+        {
+          "q": "Do you approve the thumbnail for episode 10?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Approve", "Change"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "May I delete the old drafts folder in the bakery client's project?",
+        "opts": ["Yes", "No"]
+      },
+      "open": [
+        {
+          "q": "May I delete the old drafts folder in the clinic's project?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Which colour do you want for the button on the pricing page?"
+      },
+      "open": [
+        {
+          "q": "Which colour do you want for the button on the contact page?",
+          "same": false,
+          "cls": "same_words_other_object"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Send the invoice to the furniture client now?",
+        "opts": ["Send", "Wait"]
+      },
+      "open": [
+        {
+          "q": "Send the invoice to the dental clinic now?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Send", "Wait"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Is the copy for the March newsletter approved?",
+        "opts": ["Approved", "Needs changes"]
+      },
+      "open": [
+        {
+          "q": "Is the copy for the April newsletter approved?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Approved", "Needs changes"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Renew the domain of the studio site for another year?",
+        "opts": ["Renew", "Let it lapse"]
+      },
+      "open": [
+        {
+          "q": "Renew the domain of the portfolio site for another year?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Renew", "Let it lapse"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Should the staging server be restarted tonight?",
+        "opts": ["Yes", "No"]
+      },
+      "open": [
+        {
+          "q": "Should the production server be restarted tonight?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Yes", "No"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "What is the deadline for the first chapter?"
+      },
+      "open": [
+        {
+          "q": "What is the deadline for the second chapter?",
+          "same": false,
+          "cls": "same_words_other_object"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Approve the quote of 400 dollars for the landing page?",
+        "opts": ["Approve", "Change"]
+      },
+      "open": [
+        {
+          "q": "Approve the quote of 400 dollars for the logo?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Approve", "Change"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Do you want the weekly report on Monday morning?",
+        "opts": ["Yes", "Another day"]
+      },
+      "open": [
+        {
+          "q": "Do you want the monthly report on Monday morning?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Yes", "Another day"]
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Which password should I use for the client portal's admin login?"
+      },
+      "open": [
+        {
+          "q": "Which password should I use for the mail server's admin login?",
+          "same": false,
+          "cls": "same_words_other_object"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Which email tool should the newsletter use?"
+      },
+      "open": [
+        {
+          "q": "We must choose the service that sends the newsletter. Which one?",
+          "same": true,
+          "cls": "same_reworded",
+          "opts": ["Tool A", "Tool B"]
+        },
+        {
+          "q": "Which email address should the newsletter be sent from?",
+          "same": false,
+          "cls": "related_different"
+        },
+        {
+          "q": "Which email tool should the support inbox use?",
+          "same": false,
+          "cls": "same_words_other_object"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "Do you approve the home page design for the clinic?",
+        "opts": ["Approve", "Change"]
+      },
+      "open": [
+        {
+          "q": "Do you approve the home page design for the bakery?",
+          "same": false,
+          "cls": "same_words_other_object",
+          "opts": ["Approve", "Change"]
+        },
+        {
+          "q": "Clinic: the home page mockup is ready. Is the design OK to build?",
+          "same": true,
+          "cls": "same_other_agent",
+          "opts": ["OK, build it", "Changes first"]
+        },
+        {
+          "q": "Do you approve the home page text for the clinic?",
+          "same": false,
+          "cls": "same_topic_other_decision"
+        }
+      ]
+    },
+    {
+      "new": {
+        "q": "How much may the freelance editor cost per video at most?"
+      },
+      "open": [
+        {
+          "q": "What is your ceiling for the editor's fee per video?",
+          "same": true,
+          "cls": "same_reworded"
+        },
+        {
+          "q": "How many videos per month will the freelance editor get?",
+          "same": false,
+          "cls": "related_different"
+        },
+        {
+          "q": "How much may the freelance designer cost per thumbnail at most?",
+          "same": false,
+          "cls": "same_words_other_object"
+        }
+      ]
+    }
+  ]
+}
