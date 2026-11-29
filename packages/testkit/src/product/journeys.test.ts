@@ -3904,7 +3904,12 @@ describeJourneys("required product journeys", () => {
         );
         expect((await runRow(second.id)).startedAt).toBeNull();
         await ended(first.runId);
-        await waitLong(async () => (await runRow(second.id)).status === "running");
+        // A claimed run is `running` one statement before its start time is written (run-attempt.ts,
+        // as upstream): wait for the start time too, or this reads a null between the two.
+        await waitLong(async () => {
+          const row = await runRow(second.id);
+          return row.status === "running" && row.startedAt !== null;
+        });
         expect((await runRow(second.id)).startedAt!.getTime()).toBeGreaterThanOrEqual(
           (await runRow(first.runId)).completedAt!.getTime(),
         );
