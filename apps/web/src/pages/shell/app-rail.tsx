@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@rakazo/ui-web";
-import { MessagesSquare, SquareKanban } from "lucide-react";
+import { ListChecks, MessagesSquare, SquareKanban } from "lucide-react";
 import type { ReactNode } from "react";
 import { createContext, Suspense, use } from "react";
 import { Link, Outlet, useMatch } from "react-router-dom";
@@ -50,6 +50,10 @@ function AppRail() {
       </RailLink>
       <RailLink to="/app/board" label={t`Board`} active={onBoard}>
         <SquareKanban strokeWidth={1.75} />
+      </RailLink>
+      {/* Fork (FORK.md 1.45): the Work page opens outside the rail's frame. */}
+      <RailLink to="/app/work" label={t`Work`} active={false}>
+        <ListChecks strokeWidth={1.75} />
       </RailLink>
     </nav>
   );

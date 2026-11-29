@@ -18,6 +18,7 @@ import {
   FolderOpen,
   Gauge,
   Link2,
+  ListChecks,
   LogOut,
   Plug,
   Plus,
@@ -48,6 +49,8 @@ type Props = {
   links?: NavLink[];
   onLink?: (link: NavLink) => void;
   onArtifacts: () => void;
+  /** Fork (FORK.md 1.45): the Work page. */
+  onWork?: () => void;
   onSharedPages?: () => void;
   onSettings: () => void;
   /** How much of the member's allowance is used; the Usage row shows only with one. */
@@ -83,6 +86,7 @@ export function SidebarFooter({
   links = [],
   onLink,
   onArtifacts,
+  onWork,
   onSharedPages,
   onSettings,
   usage,
@@ -212,6 +216,17 @@ export function SidebarFooter({
               <ScrollText className="text-muted-foreground" strokeWidth={1.75} />
               <Trans>Skills</Trans>
             </Button>
+            {onWork ? (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="w-full justify-start gap-2.5 font-normal"
+                onClick={onWork}
+              >
+                <ListChecks className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>Work</Trans>
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="lg"
