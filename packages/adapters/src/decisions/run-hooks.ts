@@ -32,6 +32,7 @@ import { isStrategicInitiativeRun } from "../routines/strategic-initiative.js";
 import type { RunContext } from "../runs/assembly/run-context.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { notifyRun } from "../runs/lifecycle/run-notifications.js";
+import { messageText } from "../work-ledger/ledger.js";
 import { workItemIdOfRun } from "../work-ledger/links.js";
 import { decisionsConfig } from "./config.js";
 import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.js";
@@ -84,6 +85,29 @@ function logSuppressed(ctx: RunContext, reason: string, kind: string) {
  * to ask him. Never decides the opening question of a new agent or a daily check-in's own
  * question, and never anything on a live call (he is there to answer).
  */
+/**
+ * Fork (FORK.md 1.52): the owner's own message the run's work started from: the source request of
+ * the work item the run carries (1.45). The decision judge reads it to tell a question that asks
+ * again for what he already asked for; the run's task may be another agent's wording.
+ */
+async function ownerRequestOf(ctx: RunContext): Promise<string | undefined> {
+  try {
+    const { prisma } = ctx.deps;
+    const workItemId = await workItemIdOfRun(prisma, ctx.runId);
+    if (!workItemId) return undefined;
+    const item = await prisma.workItem.findUnique({
+      where: { id: workItemId },
+      select: { sourceMessageId: true, sourceKind: true },
+    });
+    if (!item?.sourceMessageId || (item.sourceKind !== "message" && item.sourceKind !== "backfill"))
+      return undefined;
+    const text = await messageText(prisma, item.sourceMessageId);
+    return text.trim() ? redactSecrets(text, ctx.secrets) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function decideAskForOwner(
   ctx: RunContext,
   ask: { question: string; options: string[]; detail?: string | undefined },
@@ -109,6 +133,7 @@ export async function decideAskForOwner(
           options: ask.options.map((option) => redactSecrets(option, ctx.secrets)),
           detail: ask.detail ? redactSecrets(ask.detail, ctx.secrets) : undefined,
           task: redactSecrets(ctx.task.prompt ?? "", ctx.secrets),
+          ownerRequest: await ownerRequestOf(ctx),
           agent: ctx.bot.name,
         },
       },
@@ -305,6 +330,7 @@ export async function settleFinalReply(
                     options: answer.options,
                     detail: reply.slice(-900),
                     task: request,
+                    ownerRequest: await ownerRequestOf(ctx),
                     agent: ctx.bot.name,
                   },
                 },

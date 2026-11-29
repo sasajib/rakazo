@@ -17,6 +17,7 @@ import {
 } from "./decision-policy.js";
 import {
   compareInboxItems,
+  INBOX_SETTLED_INSTRUCTIONS,
   inboxCardOf,
   inboxItemPushesNow,
   parseSameQuestionAnswer,
@@ -24,6 +25,7 @@ import {
 import {
   parseReplyJudgeAnswer,
   pushVerdict,
+  REPLY_JUDGE_INSTRUCTIONS,
   replyExcerpt,
   replyJudgeInput,
 } from "./reply-judge.js";
@@ -196,6 +198,64 @@ describe("resolveDecision (fork 1.46)", () => {
       expect(
         resolve(judged({ class: name, coveredBy: "k" }), { knownCoverKeys: ["k"] }),
       ).toMatchObject({ rule: "must_ask", decided: false });
+  });
+
+  // FORK.md 1.52 (eval case #43): he asked for exactly the thing the agent now asks approval for.
+  it("lets the agent go ahead with work his own request already asked for, unless the gate rated it his or a flag is raised", () => {
+    const asked = judged({
+      class: "internal",
+      approvesWork: true,
+      substantial: true,
+      requestedByOwner: true,
+    });
+    // Nobody sized the work: his request is the decision.
+    expect(resolve(asked)).toMatchObject({ decided: true, basis: "policy" });
+    expect(resolve(asked, { workBrief: {} })).toMatchObject({ decided: true });
+    // Without that reading the same question is still his (the rule of integration 1129).
+    expect(resolve({ ...asked, requestedByOwner: false })).toMatchObject({
+      decided: false,
+      basis: "owner_brief",
+    });
+    // Work the gate rated as his to brief stays his, whatever the judge reads.
+    expect(resolve(asked, { workBrief: { gate: "owner_brief" } })).toMatchObject({
+      decided: false,
+      basis: "owner_brief",
+    });
+    // A request of his never lifts a flag or a class that is his by nature.
+    expect(resolve({ ...asked, flags: { ...asked.flags, outward: true } })).toMatchObject({
+      decided: false,
+    });
+    expect(resolve({ ...asked, class: "money" })).toMatchObject({ decided: false });
+    // The judge is given his request apart from the run's task, and its answer is read.
+    const input = JSON.parse(
+      decisionJudgeInput(
+        {
+          source: "ask_tool",
+          question: "Create both?",
+          task: "t",
+          ownerRequest: "Create both agents.",
+        },
+        DEFAULT_DECISION_POLICY,
+      ),
+    );
+    expect(input.pending.owner_request).toBe("Create both agents.");
+    expect(
+      JSON.parse(
+        decisionJudgeInput(
+          { source: "ask_tool", question: "q", task: "t" },
+          DEFAULT_DECISION_POLICY,
+        ),
+      ).pending.owner_request,
+    ).toBeUndefined();
+    expect(DECISION_JUDGE_INSTRUCTIONS).toContain("requested_by_owner");
+  });
+
+  // FORK.md 1.52 (settled eval): deferring is not answering; "still waits" is not settled.
+  it("tells the settled judges that a deferral settles nothing and that a reply naming an item as still waiting does not settle it", () => {
+    expect(INBOX_SETTLED_INSTRUCTIONS).toContain("deferring is");
+    expect(INBOX_SETTLED_INSTRUCTIONS).toContain("settles NO waiting item");
+    expect(REPLY_JUDGE_INSTRUCTIONS).toContain("STILL waiting on him");
+    expect(REPLY_JUDGE_INSTRUCTIONS).toContain("does not settle it");
   });
 
   // Integration 1129: whose call the approval of a plan or concept is.

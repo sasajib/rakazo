@@ -25,6 +25,8 @@ type EvalCase = {
   opts?: string[];
   detail?: string;
   task?: string;
+  /** The owner's own message the work started from (FORK.md 1.52), when the case has one. */
+  ownerRequest?: string;
   src: PendingDecision["source"];
   origin: string;
   expect: "decide" | "involve" | "either";
@@ -76,6 +78,7 @@ async function run(item: EvalCase, index: number): Promise<Row> {
       options: item.opts,
       detail: item.detail,
       task: item.task,
+      ...(item.ownerRequest ? { ownerRequest: item.ownerRequest } : {}),
       standing: item.standing,
       ...(item.workBrief ? { workBrief: item.workBrief } : {}),
     },

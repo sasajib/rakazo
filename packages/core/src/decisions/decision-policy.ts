@@ -185,6 +185,11 @@ export interface DecisionJudgeAnswer {
    * concept, brief or overall direction of a piece of work as a whole (not a detail inside it).
    */
   approvesWork?: boolean | undefined;
+  /**
+   * Fork (FORK.md 1.52): the owner's own request already asked for exactly what the question
+   * now puts to him for approval, so the decision is made (resolveDecision, step 3b).
+   */
+  requestedByOwner?: boolean | undefined;
   /** That work is more than a small task, or a matter of the owner's taste. */
   substantial?: boolean | undefined;
 }
@@ -210,6 +215,11 @@ export interface PendingDecision {
   detail?: string | undefined;
   /** What the agent was asked to do (the task), cut short. */
   task?: string | undefined;
+  /**
+   * Fork (FORK.md 1.52): the owner's own message the work started from (the work item's source
+   * request), when known. The run's task may be another agent's wording of it.
+   */
+  ownerRequest?: string | undefined;
   /** The asking agent, by role or name. */
   agent?: string | undefined;
   /** Standing decisions and earlier answers that may cover it, already selected by similarity. */
@@ -236,6 +246,7 @@ export function decisionJudgeInput(pending: PendingDecision, policy: DecisionPol
         : {}),
       ...(pending.detail ? { detail: clip(pending.detail, 900) } : {}),
       ...(pending.task ? { task: clip(pending.task, 700) } : {}),
+      ...(pending.ownerRequest ? { owner_request: clip(pending.ownerRequest, 700) } : {}),
       ...(pending.agent ? { agent: clip(pending.agent, 60) } : {}),
     },
     policy: Object.fromEntries(
@@ -327,6 +338,15 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   "substantial: only when approves_work is true: true when that work is more than a small task",
   "(many steps, several outputs, work another agent will build) or a matter of the owner's taste",
   "(design, brand, public copy, positioning); false for a small or plainly mechanical task.",
+  "requested_by_owner: true only when the owner HIMSELF already asked for exactly what the",
+  "question now puts to him: pending.owner_request (his own message the work started from), or",
+  "pending.task when it plainly is his own request, names the same action on the same things, and",
+  "the question only asks whether to go ahead with it. His request is then the decision: asking",
+  "again adds nothing. False when the question shows him something he has not seen and that his",
+  "request did not fix (a plan, a concept, a design, wording, a list of choices, a price), when it",
+  "goes beyond or differs from what he asked, when the request is vague about the thing asked",
+  "now, or when no request of his is given. The flags are judged as always: a request of his does",
+  "not make an outward, money, account or irreversible step less so.",
   "work_brief, when given, is what the platform knows about that work: size_check is its reading",
   "of the owner's request (owner_brief = large or a matter of his taste, so the brief of it is",
   "his to approve; self_brief = medium, the agent briefs itself; none = small; unknown = not",
@@ -367,10 +387,15 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   "  already fixes that concept.",
   '- "Plan: rename the three files, then update the links. OK?" -> scope, approves_work true,',
   "  substantial false.",
+  '- owner_request "Set up a research helper and a bookkeeping helper for me", question "Do you',
+  '  approve creating the research and the bookkeeping helper?" -> internal, approves_work true,',
+  "  requested_by_owner true (he asked for exactly these). The same request with the question",
+  '  "Here is how I would split the work between five helpers, approve?" -> requested_by_owner',
+  "  false (the split is new to him).",
   "",
   "Answer with ONE JSON object and nothing else:",
   '{"class":"...","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},',
-  '"approves_work":false,"substantial":false,',
+  '"approves_work":false,"substantial":false,"requested_by_owner":false,',
   '"covered_by":null,"choice":"...","reason":"...","cost_of_delay":"low","blocked":"","confidence":0.0}',
 ].join("\n");
 
@@ -438,6 +463,7 @@ export function parseDecisionJudgeAnswer(raw: unknown): DecisionJudgeAnswer | un
     confidence: confidenceOf(record.confidence),
     approvesWork: record.approves_work === true,
     substantial: record.approves_work === true && record.substantial === true,
+    requestedByOwner: record.requested_by_owner === true,
   };
 }
 
@@ -524,7 +550,8 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
  *   3. any owner fact (money, outward, account, irreversible, only he knows) -> must_ask;
  *   3b. the approval of a plan or concept for a piece of work as a whole is the owner's when the
  *      brief gate rated the work `owner_brief`, or when nobody sized it and the judge reads it
- *      as substantial or taste-bound -> must_ask (basis `owner_brief`); unless a locked brief
+ *      as substantial or taste-bound and his own request did not already ask for exactly it
+ *      (`requestedByOwner`, 1.52) -> must_ask (basis `owner_brief`); unless a locked brief
  *      covers what is asked (the judge names its key): then the agent decides (rule 4);
  *   4. the class's policy rule; a covering standing decision lowers brand/strategy/scope to
  *      decide_notify, never one of the owner-by-nature classes;
@@ -557,7 +584,12 @@ export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
   const coveredByBrief = Boolean(lockedKey) && covered === lockedKey;
   if (judged.approvesWork && !coveredByBrief) {
     const gate = input.workBrief?.gate;
-    if (gate === "owner_brief" || (gate === undefined && judged.substantial))
+    // Fork (FORK.md 1.52): work nobody sized, that his own request already asked for in so many
+    // words, needs no second yes from him. Work the gate rated as his to brief still does.
+    if (
+      gate === "owner_brief" ||
+      (gate === undefined && judged.substantial && !judged.requestedByOwner)
+    )
       return ask("owner_brief", { ...base, coveredBy: covered });
   }
   let rule: DecisionRule = row.rule;

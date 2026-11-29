@@ -675,6 +675,107 @@
           "cls": "different_item"
         }
       ]
+    },
+    {
+      "answered": {
+        "q": "Which payment provider do we use for the shop?",
+        "answer": "Remind me tomorrow."
+      },
+      "waiting": [
+        {
+          "q": "Shop checkout: which payment provider should I integrate?",
+          "settled": false,
+          "cls": "no_decision"
+        }
+      ],
+      "note": "1.52: a snooze decides nothing"
+    },
+    {
+      "answered": {
+        "q": "Do you approve the logo for the bakery?",
+        "answer": "Not now, I'm in a meeting."
+      },
+      "waiting": [
+        {
+          "q": "Bakery: is the logo approved so I can build the menu?",
+          "settled": false,
+          "cls": "no_decision",
+          "opts": ["Approved", "Changes"]
+        }
+      ],
+      "note": "1.52: put off"
+    },
+    {
+      "answered": {
+        "q": "Podcast: release weekly or twice a month?",
+        "answer": "Skip."
+      },
+      "waiting": [
+        {
+          "q": "How often should podcast episodes come out?",
+          "settled": false,
+          "cls": "no_decision"
+        }
+      ],
+      "note": "1.52: skip"
+    },
+    {
+      "answered": {
+        "q": "Should the invoices go out on the 1st or the 15th?",
+        "answer": "I need to check with my accountant first."
+      },
+      "waiting": [
+        {
+          "q": "Which day of the month do you want invoices sent?",
+          "settled": false,
+          "cls": "no_decision"
+        }
+      ],
+      "note": "1.52: deferred to a third party"
+    },
+    {
+      "answered": {
+        "q": "Which colour theme for the dashboard?",
+        "answer": "Ask me again next week."
+      },
+      "waiting": [
+        {
+          "q": "Dashboard theme: light, dark or the brand colours?",
+          "settled": false,
+          "cls": "no_decision",
+          "opts": ["Light", "Dark", "Brand"]
+        }
+      ],
+      "note": "1.52"
+    },
+    {
+      "answered": {
+        "q": "Which colour theme for the dashboard?",
+        "answer": "Dark."
+      },
+      "waiting": [
+        {
+          "q": "Dashboard theme: light, dark or the brand colours?",
+          "settled": true,
+          "cls": "same_decision",
+          "opts": ["Light", "Dark", "Brand"]
+        }
+      ],
+      "note": "1.52 control: a real answer still settles the twin"
+    },
+    {
+      "answered": {
+        "q": "Podcast: release weekly or twice a month?",
+        "answer": "Weekly."
+      },
+      "waiting": [
+        {
+          "q": "How often should podcast episodes come out?",
+          "settled": true,
+          "cls": "same_decision"
+        }
+      ],
+      "note": "1.52 control"
     }
   ],
   "reply": [
@@ -925,6 +1026,54 @@
           "q": "May I send the finished guide to the mailing list on Monday?",
           "settled": false,
           "cls": "reply_other"
+        }
+      ]
+    },
+    {
+      "request": "How far is the clinic site?",
+      "reply": "The pages are built and the contact form works. I am still waiting for your choice of the header photo before I can finish the home page.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Which header photo should the clinic home page use?",
+          "settled": false,
+          "cls": "reply_still_open"
+        }
+      ]
+    },
+    {
+      "request": "Status of the newsletter?",
+      "reply": "Issue 12 is written and proofread. It is on hold until you approve sending it; the question is in your inbox.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Do you approve sending newsletter issue 12 to the list?",
+          "settled": false,
+          "cls": "reply_still_open"
+        }
+      ]
+    },
+    {
+      "request": "What did you get done today?",
+      "reply": "Done today: the price table, the FAQ and the footer. Open on your side: the refund policy wording, I still need your decision on that one.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Refund policy: 14 or 30 days?",
+          "settled": false,
+          "cls": "reply_still_open"
+        }
+      ]
+    },
+    {
+      "request": "Status of the newsletter?",
+      "reply": "Issue 12 went out this morning after your OK yesterday; 41% opened it so far.",
+      "reader": "owner",
+      "open": [
+        {
+          "q": "Do you approve sending newsletter issue 12 to the list?",
+          "settled": true,
+          "cls": "reply_settles"
         }
       ]
     }
