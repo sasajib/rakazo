@@ -406,6 +406,7 @@ export async function buildTurnPrompt(
     "judge.brief_gate_ms": judgeOverhead.judges.brief_gate,
     "judge.direction_change_ms": judgeOverhead.judges.direction_change,
     "judge.timed_out": judgeOverhead.timedOut.join(",") || undefined,
+    "judge.deferred": judgeOverhead.deferred?.join(",") || undefined,
   });
   // Fork (FORK.md 1.42/1.43): the task this run serves, beside the chat's other tasks in flight
   // and their progress, and the answers other runs already gave here (talk runs too). Fork (1.43b):

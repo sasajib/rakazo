@@ -12,6 +12,15 @@ export interface BriefConfig {
   judge: boolean;
   /** Wall time of one judge call. A run's start waits at most this long. */
   judgeTimeoutMs: number;
+  /**
+   * `BRIEF_GATE_FIRST_CALL_WAIT_MS` (integration 1129; default 0 = not at all: the real judge
+   * takes about 2 s, so any wait is only lost time): how long a run's first model call may
+   * wait for the gate and the direction-change judge. A verdict that is there in time goes into
+   * the prompt; a later one is applied when it arrives (the run's first hand-off or first tool
+   * that is not a reporting one waits for it). A value of the judge's limit or more restores the
+   * earlier behaviour: the run always waits for the verdict.
+   */
+  firstCallWaitMs: number;
   /** A call unanswered after this long gets a second one beside it (0 = off). */
   judgeHedgeMs: number;
   /** Model, endpoint and key of both judges; empty = the routing judge's, else the ledger's. */
@@ -96,6 +105,7 @@ export function briefConfig(env: Record<string, string | undefined> = process.en
       min: 1_000,
       max: 30_000,
     }),
+    firstCallWaitMs: intEnv(env.BRIEF_GATE_FIRST_CALL_WAIT_MS, 0, 0, 30_000),
     judgeHedgeMs: intEnv(env.BRIEF_GATE_JUDGE_HEDGE_MS, JUDGE_BLOCKING_HEDGE_DEFAULT_MS, 0, 30_000),
     judgeModel: text(env.BRIEF_GATE_JUDGE_MODEL),
     judgeUrl: text(env.BRIEF_GATE_JUDGE_URL),

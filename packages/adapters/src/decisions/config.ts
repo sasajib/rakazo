@@ -26,6 +26,12 @@ export interface DecisionsConfig {
   /** `REPLY_JUDGE=0`: final replies are not read (no prose asks tracked, pushes as before). */
   replyJudge: boolean;
   replyJudgeTimeoutMs: number;
+  /**
+   * `REPLY_JUDGE_PUSH_WAIT_MS` (integration 1129): how long a run's "finished" notification may
+   * wait for the reply judge. Past it the notification goes out by the earlier rule (every reply
+   * that marks the chat unread). The reply itself and the run's later steps never wait.
+   */
+  replyJudgePushWaitMs: number;
   replyJudgeMinConfidence: number;
   /** `OWNER_INBOX=0`: no inbox items are made. */
   inbox: boolean;
@@ -109,6 +115,7 @@ export function decisionsConfig(
     finalReply: on(env.DECISION_FINAL_REPLY),
     replyJudge: on(env.REPLY_JUDGE),
     replyJudgeTimeoutMs: intEnv(env.REPLY_JUDGE_TIMEOUT_MS, 10_000, 1_000, 30_000),
+    replyJudgePushWaitMs: intEnv(env.REPLY_JUDGE_PUSH_WAIT_MS, 6_000, 0, 60_000),
     replyJudgeMinConfidence: numberEnv(env.REPLY_JUDGE_MIN_CONFIDENCE, 0.5, 0, 1),
     inbox: on(env.OWNER_INBOX),
     inboxDedupe: on(env.OWNER_INBOX_DEDUPE),

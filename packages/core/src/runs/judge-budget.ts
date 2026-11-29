@@ -3,9 +3,11 @@
  * (work ledger 1.45, chat queue 1.48, brief lock 1.49; the decision and reply judges of 1.46 take
  * their class here too). A judge belongs to one of three classes, by who waits for its answer:
  *
- *   blocking     the owner's reply waits for it: it is awaited before the run's first model call
- *                (the brief gate, the direction-change judge). Judges of this class run together,
- *                so a run waits for the slowest of them and never for their sum.
+ *   blocking     a step of the run waits for it (the brief gate, the direction-change judge).
+ *                Judges of this class run together. The run's first model call waits for them
+ *                only `BRIEF_GATE_FIRST_CALL_WAIT_MS` (default 0: not at all): a later verdict
+ *                is applied when it arrives, and the first hand-off or tool that is not a reporting
+ *                one waits for it up to this limit.
  *   interactive  he pressed a button and watches the result (the queue's merge writer).
  *   background   nobody waits: it only classifies for a ledger or closes an item after the reply
  *                (work intake, work ending). It must never be awaited before a reply.
@@ -75,6 +77,11 @@ export interface JudgeOverhead {
   judges: Record<string, number>;
   /** Judges that were cut at their limit (their safe default applied). */
   timedOut: string[];
+  /**
+   * Judges whose answer was not there within the wait the first model call allows: the run went
+   * on and the answer is applied when it arrives.
+   */
+  deferred?: string[] | undefined;
 }
 
 export const NO_JUDGE_OVERHEAD: JudgeOverhead = { waitMs: 0, judges: {}, timedOut: [] };

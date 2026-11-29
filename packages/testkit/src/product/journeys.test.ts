@@ -58,6 +58,11 @@ type App = { request: (input: string, init?: RequestInit) => Response | Promise<
 process.env.WAKEUP_DRIVER = "memory";
 process.env.SANDBOX_PROVIDER = "fake";
 process.env.AGENT_RUNTIME = "scripted";
+// Integration 1129: these journeys read the brief gate's verdict as the run's start saw it, so a
+// run's first model call waits for it here (a loaded box answers a local fake judge late). The
+// production default (no wait: the verdict is applied when it arrives) has its own journey,
+// 14B-f.
+process.env.BRIEF_GATE_FIRST_CALL_WAIT_MS = "30000";
 
 const hasDb = process.env.VERIFY_DATABASE === "1" && Boolean(process.env.DATABASE_URL);
 const describeJourneys = hasDb ? describe : describe.skip;
@@ -3835,6 +3840,8 @@ describeJourneys("required product journeys", () => {
   describe("46: an agent decides what is its own, and what is the owner's waits in one inbox", () => {
     let judgeServer: Server | undefined;
     const saved: Record<string, string | undefined> = {};
+    const SLOW_REPLY_JUDGE_MS = 3_500;
+    const slowReplies = { answered: 0 };
     type Item = {
       id: string;
       state: string;
@@ -3867,54 +3874,77 @@ describeJourneys("required product journeys", () => {
             reply?: string;
           };
           const mine = input.pending?.task?.includes("zz-mine") ?? false;
-          const answer = input.pending
-            ? {
-                class: mine ? "technical" : "outward",
-                flags: {
-                  money: false,
-                  outward: !mine,
-                  account: false,
-                  irreversible: false,
-                  owner_fact: false,
-                },
-                covered_by: null,
-                choice: input.pending.options?.[0] ?? "Yes",
-                reason: "fixture",
-                cost_of_delay: "low",
-                blocked: "the next step",
-                confidence: 0.95,
-              }
-            : input.reply !== undefined
-              ? input.reply.includes("zz-prose")
+          const request = (input as { request?: string }).request ?? "";
+          // 46f: a reading that takes longer than the notification may wait, and one that says
+          // "only an acknowledgement" (no push) in time.
+          const slowReply = input.reply !== undefined && request.includes("zz-slowjudge");
+          const ackReply = input.reply !== undefined && request.includes("zz-ackjudge");
+          const answer =
+            slowReply || ackReply
+              ? {
+                  kind: "ack",
+                  carries_result: false,
+                  closes_work: false,
+                  question: "",
+                  options: [],
+                  recommended: "",
+                  blocked: "",
+                  settled: [],
+                  confidence: 0.95,
+                }
+              : input.pending
                 ? {
-                    kind: "asks",
-                    carries_result: false,
-                    closes_work: false,
-                    question: "Use the blue header?",
-                    options: ["Yes", "No"],
-                    recommended: "Yes",
-                    blocked: "the header",
-                    settled: [],
+                    class: mine ? "technical" : "outward",
+                    flags: {
+                      money: false,
+                      outward: !mine,
+                      account: false,
+                      irreversible: false,
+                      owner_fact: false,
+                    },
+                    covered_by: null,
+                    choice: input.pending.options?.[0] ?? "Yes",
+                    reason: "fixture",
+                    cost_of_delay: "low",
+                    blocked: "the next step",
                     confidence: 0.95,
                   }
-                : {
-                    kind: "result",
-                    carries_result: true,
-                    closes_work: false,
-                    question: "",
-                    options: [],
-                    recommended: "",
-                    blocked: "",
-                    settled: [],
-                    confidence: 0.95,
-                  }
-              : { same: [] };
-          response.setHeader("content-type", "application/json");
-          response.end(
-            JSON.stringify({
-              choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: "stop" }],
-            }),
-          );
+                : input.reply !== undefined
+                  ? input.reply.includes("zz-prose")
+                    ? {
+                        kind: "asks",
+                        carries_result: false,
+                        closes_work: false,
+                        question: "Use the blue header?",
+                        options: ["Yes", "No"],
+                        recommended: "Yes",
+                        blocked: "the header",
+                        settled: [],
+                        confidence: 0.95,
+                      }
+                    : {
+                        kind: "result",
+                        carries_result: true,
+                        closes_work: false,
+                        question: "",
+                        options: [],
+                        recommended: "",
+                        blocked: "",
+                        settled: [],
+                        confidence: 0.95,
+                      }
+                  : { same: [] };
+          const respond = () => {
+            if (slowReply) slowReplies.answered += 1;
+            response.setHeader("content-type", "application/json");
+            response.end(
+              JSON.stringify({
+                choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: "stop" }],
+              }),
+            );
+          };
+          if (slowReply) setTimeout(respond, SLOW_REPLY_JUDGE_MS);
+          else respond();
         });
       });
       await new Promise<void>((resolve) => judgeServer!.listen(0, "127.0.0.1", resolve));
@@ -4107,8 +4137,59 @@ describeJourneys("required product journeys", () => {
         }),
       ).toBe(1);
     });
+
+    // Integration 1129: the reply never waits for the reading of it, and the "finished"
+    // notification waits for it only REPLY_JUDGE_PUSH_WAIT_MS, then goes out by the earlier rule.
+    it("46f: a slow reply judge delays neither the reply nor, past its wait, the one finish notice", async () => {
+      const before = process.env.REPLY_JUDGE_PUSH_WAIT_MS;
+      process.env.REPLY_JUDGE_PUSH_WAIT_MS = "600";
+      try {
+        const { cookie, bot, chat } = await newChief("Slow Reply Judge");
+        await prisma.bot.update({ where: { id: bot.id }, data: { notifyOnFinish: true } });
+        const finishNotices = (runId: string) =>
+          pushed.filter(
+            (message) =>
+              message.threadId === chat.id &&
+              message.runId === runId &&
+              message.title.endsWith(" finished"),
+          );
+        const answeredBefore = slowReplies.answered;
+        const slow = await sendAndWait(app, cookie, bot.id, "zz-slowjudge hello there");
+        // The run is complete and its reply is in the chat while the judge has not answered.
+        expect(await prisma.message.count({ where: { runId: slow.run.id, role: "bot" } })).toBe(1);
+        expect(slowReplies.answered).toBe(answeredBefore);
+        // The notice goes out after the wait, still before the judge answers.
+        await vi.waitFor(() => expect(finishNotices(slow.run.id)).toHaveLength(1), {
+          timeout: 3_000,
+        });
+        expect(slowReplies.answered).toBe(answeredBefore);
+        // The late verdict ("only an acknowledgement") sends no second one and takes none back.
+        await vi.waitFor(() => expect(slowReplies.answered).toBe(answeredBefore + 1), {
+          timeout: SLOW_REPLY_JUDGE_MS + 5_000,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        expect(finishNotices(slow.run.id)).toHaveLength(1);
+        // The same verdict in time is still obeyed: an acknowledgement is not pushed.
+        process.env.REPLY_JUDGE_PUSH_WAIT_MS = "6000";
+        const ack = await sendAndWait(app, cookie, bot.id, "zz-ackjudge hello again");
+        await waitForDatabase(
+          async () =>
+            (
+              await prisma.$queryRawUnsafe<unknown[]>(
+                `SELECT 1 FROM "owner_digest_entries" WHERE "runId" = $1 AND "reason" = 'ack'`,
+                ack.run.id,
+              )
+            ).length === 1,
+        );
+        expect(finishNotices(ack.run.id)).toHaveLength(0);
+      } finally {
+        if (before === undefined) delete process.env.REPLY_JUDGE_PUSH_WAIT_MS;
+        else process.env.REPLY_JUDGE_PUSH_WAIT_MS = before;
+      }
+    });
   });
 
+  // (46f sits in the block above; this comment keeps the two blocks apart.)
   // Fork (FORK.md 1.33, A3/A4): the whole path through the executor. The scripted runtime keeps no
   // item itself, so the item is the fixture; everything after it is the platform.
   it("13g-2: a run that ends with an open item is continued by the platform; a continuation that does nothing tells the owner once", async () => {
@@ -4411,6 +4492,8 @@ describeJourneys("required product journeys", () => {
     let judgeServer: Server | undefined;
     const sized: string[] = [];
     const saved: Record<string, string | undefined> = {};
+    const SLOW_GATE_JUDGE_MS = 3_500;
+    const slowGates = { answered: 0 };
     type BriefCardBlock = {
       kind?: string;
       briefId?: string;
@@ -4443,6 +4526,7 @@ describeJourneys("required product journeys", () => {
             open_work?: Array<{ key: string }>;
           };
           let answer: Record<string, unknown>;
+          let slowGate = false;
           if (input.message !== undefined) {
             // The direction-change judge.
             answer = input.message.includes("zz-pivot")
@@ -4461,6 +4545,7 @@ describeJourneys("required product journeys", () => {
               : { direction_change: false, confidence: 0.9 };
           } else {
             const text = input.request ?? "";
+            slowGate = text.includes("zz-slowgate");
             sized.push(text);
             answer = text.includes("zz-large")
               ? { is_work: true, effort: "large", taste: "high", outward: true, confidence: 0.95 }
@@ -4481,17 +4566,23 @@ describeJourneys("required product journeys", () => {
                   };
             answer.covered_by = null;
           }
-          response.setHeader("content-type", "application/json");
-          response.end(
-            JSON.stringify({
-              choices: [
-                {
-                  message: { content: JSON.stringify({ ...answer, reason: "fixture" }) },
-                  finish_reason: "stop",
-                },
-              ],
-            }),
-          );
+          const respond = () => {
+            if (slowGate) slowGates.answered += 1;
+            response.setHeader("content-type", "application/json");
+            response.end(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: { content: JSON.stringify({ ...answer, reason: "fixture" }) },
+                    finish_reason: "stop",
+                  },
+                ],
+              }),
+            );
+          };
+          // 14B-f: a gate judge that answers long after the run's first model call.
+          if (slowGate) setTimeout(respond, SLOW_GATE_JUDGE_MS);
+          else respond();
         });
       });
       await new Promise<void>((resolve) => judgeServer!.listen(0, "127.0.0.1", resolve));
@@ -4720,6 +4811,94 @@ describeJourneys("required product journeys", () => {
       } finally {
         if (before === undefined) delete process.env.BRIEF_GATE_BYPASS_MIN_STEPS;
         else process.env.BRIEF_GATE_BYPASS_MIN_STEPS = before;
+      }
+    });
+
+    // Integration 1129: the gate's judge never holds the run's first model call. Its verdict is
+    // applied when it arrives: the first call that is not a reporting one waits for it, and a
+    // run that ended before it is started once more with the instruction.
+    it("14B-f: a slow gate judge holds no reply; its verdict stops the first producing call, or starts the agent again", async () => {
+      const keys = {
+        BRIEF_GATE_FIRST_CALL_WAIT_MS: "100",
+        BRIEF_GATE_JUDGE_TIMEOUT_MS: "9000",
+        BRIEF_GATE_JUDGE_HEDGE_MS: "0",
+      };
+      const before = Object.fromEntries(Object.keys(keys).map((key) => [key, process.env[key]]));
+      Object.assign(process.env, keys);
+      try {
+        // (i) A small request: the reply is out before the judge answers; the verdict is stored after.
+        const small = await newChief("Brief Slow Small");
+        await rpc(app, small.cookie, "plans/setMode", { botId: small.bot.id, mode: "never" });
+        let answered = slowGates.answered;
+        const first = await sendAndWait(app, small.cookie, small.bot.id, "zz-slowgate hello there");
+        expect(slowGates.answered).toBe(answered);
+        expect(
+          await prisma.message.count({ where: { runId: first.run.id, role: "bot" } }),
+        ).toBeGreaterThan(0);
+        await waitForDatabase(async () => (await gates(small.bot.id)).length === 1);
+        expect(await gates(small.bot.id)).toEqual([{ verdict: "none", basis: "judge" }]);
+        await idle([small.bot.id]);
+        expect(await prisma.run.count({ where: { threadId: small.chat.id } })).toBe(1);
+
+        // (ii) Large taste-bound work the agent starts building: the shell call waits for the
+        // verdict and is refused with the instruction; nothing was built.
+        const build = await newChief("Brief Slow Build");
+        await rpc(app, build.cookie, "plans/setMode", { botId: build.bot.id, mode: "never" });
+        answered = slowGates.answered;
+        const built = await sendAndWait(
+          app,
+          build.cookie,
+          build.bot.id,
+          "zz-slowgate zz-large run the shell command echo built-the-site",
+        );
+        expect(slowGates.answered).toBe(answered + 1);
+        expect(await gates(build.bot.id)).toEqual([{ verdict: "owner_brief", basis: "judge" }]);
+        const completed = await prisma.event.findMany({
+          where: { runId: built.run.id, type: "agent.tool.completed" },
+          select: { payload: true },
+        });
+        expect(completed).toHaveLength(1);
+        expect(JSON.stringify(completed[0]!.payload)).toContain("Not run yet");
+        expect(JSON.stringify(completed[0]!.payload)).toContain("brief_write");
+        await idle([build.bot.id]);
+        // It was told in the run: no second start.
+        expect(
+          await prisma.run.count({ where: { clientNonce: `briefgate:${built.run.id}` } }),
+        ).toBe(0);
+
+        // (iii) The same work answered without a tool: the reply is out before the verdict, and
+        // the agent is then started once with the instruction.
+        const talk = await newChief("Brief Slow Talk");
+        await rpc(app, talk.cookie, "plans/setMode", { botId: talk.bot.id, mode: "never" });
+        answered = slowGates.answered;
+        const talked = await sendAndWait(
+          app,
+          talk.cookie,
+          talk.bot.id,
+          "zz-slowgate zz-large hello there",
+        );
+        expect(slowGates.answered).toBe(answered);
+        await waitForDatabase(async () =>
+          Boolean(
+            await prisma.run.findFirst({ where: { clientNonce: `briefgate:${talked.run.id}` } }),
+          ),
+        );
+        const again = await prisma.run.findMany({
+          where: { clientNonce: `briefgate:${talked.run.id}` },
+          include: { task: { select: { prompt: true } } },
+        });
+        expect(again).toHaveLength(1);
+        expect(again[0]!.task.prompt).toContain("Do NOT start building");
+        await idle([talk.bot.id]);
+        expect((await gates(talk.bot.id)).map((gate) => gate.basis)).toEqual([
+          "judge",
+          "late_verdict",
+        ]);
+      } finally {
+        for (const [key, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
       }
     });
 
