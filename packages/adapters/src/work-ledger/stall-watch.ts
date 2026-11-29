@@ -252,7 +252,9 @@ async function syncWithRuns(deps: WorkPassDeps, spaceId: string, now: Date) {
       // The seam did not move it (the run ended outside a turn, or the process stopped): once.
       if (item.state !== "working" || judgedRuns.has(run.id)) continue;
       judgedRuns.add(run.id);
-      const moved = await noteRunEnded(deps, run, { status: "completed" }).catch(() => []);
+      const moved = await noteRunEnded({ ...deps, patientJudges: true }, run, {
+        status: "completed",
+      }).catch(() => []);
       synced += moved.length;
       continue;
     }

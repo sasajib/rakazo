@@ -32,8 +32,11 @@ export interface WorkJudgeOptions {
   queueWaitMs?: number;
 }
 
-/** The intake's wait at message time, before the item is written as `unjudged`. */
-export const WORK_INTAKE_FIRST_QUEUE_WAIT_MS = 45_000;
+/**
+ * The wait for a judge slot where something waits or nothing is written yet (the intake at
+ * message time, the ending judge at a run's end); the worker's pass asks again without it.
+ */
+export const WORK_FIRST_QUEUE_WAIT_MS = 45_000;
 
 type JudgeConfig = Pick<WorkLedgerConfig, "judge" | "judgeTimeoutMs">;
 

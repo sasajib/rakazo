@@ -51,7 +51,7 @@ import type { Embedder } from "../memory-ledger/embeddings.js";
 import { createEmbedder } from "../memory-ledger/embeddings.js";
 import type { WorkLedgerConfig } from "./config.js";
 import { workLedgerConfig } from "./config.js";
-import { judgeWorkEnding, judgeWorkIntake, WORK_INTAKE_FIRST_QUEUE_WAIT_MS } from "./judges.js";
+import { judgeWorkEnding, judgeWorkIntake, WORK_FIRST_QUEUE_WAIT_MS } from "./judges.js";
 import { briefWaitReasonOf, linkWorkItemToBrief, mergedRequestIds } from "./links.js";
 
 export interface WorkLedgerDeps {
@@ -67,6 +67,11 @@ export interface WorkLedgerDeps {
     | ((input: string) => Promise<{ answer: WorkEndingAnswer | WorkJudgeFailure; ms: number }>)
     | undefined;
   embedder?: Embedder | null | undefined;
+  /**
+   * Fork (FORK.md 1.52): set by the worker's pass. Nothing waits for its judges, so they may wait
+   * the recording class's minutes for a slot of the judge scheduler.
+   */
+  patientJudges?: boolean | undefined;
 }
 
 const LIVE = [...WORK_ITEM_LIVE_STATES] as string[];
@@ -454,7 +459,7 @@ export async function recordWorkFromMessage(
       // The item is not written yet: a short wait for a judge slot (FORK.md 1.52), then it is
       // kept as `unjudged` and the worker's pass asks again.
       judgeWorkIntake(input, config, {
-        queueWaitMs: Math.min(WORK_INTAKE_FIRST_QUEUE_WAIT_MS, judgeQueueWaitMs("p2")),
+        queueWaitMs: Math.min(WORK_FIRST_QUEUE_WAIT_MS, judgeQueueWaitMs("p2")),
       }))
   )(
     workIntakeInput({
@@ -783,7 +788,20 @@ export async function judgeItemEnding(
         finalReply: evidence.reply,
         askedPerson: facts.askedPerson,
       });
-      return (deps.endingJudge ?? ((text: string) => judgeWorkEnding(text, config)))(input);
+      return (
+        deps.endingJudge ??
+        ((text: string) =>
+          judgeWorkEnding(
+            text,
+            config,
+            // At a run's end the worker's job waits for this: a short wait for a judge slot
+            // (FORK.md 1.52), then the item stays as it is and the worker's pass, which sets
+            // `patientJudges`, asks again and may wait the class's minutes.
+            deps.patientJudges
+              ? {}
+              : { queueWaitMs: Math.min(WORK_FIRST_QUEUE_WAIT_MS, judgeQueueWaitMs("p2")) },
+          ))
+      )(input);
     })().catch(() => ({ answer: "error" as const, ms: 0 }));
     endingVerdicts.set(cacheKey, pending);
     // Fork (FORK.md 1.52): only a verdict is remembered. A judge that did not answer (no slot,

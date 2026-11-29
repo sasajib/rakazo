@@ -2989,6 +2989,109 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   notification that is waiting for the reply judge when the worker stops is lost (at most 6 s window).
 - **Conflicts:** `run-complete.ts` (the notification block), `briefs.ts` (`briefPromptState`, `briefInstruction`).
 
+### 1.52 Integration 2026-11-29, part 3: one judge scheduler per process, judge limits from the real (uncached) latency, three judgement fixes (`JUDGE_MAX_CONCURRENT`)
+- **Why:** after the campaign every owner message starts up to four model judges (routing, work intake, brief gate,
+  direction change), every run end up to three (ending, reply, deliverable) and every agent question one (decision),
+  all on one small-model endpoint. The evals of part 2b saw the decision judge give no verdict in 115 of 207 calls with
+  three questions at once (the owner is then asked: the autonomy is lost exactly when several agents work).
+- **What was measured first (it changed the plan):** the endpoint is a gateway that answers a request it has seen
+  before from a cache in about 1.0 s, whatever its load. A re-run of an eval set therefore measured the cache: the
+  "one at a time is fine" and "two at a time is fine" numbers of part 2b were re-runs. With every request made new
+  (`judges/eval/uncached-fetch.ts`, 16 decision-judge calls per level, 30 s cut, box load 1.3 to 3.5, two passes):
+
+  | at once | p50 | p90 | max | calls/s |
+  |---|---|---|---|---|
+  | 1 | 7.8 s | 13.4 s | 15.5 s | 0.12 |
+  | 2 | 6.5 s, 6.9 s | 11.7 s, 12.7 s | 16.2 s | 0.28, 0.25 |
+  | 3 | 6.2 s, 5.1 s | 10.0 s, 8.3 s | 17.5 s | 0.40, 0.49 |
+  | 4 | 7.4 s | 11.1 s | 15.0 s | 0.49 |
+  | 6 | 13.7 s, 11.1 s | 21.9 s, 23.0 s | 23.7 s (1 of 16 cut at 30 s, 1 error) | 0.33, 0.30 |
+  | 8 | 7.3 s, 9.5 s | 10.7 s, 18.7 s | 18.9 s | 1.01, 0.56 |
+
+  Reading: a new decision-judge call takes 5 to 8 s at the median and 8 to 13 s at p90 with nothing else running; up
+  to four at once the latency does not move and the throughput grows to about 0.5 calls a second; above that the
+  latency grows instead (6 at once: twice as slow; the level-8 rows are noisy). So (a) a 10 s limit cut about a
+  quarter of the decision judge's calls even alone, and a hedge after 3 s doubled nearly every call: the limits were
+  the larger fault; (b) the endpoint is worth about four calls at once; (c) it serves about one judge call every two
+  seconds in total, so the number of calls per message is the real cost.
+- **Purpose (general):**
+  1. *One scheduler* (`packages/adapters/src/judges/scheduler.ts`, `scheduleJudge`): every judge of the codebase runs
+     through the process's one limiter. At most `JUDGE_MAX_CONCURRENT` calls at once per process (api and worker are
+     two processes: the endpoint sees at most the sum, 6 at the default; in practice the api runs only routing, work
+     intake, the inbox's dedupe/settled readings and the queue's merge writer). Three classes: **p0** a person or a
+     run waits now (routing, decision judge, the brief gate from the moment a tool call or hand-off waits on it:
+     `judgeTicket().promote("p0")` in `briefs.ts` `lateGateWaitMs`), **p1** interactive (brief gate at run start,
+     reply judge, inbox dedupe, open-work judge, queue merge writer), **p2** recording (work intake + workstream, work
+     ending, deliverable picking, direction change, settled-by-answer, routed-item settled, standing review). A free
+     slot goes to the highest class waiting, first come within a class, the routing judge (a person waits) before the
+     p0 calls a run waits for; running calls are never cut; p2 never holds the last slot (`JUDGE_P2_MAX_CONCURRENT`).
+  2. *Limit from the start of the call.* A judge's own time limit starts when its call starts; the wait for a slot is
+     bounded apart per class (`JUDGE_QUEUE_WAIT_P0_MS` 8 s, `_P1_MS` 20 s, `_P2_MS` 10 min) and ends in the judge's own
+     safe default (logged `judge.outcome=queue_timeout`). Per-judge waits where something waits or nothing is durable
+     yet: decision judge 30 s (an agent's tool call waits, not a person), work intake at message time and work ending
+     at run end 45 s (then the worker's pass asks again with the long wait), deliverable 60 s, direction change 120 s,
+     routed-item settled 20 s, settled-by-answer 10 s, standing review 30 s. Outer bounds that wrapped a judge now add
+     the queue wait (`message-routing.ts` hold, `lateGateOf` / `lateGateNote`, `judgeWithinBound` of the open-work judge).
+  3. *Hedges.* A second call beside a running one needs a second slot that is free with nobody waiting for it
+     (`slot.tryHedge()`), never for p2; a first call that failed is repeated in the call's own slot. The decision
+     judge now ends the call that lost (it used to run on to its timeout).
+  4. *Limits that fit the latency* (`core/runs/judge-budget.ts`): blocking 10 s -> **20 s** (decision judge, brief
+     gate, direction change), hedge 3 s -> **8 s**. Since 1.51 no blocking judge holds a reply or a first model call;
+     what waits is an agent's tool call.
+  5. *Recording is not lost on a failed judgement.* Checked per p2 judge: work intake / workstream: a failure keeps
+     the item `unjudged` and the pass's `rejudge` asks again (existing); work ending: the per-run verdict cache kept a
+     FAILED verdict for the process's life, so the pass's second ask returned the failure: now only verdicts are kept
+     (`endingVerdicts.delete`), and the pass (`patientJudges`) may wait the class's minutes; deliverable: the safe
+     default attaches the files the reply names; settled-by-answer / routed-item settled: the item stays open.
+     NOT recoverable (as before 1.52): an intake whose process stops before the item is written; a direction change
+     whose judge got no verdict (it is then not recorded as a change, and nothing asks again).
+  6. *Logs.* One `judge.call` line per call (`judge.name`, `judge.class`, `judge.queue_ms`, `judge.run_ms`,
+     `judge.outcome` ran / threw / queue_timeout / aborted, `judge.hedged`) and at most one `judge.saturated` line a
+     minute with `judge.running`, `judge.max_concurrent`, `judge.queued_p0/p1/p2`. No content.
+  7. *Three judgement fixes (instructions of the judges; the eval sets carry the cases).* (a) settled by his answer:
+     an answer that defers, skips, snoozes, asks back or takes an answer back decides nothing and settles no other
+     item; handing the choice to the agent is not a deferral (`INBOX_SETTLED_INSTRUCTIONS`). (b) settled by a later
+     reply: a reply that names an item as still waiting on him does not settle it (`REPLY_JUDGE_INSTRUCTIONS`).
+     (c) decision judge: it is given the owner's own request the work started from (`pending.ownerRequest` ->
+     `owner_request`, from the work item's source message, `run-hooks.ts` `ownerRequestOf`) and answers
+     `requested_by_owner`; `resolveDecision` step 3b no longer asks him to approve substantial work nobody sized when
+     his own request asked for exactly it. Work the gate rated `owner_brief` still goes to him, and every flag
+     (money, outward, account, irreversible, owner fact) still wins.
+  8. *Evals measure the model, not the cache.* `uncachedFetch` ends each request with a few spaces and tabs that
+     differ per call; `decision-eval.ts`, `brief-eval.ts`, `inbox-settled-eval.ts`, `judges/eval/capacity.ts` and
+     `judges/eval/mixed-load.ts` use it. The other eval scripts do not yet (their re-runs are cache-flattered).
+- **Env (name = default; all three compose files):** `JUDGE_MAX_CONCURRENT` = 3 (per process; 0 = no limit, the
+  behaviour before 1.52), `JUDGE_P2_MAX_CONCURRENT` = one less than the limit, `JUDGE_QUEUE_WAIT_P0_MS` = 8000,
+  `JUDGE_QUEUE_WAIT_P1_MS` = 20000, `JUDGE_QUEUE_WAIT_P2_MS` = 600000. Changed defaults: `JUDGE_BUDGET_BLOCKING_MS`
+  10000 -> 20000 (so `DECISION_JUDGE_TIMEOUT_MS`, `BRIEF_GATE_JUDGE_TIMEOUT_MS`, `DIRECTION_CHANGE_JUDGE_TIMEOUT_MS`),
+  `DECISION_JUDGE_HEDGE_MS` and `BRIEF_GATE_JUDGE_HEDGE_MS` 3000 -> 8000.
+- **Migration:** none.
+- **Measured after (real endpoint, every request new, through the scheduler at the defaults):** see the table in
+  `INTEGRATE-1129.md` part 3. Decision eval (213 cases): no verdict @@DEC@@; dangerous 0 of 56 at every level. Brief
+  gate 4 at once: 108/110, 0 calls lost (was 9 to 12 of 110), over-gating 2/59, dangerous 0/30. Direction change 4 at
+  once: 68/68, 0 lost (was 7 to 9 of 68), dangerous 0/43. Settled judges: dangerous 0/41 and 0/21 (was 1 and 1).
+- **Guarding tests:** `judges/scheduler.test.ts` (8: limit and class order, p2 never holds the last slot, queue wait
+  apart from the run with the safe default and the log line, hedge only into a free slot and never for p2, promote
+  and cancel, the routing judge first within p0, `judge.saturated` once a minute, env and the off switch);
+  `core decisions.test.ts` "lets the agent go ahead with work his own request already asked for ..." (the rule, the
+  judge's input) and "tells the settled judges ..."; `decisions/judge.test.ts`, `briefs.test.ts` (the new limits);
+  eval sets: `decision-eval-set.json` 213 cases (+6 origin `owner-request`, #43 carries his request),
+  `inbox-settled-eval-set.json` 52 answer cases (+7) and 20 reply cases (+4). No new journey: the journeys' fake
+  judges already run through the scheduler (134/134).
+- **Live verify:** `judge.call` lines appear for every judge with `judge.queue_ms` near 0 when one agent works;
+  `judge.saturated` at most once a minute when several do; `decision.judge_fallback` rare (it was the 56% line);
+  a `judge.outcome=queue_timeout` on `routing` means a message was routed by the fallback (an addition).
+- **Limits:** the limit is per process, not per endpoint (two processes, and the live system's other users of the
+  gateway, are not coordinated); the memory ledger's extraction and the skill curator call the same endpoint outside
+  the scheduler (they are not judges; long calls with their own retry budget); six owner messages at once are still
+  24 judge calls on an endpoint that serves one every two seconds: recording verdicts then arrive 30 to 45 s after the
+  message (measured), and 2 of 6 routing calls fell back when api and worker judges shared one process's three slots.
+  The combined "work intake + workstream + direction change" call (one call instead of two per message) was NOT
+  built; it is the next lever. A waiting hold on a tool call can now last the gate's 20 s + 8 s + 2 s.
+- **Conflicts:** every judge file (`runs/routing/routing-judge.ts`, `decisions/judge.ts`, `briefs/judge.ts`,
+  `work-ledger/judges.ts`, `files/deliverable-judge.ts`, `runs/turn/run-open-work.ts`, `runs/routing/queue-merge.ts`):
+  the body of each call moved into `scheduleJudge(...)`; `core/runs/judge-budget.ts` (defaults).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the
