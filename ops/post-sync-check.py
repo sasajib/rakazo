@@ -225,7 +225,17 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("briefToolHold(", 2), ("withBriefAttached(", 2), ("raiseBudgetCardIfSpent(", 1),
             ("PIVOT_JUDGE_INSTRUCTIONS", 2), ("detectDirectionChange(", 2), ("decideDirectionChange(", 2),
             ("briefProcedures", 2), ("BriefCard", 2), ("DirectionChangeCard", 2), ("BriefsSection", 2),
-            ("lockedBriefCoversPlanNotice(", 2), ("BRIEF_GATE", 3), ("DIRECTION_CHANGE", 1)]
+            ("lockedBriefCoversPlanNotice(", 2), ("BRIEF_GATE", 3), ("DIRECTION_CHANGE", 1),
+            # integration 1129 (1.50): the queue's changes reach the work ledger, briefs and work
+            # items name each other, one read of what waits on him and its inbox seam, the judge
+            # budget rule and its log line, the turn-end check of the brief gate, one-at-a-time
+            # behind a question, the files of merged messages
+            ("noteQueueItemsRemoved(", 2), ("noteQueueItemsMerged(", 2), ("linkBriefToWork(", 3),
+            ("linkWorkItemToBrief(", 2), ("briefWaitReasonOf(", 2), ("noteBriefRun(", 3),
+            ("ownerAttentionItems(", 3), ("onOwnerAttention", 3), ("judgeBudgetMs(", 4),
+            ("run.judge_overhead_ms", 1), ("settleBriefGateAtTurnEnd(", 2),
+            ("brief.gate_bypassed", 1), ("builtBeforeLock", 4), ("CHAT_TASK_WAITS_ON_PERSON", 2),
+            ("mergedTurnBlocks(", 2), ("JUDGE_BUDGET_BLOCKING_MS", 1)]
 results = []
 
 
@@ -282,6 +292,7 @@ def migrations():
     check("open work migration on disk", os.path.isdir(mdir + "/20270130090000_open_work"))
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
     check("briefs migration on disk (1.49)", os.path.isdir(mdir + "/20270207090000_briefs"))
+    check("briefs carry the built-before-lock mark (1.50)", psql("select count(*) from information_schema.columns where table_name = 'briefs' and column_name = 'draftBuiltAt'") == "1")
     check("brief tables exist with row security (1.49)", psql("select count(*) from pg_class where relname in ('briefs','brief_gates','direction_changes') and relrowsecurity") == "3")
     check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
     check("work ledger migration on disk (1.45)", os.path.isdir(mdir + "/20270203090000_work_ledger"))

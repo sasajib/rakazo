@@ -2440,6 +2440,80 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `run_subagent`), `run-tool-gate.ts`, the pinned tool cap, upstream message block kinds (exhaustive switches),
   `message-visibility.ts` record, `journeys.test.ts`, `authorization.test.ts`, the compose anchors.
 
+### 1.50 Integration 2026-11-29: work ledger, chat queue and briefs wired together; one judge budget rule; four leftovers (`JUDGE_BUDGET_*`, `BRIEF_GATE_BYPASS`)
+- **Why:** 1.45, 1.48 and 1.49 were built apart and left each other's ids as nullable TEXT columns. Unwired, a queue
+  item he removed or merged made its work item read as STALLED (its waiting run was cancelled); a brief that waited
+  for him left its work item "open", so the stall watch reminded the agent about work that waited on HIM; nothing
+  listed what waits on him across the three. The workers also named: the brief gate's 6 s limit made the gate soft in a
+  large share of turns; an agent that ignored the gate and built in the same turn was not stopped; files on the 2nd+
+  message of a merge were not handed to the run; a queued item started while the task before it waited on him.
+- **Purpose (general: ids and tool kinds only, no name, phrase or topic):**
+  1. *Queue -> work items* (`work-ledger/links.ts` `noteQueueItemsRemoved`, `noteQueueItemsMerged`, called inside the
+     queue change's transaction in `apps/api/src/threads/chat-queue.ts`): removed = `dropped`, reason "removed from the
+     queue by him", nothing told; merged = one item carries the merged task (the kept task's own, else the earliest
+     other, moved to the kept run), the others `dropped` with reason `merged into: <title>` and `runId` of the kept run.
+     The ending judge reads EVERY merged request for the kept item (`mergedRequestIds`, `requestText` in `ledger.ts`).
+  2. *Briefs <-> work items* (`linkBriefToWork` at `writeBrief`, `linkWorkItemToBrief` at intake for an item made after
+     its brief, `stampBriefCards`): `briefs.workItemId`, `work_items.briefId` and the card's `workItemId` (brief,
+     directions and budget cards) name each other. While the brief waits for him the item is `waiting_on_owner` with
+     reason `waiting on owner: brief` (`... (pick a direction)`, `... (budget spent: continue or stop)`); a run ending
+     with the work not done keeps it there (`briefWaitReasonOf` in `noteRunEnded`) instead of `open`. His answer reopens
+     it (`noteBriefAnswered`) and the run his answer starts carries it (`noteBriefRun`, from `briefPromptState` and
+     `bindRun`). A revision's `workItemId` is now stored (the insert never wrote it).
+  3. *One read of what waits on him* (`ownerAttentionItems(db, {spaceId, userId?})`): stalled work (not what he parked
+     himself), workstreams the cap parked, briefs awaiting his approval / pick / budget answer, direction changes
+     awaiting his choice; each with a stable `key`, `refId`, reason, since, chat, the linked ids and its actions.
+     **Seam for 1.46:** `WorkPassDeps.onOwnerAttention` (called once per pass and Space in `runWorkLedgerPass`); the
+     call site is marked in `apps/worker/src/index.ts` (`startWorkLedgerWatch`). Not set today = nothing is read.
+  4. *Judge budget rule* (`packages/core/src/runs/judge-budget.ts`): three classes by who waits. **blocking** (the
+     reply waits: brief gate, direction change; they run together, a run waits for the slower one) 10 s with the hedged
+     second call at 3 s; **interactive** (he pressed a button: queue merge) 12 s; **background** (nobody waits: work
+     intake and ending) 30 s. A judge's own key still wins; `JUDGE_BUDGET_BLOCKING_MS` / `_INTERACTIVE_MS` /
+     `_BACKGROUND_MS` move a class. One log line per run assembly: `run.judge_overhead_ms` (`judge.overhead_ms`,
+     per-judge ms, `judge.timed_out`; 0 when no judge was awaited). The work intake judge was already asked after the
+     send and is never awaited by a reply.
+  5. *Brief gate hole* (`settleBriefGateAtTurnEnd`, first thing in `continueOpenWork`): a firm `owner_brief` verdict,
+     no brief he locked or skipped, and at least `BRIEF_GATE_BYPASS_MIN_STEPS` (4) producing tool steps in the turn
+     (counted by tool kind: not the reporting tools, not the look-up tools): the agent's brief goes back to draft, or
+     the platform writes one from his request; the card says the work was built first (`builtBeforeLock`,
+     `briefs.draftBuiltAt`); nothing is discarded; approval goes straight to production (the draft was the first
+     direction); log `brief.gate_bypassed` (warn). The pending card stops the open-work continuation.
+  6. *Queue leftovers:* in a "one at a time" chat nothing starts while an earlier task waits on him
+     (`chatTaskBlock(..., serialWaitingOnPerson)`, reason `earlier task waits on the person`; Run now answers
+     `started: false`); parallel mode is unchanged. A merged task is handed the pictures and files of every merged
+     message (`mergedTurnBlocks` in `run-assembly-history.ts`).
+  7. *Catalogs:* `pnpm intl:extract` was run once (the fork had never extracted): 260 fork strings are now in all 16
+     catalogs, untranslated ones fall back to the English source. See "Conflicts".
+- **Commits (branch `integrate/1129`):** `0b7300080` (queue -> work), `498be1dd3` (briefs <-> work, attention read,
+  seam), the one-at-a-time rule, the merged files, the turn-end check, `fc8aa407d` (budget rule), the catalogs;
+  `d4a2cb2cf` (pinned cap 51,182 -> cap 51,230; the 32k-window test counts the listed tool set), `c20da8ee0`
+  (`messageText` exported twice after the merge).
+- **Env (name = default):** `JUDGE_BUDGET_BLOCKING_MS` = 10000, `JUDGE_BUDGET_INTERACTIVE_MS` = 12000,
+  `JUDGE_BUDGET_BACKGROUND_MS` = 30000, `BRIEF_GATE_BYPASS` = on, `BRIEF_GATE_BYPASS_MIN_STEPS` = 4. Changed defaults:
+  `BRIEF_GATE_JUDGE_TIMEOUT_MS` 6000 -> 10000, `DIRECTION_CHANGE_JUDGE_TIMEOUT_MS` 8000 -> 10000.
+- **Migration:** none of its own. One column added to the not yet deployed `20270207090000_briefs`:
+  `briefs.draftBuiltAt` (in the `CREATE TABLE` and as `ADD COLUMN IF NOT EXISTS`).
+- **Guarding tests:** `work-ledger/links.postgres.test.ts` (5: brief/item/card links and the waiting reason through
+  approval and directions; late item; removed and merged items and the pass leaving them alone; promotion; the
+  attention read and the seam), journeys `14q-11` (fails with the queue wiring reverted), `14q-12`, `14B-e` (fails
+  with `BRIEF_GATE_BYPASS=0`), `chat-task-gate.test.ts`, `run-assembly-history.test.ts`, `judge-budget.test.ts`,
+  `model-context.test.ts`, `builtin-tool-bridge.test.ts`.
+- **Live verify:** remove a queued item and merge two (rows in `work_items`: `dropped` with the two reasons, none
+  `stalled`; log `work.queue_linked`); a large taste-bound request (item `waiting_on_owner` / `waiting on owner: brief`,
+  `briefs.workItemId` set, log `work.brief_linked`); every owner-started run logs `run.judge_overhead_ms`;
+  `brief.gate` lines with `brief.basis=judge_timeout` should be rare; `brief.gate_bypassed` only when an agent built
+  without the brief.
+- **Limits:** the bypass check counts tool steps by kind and cannot tell four small commands from a finished site
+  (the threshold is the switch); a run the gate judged soft (timeout) is not checked. A merged-away item is closed, not
+  kept as its own line: the kept item answers for it. "One at a time" with a question nobody answers holds the line
+  until he answers, stops that task or switches the mode off. An unread addition still cannot be edited (its text is
+  the chat message itself; an edit needs a column on `steering_messages` and a change where a run claims steering).
+  `ownerAttentionItems` has no consumer until 1.46 is merged.
+- **Conflicts:** the 16 `packages/i18n/locales/*/messages.po` now hold fork strings: when an upstream sync conflicts
+  there, take upstream's file and run `pnpm intl:extract` again (it re-adds the fork's strings). `model-context.test.ts`
+  (upstream test, now counts the listed set), `run-assembly-context.ts` (the judge overhead line beside the brief
+  seam), `run-open-work.ts` (`continueOpenWork`), `chat-task-gate.ts`, `run-lifecycle.ts` (`admissionHold`).
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.
@@ -2453,6 +2527,8 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - `0b1bafb9b` (`fix/tools-reliability-1128`, 1.36-1.39), `e4a85162c` (`fix/skills-rules-autoload-1128`, 1.32),
   `0b2dba677` (`fix/long-task-continuity-1128`, 1.33) merged into `integrate/1128` on fork `main` `6573e5f6a`; the
   one-finished-notification rule (1.33) committed on top; see §4 (2026-11-28).
+- `e0990e23a` (`feat/work-ledger-1129`, 1.45), `384a4de80` (`feat/chat-queue-1129`, 1.48), `76bc3083c`
+  (`feat/brief-lock-1129`, 1.49) merged into `integrate/1129` on fork `main` `80cea0130`; 1.50 committed on top.
 
 ---
 
