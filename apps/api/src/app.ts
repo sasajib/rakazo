@@ -815,7 +815,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   mountScriptAssets(app);
   mountSharedPages(app, { prisma, artifacts }, requestClientIp);
   // Fork (FORK.md 1.47): signed file links (preview, bytes, converted PDF) and pdf.js.
-  mountFileRoutes(app, fileServiceDeps({ prisma, artifacts, sandbox, home, env }));
+  mountFileRoutes(app, () => fileServiceDeps({ prisma, artifacts, sandbox, home, env }));
   mountPageAppRoutes(app, { ...routerDeps, sessionActor }, requestClientIp);
   const auditAuthResponse = createAuthResponseAudit();
   for (const [path, reason] of SYSTEM_CONTEXT_PATHS) {

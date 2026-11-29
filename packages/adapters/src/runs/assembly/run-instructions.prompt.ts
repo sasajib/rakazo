@@ -72,19 +72,22 @@ function fileAndShellClause(disabled: ReadonlySet<string> | undefined): string |
   return undefined;
 }
 
-type PersistentComputerOptions = Parameters<typeof persistentComputerText>[0];
-
-/** The computer paragraph, with the fork's sentence about named files (FORK.md 1.47). */
-export function persistentComputerInstruction(options: PersistentComputerOptions): string {
-  const text = persistentComputerText(options);
-  if (options.heldForTakeover) return text;
+/**
+ * Fork (FORK.md 1.47): the sentence about named files, for a run whose agent can write a file.
+ * Added where the computer paragraph is used, so upstream's own paragraph stays as it is.
+ */
+export function namedFilesInstruction(options: {
+  heldForTakeover: boolean;
+  disabled?: ReadonlySet<string>;
+}): string {
+  if (options.heldForTakeover) return "";
   const reaches =
     builtinOffered(options.disabled, "shell") ||
     FILE_TOOL_NAMES.some((name) => builtinOffered(options.disabled, name));
-  return reaches ? `${text}${NAMED_FILES_INSTRUCTION}` : text;
+  return reaches ? NAMED_FILES_INSTRUCTION : "";
 }
 
-function persistentComputerText(options: {
+export function persistentComputerInstruction(options: {
   heldForTakeover: boolean;
   graphicalToolsAllowed: boolean;
   graphical: boolean;

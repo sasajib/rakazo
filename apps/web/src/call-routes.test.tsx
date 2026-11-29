@@ -31,6 +31,8 @@ vi.mock("@rakazo/ui-web", () => ({
   BotAvatar: () => null,
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
   defaultBotAvatarValue: () => "",
+  // Fork (1.47): the app rail (Chats, Files) is on every /app page now and styles its links.
+  buttonVariants: () => "",
   Button: ({ children, ...props }: { children: ReactNode }) => (
     <button {...props}>{children}</button>
   ),
@@ -95,6 +97,10 @@ vi.mock("./components/billing/SubscriptionGate", () => ({
 }));
 vi.mock("./components/messages/markdown-link-prompt", () => ({
   MarkdownLinkPrompt: ({ children }: { children: ReactNode }) => children,
+}));
+// Fork (1.47): the app rail is on every /app page; its tooltips are not what this file tests.
+vi.mock("./components/IconTooltip", () => ({
+  IconTooltip: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("./pages/Shell", () => ({
   ShellPage: () => <Link to="/app/artifacts">Artifacts</Link>,

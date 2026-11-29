@@ -218,7 +218,13 @@ async function pdfAsset(
   }
 }
 
-export function mountFileRoutes(app: Hono, deps: FileServiceDeps) {
+export function mountFileRoutes(app: Hono, source: FileServiceDeps | (() => FileServiceDeps)) {
+  // A factory is called on the first request, so mounting the routes needs no secret yet.
+  let built: FileServiceDeps | undefined;
+  const ready = () => {
+    built ??= typeof source === "function" ? source() : source;
+    return built;
+  };
   app.get(`${FILE_ASSET_PATH}:file`, async (c) => {
     const file = c.req.param("file");
     if (file !== "pdf.min.mjs" && file !== "pdf.worker.min.mjs")
@@ -233,6 +239,7 @@ export function mountFileRoutes(app: Hono, deps: FileServiceDeps) {
   });
 
   app.get(`${FILE_RAW_PATH}:token`, async (c) => {
+    const deps = ready();
     const opened = await open(c, deps);
     if (opened instanceof Response) return opened;
     const { file, target } = opened;
@@ -259,6 +266,7 @@ export function mountFileRoutes(app: Hono, deps: FileServiceDeps) {
   });
 
   app.get(`${FILE_PDF_PATH}:token`, async (c) => {
+    const deps = ready();
     const opened = await open(c, deps);
     if (opened instanceof Response) return opened;
     try {
@@ -277,6 +285,7 @@ export function mountFileRoutes(app: Hono, deps: FileServiceDeps) {
   });
 
   app.get(`${FILE_VIEW_PATH}:token`, async (c) => {
+    const deps = ready();
     const opened = await open(c, deps);
     if (opened instanceof Response) return opened;
     const { file, target, token } = opened;

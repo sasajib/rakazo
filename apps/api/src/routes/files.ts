@@ -37,22 +37,28 @@ export function fileServiceDeps(deps: {
 
 export function filesRoutes(ctx: RouterContext) {
   const { deps, repos, groupRepos, authed } = ctx;
-  const service = fileServiceDeps(deps);
+  // Built on first use: it derives a key from the server secret, which a router made for another
+  // purpose (a test, a tool) may not carry.
+  let built: FileServiceDeps | undefined;
+  const files = () => {
+    built ??= fileServiceDeps(deps);
+    return built;
+  };
   const list = async (actor: Parameters<typeof repos.getBot>[0], input: LibraryFilters) => {
     // A filter on an agent or a group is also the check that the caller may see it.
     if (input.botId) await repos.getBot(actor, input.botId);
     if (input.groupId) await groupRepos.getGroupTarget(actor, input.groupId);
-    return listLibraryFiles(service, actor, input);
+    return listLibraryFiles(files(), actor, input);
   };
   return {
     files: {
       list: authed.files.list.handler(({ context, input }) => list(context.actor, input)),
       search: authed.files.search.handler(({ context, input }) => list(context.actor, input)),
       get: authed.files.get.handler(async ({ context, input }) => {
-        const row = await findLibraryFile(service, context.actor, input.fileId);
+        const row = await findLibraryFile(files(), context.actor, input.fileId);
         return {
           file: toLibraryFile(row),
-          links: linksFor(service, {
+          links: linksFor(files(), {
             kind: "artifact",
             spaceId: context.actor.spaceId,
             userId: context.actor.userId,
@@ -63,10 +69,10 @@ export function filesRoutes(ctx: RouterContext) {
       browse: authed.files.browse.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer) throw new IsolationError();
-        return browseFolder(service, context.actor, bot, input.root, input.path);
+        return browseFolder(files(), context.actor, bot, input.root, input.path);
       }),
       backfill: authed.files.backfill.handler(({ context, input }) =>
-        backfillReplyFiles({ ...service, events: deps.events }, context.actor, input),
+        backfillReplyFiles({ ...files(), events: deps.events }, context.actor, input),
       ),
       pathLink: authed.files.pathLink.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
@@ -81,7 +87,7 @@ export function filesRoutes(ctx: RouterContext) {
         };
         // Resolved once here so a bad path, a folder, a credential-looking name or a missing
         // file is refused before any link exists.
-        const file = await resolveLinkedFile(service, target);
+        const file = await resolveLinkedFile(files(), target);
         if (secretLookingPath(input.path))
           throw new ClientError("FORBIDDEN", "This file is not served.");
         const clean = file.name;
@@ -89,7 +95,7 @@ export function filesRoutes(ctx: RouterContext) {
           name: clean,
           size: file.size,
           previewKind: filePreviewKind(clean),
-          links: linksFor(service, {
+          links: linksFor(files(), {
             ...target,
             // The link carries the cleaned path, never the string the client sent.
             path: input.path
