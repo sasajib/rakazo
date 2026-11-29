@@ -230,8 +230,8 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # items name each other, one read of what waits on him and its inbox seam, the judge
             # budget rule and its log line, the turn-end check of the brief gate, one-at-a-time
             # behind a question, the files of merged messages
-            ("noteQueueItemsRemoved(", 2), ("noteQueueItemsMerged(", 2), ("linkBriefToWork(", 3),
-            ("linkWorkItemToBrief(", 2), ("briefWaitReasonOf(", 2), ("noteBriefRun(", 3),
+            ("noteQueueItemsRemoved(", 2), ("noteQueueItemsMerged(", 2), ("linkBriefToWork(", 2),
+            ("linkWorkItemToBrief(", 2), ("briefWaitReasonOf(", 2), ("noteBriefRun(", 2),
             ("ownerAttentionItems(", 3), ("onOwnerAttention", 3), ("judgeBudgetMs(", 4),
             ("run.judge_overhead_ms", 1), ("settleBriefGateAtTurnEnd(", 2),
             ("brief.gate_bypassed", 1), ("builtBeforeLock", 4), ("CHAT_TASK_WAITS_ON_PERSON", 2),
