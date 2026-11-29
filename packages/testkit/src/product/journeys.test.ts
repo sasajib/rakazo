@@ -4397,6 +4397,8 @@ describeJourneys("required product journeys", () => {
         await idle([bot.id]);
         expect((await gates(bot.id)).at(-1)).toEqual({ verdict: "owner_brief", basis: "judge" });
         type Built = BriefCardBlock & { builtBeforeLock?: boolean; title?: string };
+        // The check runs after the reply is out (it must not delay it), so the card follows it.
+        await waitForDatabase(async () => (await blocksOf<Built>(chat.id, "brief")).length > 0);
         const cards = await blocksOf<Built>(chat.id, "brief");
         expect(cards).toHaveLength(1);
         expect(cards[0]).toMatchObject({
