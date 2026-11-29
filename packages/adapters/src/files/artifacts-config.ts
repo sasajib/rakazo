@@ -46,7 +46,8 @@ export function artifactsConfig(env: Env = process.env): ArtifactsConfig {
     maxStoredBytes: int(env.ARTIFACT_AUTO_ATTACH_MAX_MB, 25, 1, 200) * MIB,
     retryMs: int(env.ARTIFACT_AUTO_ATTACH_RETRY_MS, 1_500, 0, 30_000),
     judge: !off(env.ARTIFACT_JUDGE),
-    judgeTimeoutMs: int(env.ARTIFACT_JUDGE_TIMEOUT_MS, 6_000, 500, 60_000),
+    // The check runs after the reply is already with the person, so it can wait for a slow answer.
+    judgeTimeoutMs: int(env.ARTIFACT_JUDGE_TIMEOUT_MS, 12_000, 500, 60_000),
     judgeMinConfidence: float(env.ARTIFACT_JUDGE_MIN_CONFIDENCE, 0.6),
     chunkBytes: int(env.ARTIFACT_STREAM_CHUNK_KB, 1_024, 64, 4_096) * 1024,
     maxLinkedBytes: int(env.ARTIFACT_LINK_MAX_MB, 2_047, 1, 2_047) * MIB,
