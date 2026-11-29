@@ -111,6 +111,7 @@ async function boundedJudge<T>(input: {
         fetchImpl: input.options.fetchImpl ?? (fetch as unknown as FetchLike),
         url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
         endpoint,
+        judge: true,
         messages: [
           { role: "system", content: input.instructions },
           { role: "user", content: hedge ? `${input.judgeInput}\n` : input.judgeInput },

@@ -8,6 +8,7 @@
  */
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
+import { judgeRequestOptions } from "../judges/request-options.js";
 import { parseModelJson } from "../models/model-json.js";
 import type { LedgerConfig } from "./config.js";
 import { DEFAULT_MODEL_MAX_TOKENS, DEFAULT_MODEL_RETRIES } from "./config.js";
@@ -230,6 +231,13 @@ export async function chatWithBudget(input: {
   retryEvent: string;
   /** Repeats after an overload failure (MEMORY_LEDGER_MODEL_RETRIES); 0 turns them off. */
   retries?: number | undefined;
+  /**
+   * Fork (FORK.md 1.53): a judge's call. Its body is `judgeRequestOptions`, and a call that
+   * stopped on its budget is NOT asked again with twice as much: on the judges' thinking model
+   * that is twice the time (about 45 s for 4000 tokens), never inside a judge's limit; the
+   * judge's own second call or its safe default follows instead.
+   */
+  judge?: boolean | undefined;
   /** Wall time for everything this call does; default MODEL_CALL_BUDGET_MS. */
   budgetMs?: number | undefined;
   /** Test seams. */
@@ -261,8 +269,9 @@ export async function chatWithBudget(input: {
       },
       body: JSON.stringify({
         model: endpoint.model,
-        temperature: 0,
-        max_tokens: maxTokens,
+        ...(input.judge
+          ? judgeRequestOptions({ maxTokens })
+          : { temperature: 0, max_tokens: maxTokens }),
         messages: input.messages,
       }),
       signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
@@ -332,6 +341,15 @@ export async function chatWithBudget(input: {
   };
   const first = await call(input.maxTokens, false);
   if (!first.ok || first.finishReason !== "length" || !emptyAnswer(first.content)) return first;
+  if (input.judge) {
+    getLogger().info(input.retryEvent, {
+      reason: "length",
+      "llm.finish_reason": first.finishReason,
+      "llm.max_tokens": input.maxTokens,
+      gave_up: "judge",
+    });
+    return first;
+  }
   const doubled = input.maxTokens * 2;
   getLogger().info(input.retryEvent, {
     reason: "length",

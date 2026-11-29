@@ -12,6 +12,7 @@
  * decides nothing for the owner, merges nothing and retires nothing. Each call logs its verdict
  * and its time, never the text.
  */
+
 import type {
   DecisionJudgeAnswer,
   DecisionJudgeFailure,
@@ -34,6 +35,7 @@ import {
   replyJudgeInput,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import { judgeModelOf } from "../judges/request-options.js";
 import type { JudgePriority } from "../judges/scheduler.js";
 import { judgeQueueWaitMs, RUN_WAITS_QUEUE_WAIT_MS, scheduleJudge } from "../judges/scheduler.js";
 import type { StandingEntry } from "../memory/standing-orders.js";
@@ -72,7 +74,8 @@ export function decisionJudgeEndpoint(
   const baseUrl = config.judgeUrl ?? ledger?.baseUrl;
   if (!baseUrl) return undefined;
   const apiKey = config.judgeApiKey ?? (config.judgeUrl ? undefined : ledger?.apiKey);
-  const model = config.judgeModel ?? ledger?.model;
+  // Fork (FORK.md 1.53): JUDGE_MODEL, when set, is every judge's model unless it names its own.
+  const model = judgeModelOf(config.judgeModel, ledger?.model, env);
   if (!model) return undefined;
   return { baseUrl, model, ...(apiKey ? { apiKey } : {}) };
 }
@@ -156,6 +159,7 @@ async function ask<T extends object>(input: {
           fetchImpl: input.options.fetchImpl ?? (fetch as unknown as FetchLike),
           url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
           endpoint,
+          judge: true,
           messages: [
             { role: "system", content: input.instructions },
             // One trailing newline, so a gateway does not fold the second call into the first.

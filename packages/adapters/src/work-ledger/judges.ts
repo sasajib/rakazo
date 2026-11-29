@@ -73,6 +73,7 @@ async function ask<T>(
             fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
             url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
             endpoint,
+            judge: true,
             messages: [
               { role: "system", content: instructions },
               { role: "user", content: input },

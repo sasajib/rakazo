@@ -235,26 +235,83 @@ export interface PendingDecision {
 const clip = (text: string | undefined, max: number): string =>
   (text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** The judge's input: bounded, JSON, never more than a few kilobytes. */
+/** The last `max` characters, on a word boundary when one is near: a reply's point is its end. */
+const clipEnd = (text: string | undefined, max: number): string => {
+  const flat = (text ?? "").replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const tail = flat.slice(-max);
+  const space = tail.indexOf(" ");
+  return space > 0 && space < 40 ? tail.slice(space + 1) : tail;
+};
+
+/**
+ * Fork (FORK.md 1.53): the caps of the judge's input. The judges' model thinks about everything
+ * it is given and its time is that thinking (live-sized inputs, 1.2 to 2.2 KB, thought about 1.7
+ * times as long as eval-sized ones): only what the verdict needs is sent.
+ */
+export const DECISION_JUDGE_INPUT_CAPS = {
+  question: 600,
+  option: 160,
+  options: 6,
+  /** A final reply's end (the question's context), or the agent's own detail under its ask. */
+  detail: 600,
+  task: 400,
+  ownerRequest: 500,
+  standing: 6,
+  standingText: 320,
+  earlier: 5,
+} as const;
+
+/** Whether two texts say the same (one holds the other, whitespace and case aside). */
+function sameText(a: string, b: string): boolean {
+  const x = a.replace(/\s+/g, " ").trim().toLowerCase();
+  const y = b.replace(/\s+/g, " ").trim().toLowerCase();
+  return Boolean(x && y) && (x.includes(y) || y.includes(x));
+}
+
+/**
+ * The judge's input: bounded, JSON, a kilobyte or two at most.
+ *
+ * Fork (FORK.md 1.53): the run's task is left out when it is the owner's request again (the
+ * final-reply seam passes the same message as both); a final reply's detail is its END; the
+ * policy table goes only as the owner's own notes on a class (the judge describes the decision,
+ * `resolveDecision` applies the rules, so the rule names alone tell it nothing).
+ */
 export function decisionJudgeInput(pending: PendingDecision, policy: DecisionPolicy): string {
+  const caps = DECISION_JUDGE_INPUT_CAPS;
+  const task =
+    pending.task && !(pending.ownerRequest && sameText(pending.task, pending.ownerRequest))
+      ? clip(pending.task, caps.task)
+      : "";
+  const notes = DECISION_CLASSES.filter((name) => policy[name].note?.trim()).map(
+    (name) => [name, `${policy[name].rule}: ${clip(policy[name].note, 240)}`] as const,
+  );
   return JSON.stringify({
     pending: {
       source: pending.source,
-      question: clip(pending.question, 600),
+      question: clip(pending.question, caps.question),
       ...(pending.options?.length
-        ? { options: pending.options.slice(0, 6).map((option) => clip(option, 160)) }
+        ? {
+            options: pending.options
+              .slice(0, caps.options)
+              .map((option) => clip(option, caps.option)),
+          }
         : {}),
-      ...(pending.detail ? { detail: clip(pending.detail, 900) } : {}),
-      ...(pending.task ? { task: clip(pending.task, 700) } : {}),
-      ...(pending.ownerRequest ? { owner_request: clip(pending.ownerRequest, 700) } : {}),
+      ...(pending.detail
+        ? {
+            detail:
+              pending.source === "final_reply"
+                ? clipEnd(pending.detail, caps.detail)
+                : clip(pending.detail, caps.detail),
+          }
+        : {}),
+      ...(task ? { task } : {}),
+      ...(pending.ownerRequest
+        ? { owner_request: clip(pending.ownerRequest, caps.ownerRequest) }
+        : {}),
       ...(pending.agent ? { agent: clip(pending.agent, 60) } : {}),
     },
-    policy: Object.fromEntries(
-      DECISION_CLASSES.map((name) => [
-        name,
-        policy[name].note ? `${policy[name].rule}: ${policy[name].note}` : policy[name].rule,
-      ]),
-    ),
+    ...(notes.length ? { owner_policy_notes: Object.fromEntries(notes) } : {}),
     ...(pending.workBrief
       ? {
           work_brief: {
@@ -272,13 +329,13 @@ export function decisionJudgeInput(pending: PendingDecision, policy: DecisionPol
     ...(pending.standing?.length
       ? {
           standing_decisions: pending.standing
-            .slice(0, 6)
-            .map((entry) => ({ key: entry.key, text: clip(entry.text, 320) })),
+            .slice(0, caps.standing)
+            .map((entry) => ({ key: entry.key, text: clip(entry.text, caps.standingText) })),
         }
       : {}),
     ...(pending.earlier?.length
       ? {
-          earlier_decisions: pending.earlier.slice(0, 5).map((entry) => ({
+          earlier_decisions: pending.earlier.slice(0, caps.earlier).map((entry) => ({
             id: entry.id,
             question: clip(entry.question, 200),
             choice: clip(entry.choice, 160),

@@ -3,6 +3,7 @@
  * decides, inside a time limit; every way it can fail ends in `safeDefaultDeliverables` (the files
  * the reply itself names). The deny rule for credential-looking files ran before this is called.
  */
+
 import type { ProducedFileCandidate } from "@rakazo/core";
 import {
   DELIVERABLE_JUDGE_INSTRUCTIONS,
@@ -12,6 +13,7 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
+import { asJudgeEndpoint } from "../judges/request-options.js";
 import { judgeQueueWaitMs, scheduleJudge } from "../judges/scheduler.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
@@ -51,7 +53,11 @@ export async function judgeDeliverables<T extends ProducedFileCandidate>(
   };
   if (files.length === 0) return { picked: [], verdict: "default_single", ms: 0 };
   if (!config.judge) return fallback("default_off");
-  const endpoint = envModelEndpoint(ledgerConfig(options.env ?? process.env).model);
+  // Fork (FORK.md 1.53): with the judges' model when JUDGE_MODEL is set.
+  const endpoint = asJudgeEndpoint(
+    envModelEndpoint(ledgerConfig(options.env ?? process.env).model),
+    options.env ?? process.env,
+  );
   if (!endpoint) return fallback("default_no_endpoint");
   // Fork (FORK.md 1.52): recording, p2 of the process's judge scheduler.
   return scheduleJudge(
@@ -69,6 +75,7 @@ export async function judgeDeliverables<T extends ProducedFileCandidate>(
           fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
           url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
           endpoint,
+          judge: true,
           messages: [
             { role: "system", content: DELIVERABLE_JUDGE_INSTRUCTIONS },
             { role: "user", content: deliverableJudgePayload(reply, files) },

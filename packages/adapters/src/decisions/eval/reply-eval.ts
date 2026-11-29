@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReplyKind } from "@rakazo/core";
 import { pushVerdict } from "@rakazo/core";
+import { uncachedFetch } from "../../judges/eval/uncached-fetch.js";
 import { decisionsConfig } from "../config.js";
 import { judgeFinalReply } from "../judge.js";
 
@@ -55,7 +56,8 @@ type Row = {
 async function one(item: EvalCase, index: number): Promise<Row> {
   const judged = await judgeFinalReply(
     { reply: item.reply, request: item.request ?? "", reader: item.reader ?? "owner" },
-    { config },
+    // Fork (FORK.md 1.53): every request new, as the decision eval (FORK.md 1.52).
+    { config, fetchImpl: uncachedFetch },
   );
   const answer = typeof judged.answer === "string" ? undefined : judged.answer;
   const verdict = pushVerdict({

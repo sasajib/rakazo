@@ -57,8 +57,19 @@ const clip = (text: string | undefined, max: number): string =>
     .trim()
     .slice(0, max);
 
-/** The head and the tail of a long reply: a reply's kind shows at its end. */
-export function replyExcerpt(reply: string, headChars = 500, tailChars = 1_800): string {
+/**
+ * The head and the tail of a long reply: a reply's kind shows at its end.
+ *
+ * Fork (FORK.md 1.53): 300 + 1200 characters (was 500 + 1800). The judges' model thinks about all
+ * it is given and its time is that thinking; the reply judge's eval keeps its score at this size.
+ */
+export const REPLY_JUDGE_EXCERPT = { head: 300, tail: 1_200 } as const;
+
+export function replyExcerpt(
+  reply: string,
+  headChars: number = REPLY_JUDGE_EXCERPT.head,
+  tailChars: number = REPLY_JUDGE_EXCERPT.tail,
+): string {
   const text = reply.trim();
   if (text.length <= headChars + tailChars + 40) return text;
   return `${text.slice(0, headChars)}\n[...]\n${text.slice(-tailChars)}`;

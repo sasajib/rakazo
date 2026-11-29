@@ -19,6 +19,7 @@ import {
   workEndingInput,
   workIntakeInput,
 } from "@rakazo/core";
+import { uncachedFetch } from "../../judges/eval/uncached-fetch.js";
 import { workLedgerConfig } from "../config.js";
 import { judgeWorkEnding, judgeWorkIntake } from "../judges.js";
 
@@ -57,6 +58,11 @@ const set = JSON.parse(readFileSync(join(here, "work-eval-set.json"), "utf8")) a
 const args = process.argv.slice(2);
 const jsonOut = args.includes("--json") ? args[args.indexOf("--json") + 1] : undefined;
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : undefined;
+/** Calls at once (default 4); the endpoint is shared with a live system. */
+const parallel = Math.max(
+  1,
+  Number(args.includes("--parallel") ? args[args.indexOf("--parallel") + 1] : undefined) || 4,
+);
 const config = workLedgerConfig();
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -80,7 +86,7 @@ const percentile = (values: number[], p: number) => {
 };
 
 async function intake() {
-  const rows = await pool(set.intake, 4, async (item) => {
+  const rows = await pool(set.intake, parallel, async (item) => {
     const streams = (item.streams ?? []).map((title, index) => ({
       key: `W${index + 1}`,
       title,
@@ -94,6 +100,8 @@ async function intake() {
         workstreams: streams,
       }),
       config,
+      // Fork (FORK.md 1.53): every request new, as the decision eval (FORK.md 1.52).
+      { fetchImpl: uncachedFetch },
     );
     const decision = decideWorkIntake({
       judged: judged.answer,
@@ -167,7 +175,7 @@ async function intake() {
 }
 
 async function endings() {
-  const rows = await pool(set.endings, 4, async (item) => {
+  const rows = await pool(set.endings, parallel, async (item) => {
     const judged = await judgeWorkEnding(
       workEndingInput({
         title: item.title,
@@ -178,6 +186,8 @@ async function endings() {
         askedPerson: item.asked,
       }),
       config,
+      // Fork (FORK.md 1.53): every request new, as the decision eval (FORK.md 1.52).
+      { fetchImpl: uncachedFetch },
     );
     const decision = decideWorkEnding({
       status: "completed",

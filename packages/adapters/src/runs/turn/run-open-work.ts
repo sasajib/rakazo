@@ -5,6 +5,7 @@
  * facts (the agent's open items for this chat, its last words, everything that would wake it
  * anyway), starts the continuation run, and posts the one stalled notice.
  */
+
 import type { MessageBlock } from "@rakazo/contracts";
 import type {
   OpenWorkDecision,
@@ -50,6 +51,7 @@ import {
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
 import { settleBriefGateAtTurnEnd } from "../../briefs/briefs.js";
+import { asJudgeEndpoint } from "../../judges/request-options.js";
 import { judgeQueueWaitMs, scheduleJudge } from "../../judges/scheduler.js";
 import { ledgerConfig } from "../../memory-ledger/config.js";
 import type { FetchLike } from "../../memory-ledger/embeddings.js";
@@ -208,7 +210,8 @@ export async function judgeOpenWorkPromise(
 ): Promise<"promise" | "none"> {
   if (!config.judge) return "none";
   const model = ledgerConfig(options.env ?? process.env).model;
-  const endpoint = envModelEndpoint(model);
+  // Fork (FORK.md 1.53): with the judges' model when JUDGE_MODEL is set.
+  const endpoint = asJudgeEndpoint(envModelEndpoint(model), options.env ?? process.env);
   if (!endpoint) return "none";
   // Fork (FORK.md 1.52): a finished run waits for this verdict: p1 of the judge scheduler.
   return scheduleJudge<"promise" | "none">(
@@ -219,6 +222,7 @@ export async function judgeOpenWorkPromise(
           fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
           url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
           endpoint,
+          judge: true,
           messages: [
             { role: "system", content: OPEN_WORK_JUDGE_INSTRUCTIONS },
             {
@@ -302,7 +306,10 @@ export async function judgeRoutedItemSettled(
   options: { fetchImpl?: FetchLike; env?: Record<string, string | undefined> } = {},
 ): Promise<"settled" | "open" | "unknown"> {
   if (!config.judge) return "unknown";
-  const endpoint = envModelEndpoint(ledgerConfig(options.env ?? process.env).model);
+  const endpoint = asJudgeEndpoint(
+    envModelEndpoint(ledgerConfig(options.env ?? process.env).model),
+    options.env ?? process.env,
+  );
   if (!endpoint) return "unknown";
   // Fork (FORK.md 1.52): recording (the item stays open when unknown): p2.
   return scheduleJudge<"settled" | "open" | "unknown">(
@@ -319,6 +326,7 @@ export async function judgeRoutedItemSettled(
           fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
           url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
           endpoint,
+          judge: true,
           messages: [
             { role: "system", content: ROUTED_ITEM_JUDGE_INSTRUCTIONS },
             {

@@ -84,6 +84,7 @@ for (const [position, level] of levels.entries()) {
             fetchImpl: uncachedFetch,
             url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
             endpoint,
+            judge: true,
             messages: [
               { role: "system", content: `${DECISION_JUDGE_INSTRUCTIONS}${DECISION_JUDGE_BRIEF}` },
               {
