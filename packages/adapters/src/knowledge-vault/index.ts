@@ -11,6 +11,7 @@ export {
   startKnowledgeIndexer,
 } from "./indexer.js";
 export { chunkNote, parseNote } from "./markdown.js";
+export type { VaultRefusal } from "./paths.js";
 export { normalizeVaultPath, resolveInVault, scanVault, VaultPathError } from "./paths.js";
 export { KNOWLEDGE_MIN_SIMILARITY, searchKnowledge } from "./search.js";
 export { createKnowledgeStore } from "./store.js";

@@ -5909,7 +5909,8 @@ describeJourneys("required product journeys", () => {
             /\] create \| Supplier Payments\n- Created concepts\/supplier-payments\.md \(agent Writer\)/,
           );
           expect(await readFile(path.join(vault, "index.md"), "utf8")).toContain(
-            "- [[concepts/supplier-payments]] - Supplier Payments",
+            // The index's own line is a short link, so the new line is one too.
+            "- [[supplier-payments]] - Supplier Payments",
           );
 
           // 2. The worker's index pass picks it up (the write also indexes it in the background).
@@ -5981,6 +5982,17 @@ describeJourneys("required product journeys", () => {
           const [refused] = await toolOutcomes(escaped.run.id, "knowledge_write");
           expect(refused).toMatchObject({ outcome: "error" });
           expect(await readdir(base)).toEqual(["vault"]);
+          // The refusal is logged like a successful call: tool, mode and the refusal's class,
+          // and nothing the agent wrote (live test 1129b N1).
+          const refusal = sink.events.find(
+            (event) => event.message === "knowledge.tool" && event["run.id"] === escaped.run.id,
+          );
+          expect(refusal).toMatchObject({
+            "knowledge.tool": "knowledge_write",
+            "knowledge.mode": "create",
+            "knowledge.refused": "outside_vault",
+          });
+          expect(JSON.stringify(refusal)).not.toMatch(/escaped|never land/);
 
           // 6. A Space the deployment did not give the vault gets no knowledge tools.
           vi.stubEnv("KNOWLEDGE_VAULT_SPACES", "some-other-space");

@@ -70,6 +70,8 @@ export interface WriteContext {
   author: string;
   /** YYYY-MM-DD in the owner's time zone. */
   today: string;
+  /** The run that writes, when there is one: its appends to one note in a day share one log.md entry. */
+  run?: string;
 }
 
 export const MANAGED_FILES = VAULT_META_FILES;
@@ -195,7 +197,10 @@ export async function conventionPath(root: string, input: string): Promise<strin
   const parts = relative.split("/");
   const fileName = parts.pop() ?? "";
   if (/\.[a-z0-9]+$/i.test(fileName) && !/\.md$/i.test(fileName))
-    throw new VaultPathError("Only markdown notes (.md) are written to the vault.");
+    throw new VaultPathError(
+      "Only markdown notes (.md) are written to the vault.",
+      "unsupported_type",
+    );
   const slug = slugName(fileName);
   if (!slug) throw new VaultPathError("The note needs a name.");
   return [...(await conventionFolders(root, parts)), `${slug}.md`].join("/");
@@ -205,10 +210,12 @@ function refuseManaged(relative: string) {
   if (relative.split("/")[0]?.toLowerCase() === "raw")
     throw new VaultPathError(
       "raw/ holds sources that are never modified; write notes in another folder (knowledge_import files a document under Sources/).",
+      "reserved",
     );
   if (!relative.includes("/") && MANAGED_FILES.has(relative.toLowerCase()))
     throw new VaultPathError(
       `${relative} is kept by the vault tools (every write logs to log.md and lists new notes in index.md).`,
+      "reserved",
     );
 }
 
@@ -239,6 +246,26 @@ async function bumpUpdated(file: string, today: string) {
   } finally {
     await handle.close();
   }
+}
+
+/**
+ * Appends of one run to one note on one day that already have their log.md entry (this process;
+ * bounded). The log is "what was done", and seventeen one-line appends of a run are one action.
+ */
+const loggedAppends = new Set<string>();
+const LOGGED_APPENDS_MAX = 2_000;
+
+/** True the first time `context.run` appends to `relative` on `context.today`; always without a run. */
+export function firstAppendOfRun(context: WriteContext, relative: string): boolean {
+  if (!context.run) return true;
+  const key = [context.root, context.run, context.today, relative].join("\u0000");
+  if (loggedAppends.has(key)) return false;
+  if (loggedAppends.size >= LOGGED_APPENDS_MAX) {
+    const oldest = loggedAppends.values().next().value;
+    if (oldest !== undefined) loggedAppends.delete(oldest);
+  }
+  loggedAppends.add(key);
+  return true;
 }
 
 /** Appends one entry to log.md (`## [YYYY-MM-DD] action | subject` + bullet lines). */
@@ -272,8 +299,40 @@ const INDEX_SECTIONS: Record<string, string> = {
 };
 
 /**
- * Lists a new note in index.md: under its type's section when there is one (the file is
- * re-written only if nobody changed it since it was read), else as one appended line.
+ * How the vault's own index lines name a note: "bare" (`[[name]]`, Obsidian's short form) when
+ * most list lines link without a folder, "path" (`[[folder/name]]`) when most carry one, undefined
+ * when the index has no such line yet. Only list items that start with a wikilink count.
+ */
+export function indexLinkStyle(index: string): "bare" | "path" | undefined {
+  let bare = 0;
+  let withFolder = 0;
+  for (const match of index.matchAll(/^[ \t]*[-*+][ \t]+\[\[([^\]|#]+)/gm)) {
+    if (match[1]?.includes("/")) withFolder += 1;
+    else bare += 1;
+  }
+  if (!bare && !withFolder) return undefined;
+  return bare > withFolder ? "bare" : "path";
+}
+
+/**
+ * A count the index keeps of its pages ("Total pages: 11", "Total notes = 4") in the lines above
+ * its first section, raised by `added`. Only the number changes; without such a header, nothing.
+ */
+export function bumpIndexCount(index: string, added = 1): string {
+  const firstSection = /^## /m.exec(index)?.index ?? index.length;
+  const head = index.slice(0, firstSection);
+  const match = /\b(total[ \t]+(?:pages|notes|entries|files)[ \t]*[:=][ \t]*)(\d+)/i.exec(head);
+  if (!match?.[1] || !match[2]) return index;
+  const at = match.index + match[1].length;
+  return `${index.slice(0, at)}${Number(match[2]) + added}${index.slice(at + match[2].length)}`;
+}
+
+/**
+ * Lists a new note in index.md: under its type's section when there is one, else as a last line;
+ * the link written the way the index's own lines are (`indexLinkStyle`; `[[folder/name]]` when it
+ * has none, or when the short name is already taken by another line), and a page count in the
+ * header raised by one. Nothing else in the file changes. The file is re-written only if nobody
+ * changed it since it was read; else the line is appended (one O_APPEND write, count left alone).
  */
 export async function addToIndex(
   context: WriteContext,
@@ -283,7 +342,7 @@ export async function addToIndex(
 ) {
   const index = await resolveInVault(context.root, "index.md", { write: true });
   const name = relative.replace(/\.md$/i, "");
-  const line = `- [[${name}]] - ${summary.replace(/\s+/g, " ").slice(0, 160)}`;
+  const short = name.split("/").pop() ?? name;
   await context.lock("index.md", async () => {
     let before: string;
     try {
@@ -291,19 +350,30 @@ export async function addToIndex(
     } catch {
       return;
     }
-    if (before.includes(`[[${name}]]`)) return;
+    const linked = (target: string) =>
+      new RegExp(
+        `\\[\\[${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[|#][^\\]]*)?\\]\\]`,
+      ).test(before);
+    if (linked(name)) return;
+    // The short form names this note only while no other line uses it.
+    const link = indexLinkStyle(before) === "bare" && !linked(short) ? short : name;
+    const line = `- [[${link}]] - ${summary.replace(/\s+/g, " ").slice(0, 160)}`;
     const section = INDEX_SECTIONS[type];
     const heading = section ? new RegExp(`^## ${section}[ \\t]*$`, "m").exec(before) : null;
-    if (!heading) {
+    const counted = bumpIndexCount(before);
+    if (!heading && counted === before) {
       await appendOnce(index, `${before.endsWith("\n") ? "" : "\n"}${line}\n`);
       return;
     }
-    // The end of that section: the next heading, or the end of the file.
-    const after = heading.index + heading[0].length;
-    const next = /^#{1,2} /m.exec(before.slice(after));
-    let at = next ? after + next.index : before.length;
-    while (at > after && before[at - 1] === "\n") at -= 1;
-    const updated = `${before.slice(0, at)}\n${line}${before.slice(at)}`;
+    let updated: string;
+    if (heading) {
+      // The end of that section: the next heading, or the end of the file.
+      const after = heading.index + heading[0].length;
+      const next = /^#{1,2} /m.exec(before.slice(after));
+      let at = next ? after + next.index : before.length;
+      while (at > after && before[at - 1] === "\n") at -= 1;
+      updated = bumpIndexCount(`${before.slice(0, at)}\n${line}${before.slice(at)}`);
+    } else updated = `${counted}${counted.endsWith("\n") ? "" : "\n"}${line}\n`;
     // Re-read right before the write: a change by someone else wins and the line is appended.
     if ((await readFile(index, "utf8")) !== before) {
       await appendOnce(index, `\n${line}\n`);
@@ -344,9 +414,9 @@ export async function createNote(
   refuseManaged(relative);
   const file = await resolveInVault(context.root, relative, { write: true });
   const body = input.content.replace(/\r\n/g, "\n").trim();
-  if (!body) throw new VaultPathError("The note needs content.");
+  if (!body) throw new VaultPathError("The note needs content.", "empty");
   if (Buffer.byteLength(body) > NOTE_MAX_BYTES)
-    throw new VaultPathError("The note is over 512 KB; split it into linked notes.");
+    throw new VaultPathError("The note is over 512 KB; split it into linked notes.", "too_large");
   const { frontmatter, raw } = splitFrontmatter(body);
   const heading = /^#[ \t]+(.+)$/m.exec(body)?.[1]?.trim();
   const title =
@@ -389,6 +459,7 @@ export async function createNote(
       if ((error as NodeJS.ErrnoException).code === "EEXIST")
         throw new VaultPathError(
           `${relative} already exists; read it with knowledge_read and add to it with mode "append".`,
+          "exists",
         );
       throw error;
     }
@@ -416,20 +487,24 @@ export async function appendToNote(
   refuseManaged(relative);
   const file = await resolveInVault(context.root, relative, { write: true });
   const body = input.content.replace(/\r\n/g, "\n").trim();
-  if (!body) throw new VaultPathError("Nothing to append.");
+  if (!body) throw new VaultPathError("Nothing to append.", "empty");
   if (Buffer.byteLength(body) > NOTE_MAX_BYTES)
-    throw new VaultPathError("The section is over 512 KB; split it into linked notes.");
+    throw new VaultPathError(
+      "The section is over 512 KB; split it into linked notes.",
+      "too_large",
+    );
   const heading = `## ${context.today} (${context.author})`;
   await context.lock(relative, async () => {
     let size: number;
     try {
       const info = await stat(file);
-      if (!info.isFile()) throw new VaultPathError(`${relative} is not a note.`);
+      if (!info.isFile()) throw new VaultPathError(`${relative} is not a note.`, "not_found");
       size = info.size;
     } catch (error) {
       if (error instanceof VaultPathError) throw error;
       throw new VaultPathError(
         `${relative} does not exist; create it with mode "create" (knowledge_search finds the right note).`,
+        "not_found",
       );
     }
     // Opened without following a symlink: a link swapped in after the check is refused.
@@ -442,8 +517,10 @@ export async function appendToNote(
     }
     await bumpUpdated(file, context.today).catch(() => false);
   });
-  await appendLog(context, "append", relative, [
-    `Added a section to ${relative} (${context.author})`,
-  ]);
+  // One log.md entry per run, note and day: later appends of the same run add nothing to the log.
+  if (firstAppendOfRun(context, relative))
+    await appendLog(context, "append", relative, [
+      `Added a section to ${relative} (${context.author})`,
+    ]);
   return { path: relative, heading: heading.replace(/^## /, "") };
 }

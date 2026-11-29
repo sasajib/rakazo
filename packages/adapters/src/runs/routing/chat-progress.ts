@@ -20,6 +20,7 @@ import {
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { readMessageBlocks } from "@rakazo/db";
+import { getLogger } from "@rakazo/logging";
 import { routingConfig } from "./routing-config.js";
 
 const STATE: Record<string, string> = {
@@ -313,9 +314,29 @@ export function chatProgressUpdate(line: string, when: "resume" | "steering"): s
 }
 
 /**
+ * What a block holds, counted from its own lines (never its text): the other tasks listed and the
+ * answers listed as already given. For the log line that proves a block went to a turn.
+ */
+export function chatProgressCounts(block: string): {
+  bytes: number;
+  tasks: number;
+  answers: number;
+} {
+  const lines = block.split("\n");
+  const answers = lines.filter((line) => line.startsWith('- asked "')).length;
+  return {
+    bytes: Buffer.byteLength(block),
+    tasks: lines.filter((line) => line.startsWith('- "')).length,
+    answers,
+  };
+}
+
+/**
  * The executor's `chatProgress` for a run: the block, fresh on each call; after steering only when
  * the state changed since the block last sent (or the one in the instructions). Nothing with the
  * snapshot switched off (the 1.42 line stays in the instructions only) or when it cannot be read.
+ * Logs `run.chat_progress_sent` (when, bytes, tasks, answers; no content) for each block it hands
+ * to the turn, and `run.chat_progress_none` for a resume that got none (live test 1129a N1).
  */
 export function chatProgressReader(
   prisma: Pick<PrismaClient, "run" | "event" | "message">,
@@ -324,15 +345,45 @@ export function chatProgressReader(
   options: {
     instructionsLine?: string | undefined;
     config?: ReturnType<typeof routingConfig>;
+    /** Where the lines above go (tests); the process log by default. */
+    log?: (message: string, fields: Record<string, unknown>) => void;
   } = {},
 ): ((when: "resume" | "steering") => Promise<string | undefined>) | undefined {
   const config = options.config ?? routingConfig();
   if (!config.progressSnapshot) return undefined;
   let last = options.instructionsLine;
+  const log = options.log ?? ((message, fields) => getLogger().info(message, fields));
+  const note = (message: string, fields: Record<string, unknown>) => {
+    try {
+      log(message, { "run.id": run.id, "thread.id": run.threadId, "bot.id": run.botId, ...fields });
+    } catch {
+      // A log line never costs the turn its block.
+    }
+  };
   return async (when) => {
-    const line = await chatProgressPromptLine(prisma, run, task, config).catch(() => undefined);
-    if (!line || (when === "steering" && line === last)) return undefined;
+    let unreadable = false;
+    const line = await chatProgressPromptLine(prisma, run, task, config).catch(() => {
+      unreadable = true;
+      return undefined;
+    });
+    if (!line || (when === "steering" && line === last)) {
+      // A resume with no block is worth a line (a live test reads it as "nothing was owed").
+      if (when === "resume")
+        note("run.chat_progress_none", {
+          "chat_progress.when": when,
+          "chat_progress.why": unreadable ? "unreadable" : "nothing_else_in_chat",
+        });
+      return undefined;
+    }
     last = line;
-    return chatProgressUpdate(line, when);
+    const block = chatProgressUpdate(line, when);
+    const counts = chatProgressCounts(block);
+    note("run.chat_progress_sent", {
+      "chat_progress.when": when,
+      "chat_progress.bytes": counts.bytes,
+      "chat_progress.tasks": counts.tasks,
+      "chat_progress.answers": counts.answers,
+    });
+    return block;
   };
 }

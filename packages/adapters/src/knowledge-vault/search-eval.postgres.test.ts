@@ -58,6 +58,59 @@ export const EVAL_QUERIES: Array<[query: string, expected: string]> = [
   ],
 ];
 
+/**
+ * Fork (1.44 follow-up): the literal paraphrases the live test found missing (the first five) and
+ * more of the same kind, so the eval can see a words-only hit outranking a weak meaning hit.
+ */
+export const EVAL_QUERIES_MORE: Array<[query: string, expected: string]> = [
+  [
+    "how do people out on the internet get through to the apps running on his own box at home",
+    "concepts/bee-server-setup.md",
+  ],
+  [
+    "which project can turn a single concept into a finished film with narration",
+    "entities/openmontage.md",
+  ],
+  [
+    "why can the equities-buying AI helper not be pointed at his country's bourse yet",
+    "entities/langalpha.md",
+  ],
+  [
+    "which assistant is for several people on one small machine with a single-file database",
+    "entities/octop.md",
+  ],
+  [
+    "which local shop-making service lets a seller begin without paying up front",
+    "comparisons/bd-ecommerce-store-builders.md",
+  ],
+  [
+    "which folder holds each app's persistent files and container definitions",
+    "concepts/bee-server-setup.md",
+  ],
+  ["which routers does the home box use to reach language models", "concepts/bee-server-setup.md"],
+  [
+    "scheduled job that forwards urgent mail into a team chat channel",
+    "concepts/hermes-agent-setup.md",
+  ],
+  ["what was broken with my assistant at the end of October", "concepts/hermes-agent-setup.md"],
+  [
+    "phone numbers to reach the company selling bespoke online store builds",
+    "concepts/metasoft-ecommerce-saas-lead.md",
+  ],
+  ["which trading platforms can the investing agent connect to", "entities/langalpha.md"],
+  ["how popular is the many-user assistant from the Chinese cloud company", "entities/octop.md"],
+  ["open-source agent that is ready to use right after install", "entities/cindy.md"],
+  [
+    "how to make a clip repeat by itself in the video app",
+    "Clips/2026-11-12 - 10 hidden YouTube app settings.md",
+  ],
+  [
+    "how do layers of neurons recognise handwritten digits",
+    "Clips/2026-11-06 - But what is a neural network Deep learning chapter 1.md",
+  ],
+  ["what is the chat-app-connecting agent built on top of", "entities/jiuwenswarm.md"],
+];
+
 /** Exact names and numbers: the words half must still put the right note first. */
 const EXACT: Array<[query: string, expected: string]> = [
   ["Zatiq Pro price", "comparisons/bd-ecommerce-store-builders.md"],
@@ -72,6 +125,16 @@ const UNRELATED = [
   "recipe for a chocolate cake",
   "who won the football world cup in 1998",
   "how do I renew my passport",
+];
+
+/** More of them (the first is the live test's): none should return a note by meaning either. */
+const UNRELATED_MORE = [
+  "recipe for sourdough bread starter",
+  "best hiking trails in the Swiss Alps",
+  "how to treat a sprained ankle",
+  "what time does the pharmacy close on Sunday",
+  "how to change a flat bicycle tyre",
+  "which planet has the most moons",
 ];
 
 live("knowledge vault search eval (real embeddings, vault copy)", () => {
@@ -125,18 +188,32 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
               ...(process.env.KNOWLEDGE_VAULT_EVAL_NOTE_WEIGHT
                 ? { noteWeight: Number(process.env.KNOWLEDGE_VAULT_EVAL_NOTE_WEIGHT) }
                 : {}),
+              ...(process.env.KNOWLEDGE_VAULT_EVAL_MIN_SIMILARITY
+                ? { minSimilarity: Number(process.env.KNOWLEDGE_VAULT_EVAL_MIN_SIMILARITY) }
+                : {}),
             },
+          ),
+        );
+      // Meaning alone, without the floor: where the right note stands before words and the floor act.
+      const meaningStore = { ...store, keywordSearch: async () => [] } as typeof store;
+      const meaningOnly = async (query: string) =>
+        runAsTenant({ spaceId, userId }, () =>
+          searchKnowledge(
+            { store: meaningStore, embedder },
+            { spaceId, query, limit: 20, timeoutMs: 10_000, minSimilarity: 0.0001 },
           ),
         );
       // One warm-up call so the first measured query does not carry a cold model load.
       await run("warm up", true);
       const rows = [];
-      for (const [query, expected] of EVAL_QUERIES) {
+      for (const [query, expected] of [...EVAL_QUERIES, ...EVAL_QUERIES_MORE]) {
         const started = Date.now();
         const hybrid = await run(query, true);
         const ms = Date.now() - started;
         const words = await run(query, false);
         const rank = hybrid.results.findIndex((result) => result.path === expected);
+        const bare = (await meaningOnly(query)).results;
+        const bareRank = bare.findIndex((result) => result.path === expected);
         const wordRank = words.results.findIndex((result) => result.path === expected);
         rows.push({
           query,
@@ -144,14 +221,22 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
           method: hybrid.method,
           rank: rank < 0 ? null : rank + 1,
           wordsOnlyRank: wordRank < 0 ? null : wordRank + 1,
+          meaningOnlyRank: bareRank < 0 ? null : bareRank + 1,
+          meaningOnlyScore: bare[bareRank]?.score ?? null,
+          meaningOnlyTop: bare[0]?.score ?? null,
+          // Words-only results listed above the expected note (all of them when it is absent).
+          wordsNoiseAbove: hybrid.results
+            .slice(0, rank < 0 ? undefined : rank)
+            .filter((result) => result.match === "words").length,
           top: hybrid.results
-            .slice(0, 3)
+            .slice(0, 5)
             .map((result) => [
               result.path,
               result.match,
               result.similarity,
               result.noteSimilarity,
               result.score,
+              result.coverage,
             ]),
           ms,
         });
@@ -164,18 +249,27 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
           query,
           expected,
           rank: rank < 0 ? null : rank + 1,
-          top: result.results.slice(0, 2).map((hit) => [hit.path, hit.match, hit.similarity]),
+          top: result.results
+            .slice(0, 2)
+            .map((hit) => [hit.path, hit.match, hit.similarity, hit.score, hit.coverage]),
         });
       }
       const unrelated = [];
-      for (const query of UNRELATED) {
+      for (const query of [...UNRELATED, ...UNRELATED_MORE]) {
         const result = await run(query, true);
         unrelated.push({
           query,
           byMeaning: result.results.filter((hit) => hit.match !== "words").length,
-          top: result.results.slice(0, 2).map((hit) => [hit.path, hit.match, hit.similarity]),
+          listed: result.results.length,
+          meaningOnlyTop: (await meaningOnly(query)).results[0]?.score ?? null,
+          topScore: result.results[0]?.score ?? 0,
+          top: result.results
+            .slice(0, 2)
+            .map((hit) => [hit.path, hit.match, hit.similarity, hit.score, hit.coverage]),
         });
       }
+      const original = rows.slice(0, EVAL_QUERIES.length);
+      const more = rows.slice(EVAL_QUERIES.length);
       const latencies = rows.map((row) => row.ms).sort((a, b) => a - b);
       const pct = (p: number) =>
         latencies[Math.min(latencies.length - 1, Math.floor(p * latencies.length))];
@@ -185,12 +279,25 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
         indexMs,
         missingEmbeddings: pass?.missingEmbeddings,
         missingNoteVectors: pass?.missingNoteVectors,
-        hit1: rows.filter((row) => row.rank === 1).length,
-        hit3: rows.filter((row) => row.rank !== null && row.rank <= 3).length,
-        wordsOnlyHit1: rows.filter((row) => row.wordsOnlyRank === 1).length,
-        wordsOnlyHit3: rows.filter((row) => row.wordsOnlyRank !== null && row.wordsOnlyRank <= 3)
+        hit1: original.filter((row) => row.rank === 1).length,
+        hit3: original.filter((row) => row.rank !== null && row.rank <= 3).length,
+        wordsOnlyHit1: original.filter((row) => row.wordsOnlyRank === 1).length,
+        wordsOnlyHit3: original.filter(
+          (row) => row.wordsOnlyRank !== null && row.wordsOnlyRank <= 3,
+        ).length,
+        total: original.length,
+        moreHit1: more.filter((row) => row.rank === 1).length,
+        moreHit3: more.filter((row) => row.rank !== null && row.rank <= 3).length,
+        moreHit5: more.filter((row) => row.rank !== null).length,
+        moreTotal: more.length,
+        // Questions where a words-only result is listed above the right note (or instead of it).
+        wordsNoiseAbove: rows.filter((row) => row.wordsNoiseAbove > 0).length,
+        unrelatedByMeaning: unrelated.slice(0, UNRELATED.length).filter((row) => row.byMeaning)
           .length,
-        total: rows.length,
+        unrelatedMoreByMeaning: unrelated.slice(UNRELATED.length).filter((row) => row.byMeaning)
+          .length,
+        unrelatedListed: unrelated.reduce((sum, row) => sum + row.listed, 0),
+        unrelatedTopScore: Math.max(...unrelated.map((row) => row.topScore)),
         msP50: pct(0.5),
         msP90: pct(0.9),
         msMax: latencies.at(-1),
@@ -203,6 +310,7 @@ live("knowledge vault search eval (real embeddings, vault copy)", () => {
       if (process.env.KNOWLEDGE_VAULT_EVAL_OUT)
         writeFileSync(process.env.KNOWLEDGE_VAULT_EVAL_OUT, JSON.stringify(report, null, 2));
       expect(report.total).toBe(15);
+      expect(report.moreTotal).toBe(EVAL_QUERIES_MORE.length);
       expect(rows.every((row) => row.method === "meaning+words")).toBe(true);
     } finally {
       await system(async () => {

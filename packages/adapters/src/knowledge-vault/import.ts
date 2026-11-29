@@ -91,23 +91,26 @@ export async function importDocument(
 ): Promise<ImportResult> {
   const fileName = path.posix.basename(input.fileName.replaceAll("\\", "/"));
   if (/\.(pdf|docx?|xlsx?|pptx?|odt|epub|rtf)$/i.test(fileName))
-    throw new VaultPathError(IMPORT_TYPES_NOTE);
+    throw new VaultPathError(IMPORT_TYPES_NOTE, "unsupported_type");
   if (input.bytes.byteLength > IMPORT_MAX_BYTES)
-    throw new VaultPathError("The file is over 2 MB; split it first.");
+    throw new VaultPathError("The file is over 2 MB; split it first.", "too_large");
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(input.bytes);
   } catch {
-    throw new VaultPathError(`The file is not UTF-8 text. ${IMPORT_TYPES_NOTE}`);
+    throw new VaultPathError(
+      `The file is not UTF-8 text. ${IMPORT_TYPES_NOTE}`,
+      "unsupported_type",
+    );
   }
   if (!TEXT_SUFFIXES.test(fileName) && text.includes("\0"))
-    throw new VaultPathError(IMPORT_TYPES_NOTE);
+    throw new VaultPathError(IMPORT_TYPES_NOTE, "unsupported_type");
   text = text.replace(/\r\n/g, "\n");
   const markdown = /\.(md|markdown|mdown)$/i.test(fileName);
   const { frontmatter, body } = markdown
     ? splitFrontmatter(text)
     : { frontmatter: {} as Record<string, unknown>, body: text };
-  if (!body.trim()) throw new VaultPathError("The file is empty.");
+  if (!body.trim()) throw new VaultPathError("The file is empty.", "empty");
   const title =
     input.title?.trim() ||
     (typeof frontmatter.title === "string" ? frontmatter.title.trim() : "") ||
@@ -132,6 +135,7 @@ export async function importDocument(
     if (exists)
       throw new VaultPathError(
         `${target} already exists in the vault; import with another title, or read it with knowledge_read.`,
+        "exists",
       );
   }
   const parentLink = parentPath.replace(/\.md$/, "");
