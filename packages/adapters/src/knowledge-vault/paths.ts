@@ -10,7 +10,29 @@ export interface VaultFile {
   mtimeMs: number;
 }
 
-export class VaultPathError extends Error {}
+/**
+ * Why a vault tool call was refused, as a short class for the log (`knowledge.refused`): the
+ * message is for the agent and may name a path; the class never carries any note text.
+ */
+export type VaultRefusal =
+  | "outside_vault"
+  | "hidden"
+  | "reserved"
+  | "exists"
+  | "not_found"
+  | "too_large"
+  | "unsupported_type"
+  | "empty"
+  | "invalid_path";
+
+export class VaultPathError extends Error {
+  constructor(
+    message: string,
+    readonly refusal: VaultRefusal = "invalid_path",
+  ) {
+    super(message);
+  }
+}
 
 /** Notes over this size are listed with an error instead of being read. */
 export const VAULT_NOTE_MAX_BYTES = 2 * 1024 * 1024;
@@ -36,14 +58,17 @@ export function normalizeVaultPath(root: string, input: string): string {
     } else {
       throw new VaultPathError(
         "Absolute paths outside the vault are refused; give the note's path inside the vault (e.g. concepts/name.md).",
+        "outside_vault",
       );
     }
   }
   const segments = value.split("/").filter((segment) => segment && segment !== ".");
   if (!segments.length) throw new VaultPathError("A path inside the vault is required.");
   for (const segment of segments) {
-    if (segment === "..") throw new VaultPathError("Paths with .. are refused in the vault.");
-    if (segment.startsWith(".")) throw new VaultPathError("Hidden folders and files are refused.");
+    if (segment === "..")
+      throw new VaultPathError("Paths with .. are refused in the vault.", "outside_vault");
+    if (segment.startsWith("."))
+      throw new VaultPathError("Hidden folders and files are refused.", "hidden");
     if (segment.length > 200) throw new VaultPathError("A path segment is too long.");
   }
   return segments.join("/");
@@ -63,16 +88,21 @@ export async function resolveInVault(
 ): Promise<string> {
   const rootReal = await realpath(root);
   const target = path.join(rootReal, ...relative.split("/"));
-  if (!inside(rootReal, target)) throw new VaultPathError("That path is outside the vault.");
+  if (!inside(rootReal, target))
+    throw new VaultPathError("That path is outside the vault.", "outside_vault");
   // The deepest part of the path that exists decides where the rest would land.
   let probe = target;
   for (;;) {
     try {
       const info = await lstat(probe);
       if (options.write && probe === target && info.isSymbolicLink())
-        throw new VaultPathError("Writing through a symlink is refused in the vault.");
+        throw new VaultPathError(
+          "Writing through a symlink is refused in the vault.",
+          "outside_vault",
+        );
       const real = await realpath(probe);
-      if (!inside(rootReal, real)) throw new VaultPathError("That path leads outside the vault.");
+      if (!inside(rootReal, real))
+        throw new VaultPathError("That path leads outside the vault.", "outside_vault");
       return target;
     } catch (error) {
       if (error instanceof VaultPathError) throw error;

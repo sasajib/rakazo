@@ -141,6 +141,38 @@ describe("knowledge vault writes (fork 1.44)", () => {
       ["read out", () => readNote(root, { path: "concepts/escape/target.md" }, 1_000)],
     ];
     for (const [label, run] of cases) await expect(run(), label).rejects.toThrow(VaultPathError);
+    // Each refusal carries its class for the log (`knowledge.refused`), apart from its message.
+    const refusal = async (run: () => Promise<unknown>) =>
+      run().then(
+        () => "not refused",
+        (error) => (error instanceof VaultPathError ? error.refusal : "other error"),
+      );
+    const classes: Record<string, string> = {
+      "..": "outside_vault",
+      abs: "outside_vault",
+      "dir link": "outside_vault",
+      "file link": "outside_vault",
+      hidden: "hidden",
+      raw: "reserved",
+      log: "reserved",
+      index: "reserved",
+      type: "unsupported_type",
+      "read out": "outside_vault",
+    };
+    for (const [label, run] of cases) expect(await refusal(run), label).toBe(classes[label]);
+    await createNote(context(), { path: "concepts/once.md", content: "first [[a]] [[b]]" });
+    expect(
+      await refusal(() => createNote(context(), { path: "concepts/once.md", content: "again" })),
+    ).toBe("exists");
+    expect(
+      await refusal(() => appendToNote(context(), { path: "concepts/none.md", content: "x" })),
+    ).toBe("not_found");
+    expect(await refusal(() => readNote(root, { path: "concepts/none.md" }, 1_000))).toBe(
+      "not_found",
+    );
+    expect(
+      await refusal(() => createNote(context(), { path: "concepts/e.md", content: " " })),
+    ).toBe("empty");
     expect(await readFile(path.join(base, "outside", "target.md"), "utf8")).toBe("outside");
   });
 

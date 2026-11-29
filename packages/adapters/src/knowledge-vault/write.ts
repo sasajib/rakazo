@@ -195,7 +195,10 @@ export async function conventionPath(root: string, input: string): Promise<strin
   const parts = relative.split("/");
   const fileName = parts.pop() ?? "";
   if (/\.[a-z0-9]+$/i.test(fileName) && !/\.md$/i.test(fileName))
-    throw new VaultPathError("Only markdown notes (.md) are written to the vault.");
+    throw new VaultPathError(
+      "Only markdown notes (.md) are written to the vault.",
+      "unsupported_type",
+    );
   const slug = slugName(fileName);
   if (!slug) throw new VaultPathError("The note needs a name.");
   return [...(await conventionFolders(root, parts)), `${slug}.md`].join("/");
@@ -205,10 +208,12 @@ function refuseManaged(relative: string) {
   if (relative.split("/")[0]?.toLowerCase() === "raw")
     throw new VaultPathError(
       "raw/ holds sources that are never modified; write notes in another folder (knowledge_import files a document under Sources/).",
+      "reserved",
     );
   if (!relative.includes("/") && MANAGED_FILES.has(relative.toLowerCase()))
     throw new VaultPathError(
       `${relative} is kept by the vault tools (every write logs to log.md and lists new notes in index.md).`,
+      "reserved",
     );
 }
 
@@ -344,9 +349,9 @@ export async function createNote(
   refuseManaged(relative);
   const file = await resolveInVault(context.root, relative, { write: true });
   const body = input.content.replace(/\r\n/g, "\n").trim();
-  if (!body) throw new VaultPathError("The note needs content.");
+  if (!body) throw new VaultPathError("The note needs content.", "empty");
   if (Buffer.byteLength(body) > NOTE_MAX_BYTES)
-    throw new VaultPathError("The note is over 512 KB; split it into linked notes.");
+    throw new VaultPathError("The note is over 512 KB; split it into linked notes.", "too_large");
   const { frontmatter, raw } = splitFrontmatter(body);
   const heading = /^#[ \t]+(.+)$/m.exec(body)?.[1]?.trim();
   const title =
@@ -389,6 +394,7 @@ export async function createNote(
       if ((error as NodeJS.ErrnoException).code === "EEXIST")
         throw new VaultPathError(
           `${relative} already exists; read it with knowledge_read and add to it with mode "append".`,
+          "exists",
         );
       throw error;
     }
@@ -416,20 +422,24 @@ export async function appendToNote(
   refuseManaged(relative);
   const file = await resolveInVault(context.root, relative, { write: true });
   const body = input.content.replace(/\r\n/g, "\n").trim();
-  if (!body) throw new VaultPathError("Nothing to append.");
+  if (!body) throw new VaultPathError("Nothing to append.", "empty");
   if (Buffer.byteLength(body) > NOTE_MAX_BYTES)
-    throw new VaultPathError("The section is over 512 KB; split it into linked notes.");
+    throw new VaultPathError(
+      "The section is over 512 KB; split it into linked notes.",
+      "too_large",
+    );
   const heading = `## ${context.today} (${context.author})`;
   await context.lock(relative, async () => {
     let size: number;
     try {
       const info = await stat(file);
-      if (!info.isFile()) throw new VaultPathError(`${relative} is not a note.`);
+      if (!info.isFile()) throw new VaultPathError(`${relative} is not a note.`, "not_found");
       size = info.size;
     } catch (error) {
       if (error instanceof VaultPathError) throw error;
       throw new VaultPathError(
         `${relative} does not exist; create it with mode "create" (knowledge_search finds the right note).`,
+        "not_found",
       );
     }
     // Opened without following a symlink: a link swapped in after the check is refused.

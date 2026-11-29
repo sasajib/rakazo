@@ -2046,7 +2046,13 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   level, text into ~6000-char parts; `Sources/<slug>/NN-<section>.md` (parent link, previous/next) + parent
   `Sources/<slug>.md` listing them; refuses if either exists. No PDF/Office extractor exists in the repo, so those
   are refused with "convert first (`pdftotext`), then import the .txt". Log `knowledge.tool` (`knowledge.tool`,
-  `.method`, `.results`, `.paths` (top 5), `.matches`, `.ms`, `.path`, `.mode`, `.error`). Pi: labels in
+  `.method`, `.results`, `.paths` (top 5), `.matches`, `.ms`, `.path`, `.mode`, `.error`). A refused call logs the
+  same line (follow-up, live test 1129b N1; `refusedKnowledgeCall`, `VaultPathError.refusal`): `knowledge.tool`,
+  `.mode` for a write, and `knowledge.refused` = the class of the refusal (`outside_vault` for `..`, absolute paths
+  and symlinks out; `hidden`; `reserved` for `raw/`, SCHEMA/index/log; `exists` for an overwrite; `not_found`;
+  `too_large`; `unsupported_type`; `empty`; `invalid_path`; from the handlers `unavailable`, `invalid_arguments`,
+  `unreadable_file`, `failed` (+ `.error`, the file system's message)); never the path given, the message or any
+  note text. Pi: labels in
   `describeToolActivity`, `knowledge_import` sequential; no `builtinParameters` entry (the declared schema is used).
   Byte cost: +1_940 listed bytes per run in a vault Space (856 read-only), 0 elsewhere (`builtin-tool-bridge.test.ts`
   cap 1_990 / 900 on top of the owner chat's 49_983; the owner-chat cap 50_040 is unchanged).
@@ -2067,7 +2073,7 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   + 16 paraphrases incl. the live test's five, 5 exact names, 3 + 6 unrelated questions; before -> after): original
   15 hit@1 12 -> 12, hit@3 13 -> 14; new 16 hit@1 8 -> 10, hit@3 11 -> 11; exact 4/5 -> 4/5; unrelated returning a
   note by meaning 0 -> 0, notes listed for the 9 unrelated questions 20 -> 0; questions with a words-only result
-  above or instead of the right note 7 -> 2; p90 74-88 -> 76-84 ms. Not fixed by it: a literal paraphrase whose right note
+  above or instead of the right note 7 -> 2; p90 74-88 -> 76-86 ms. Not fixed by it: a literal paraphrase whose right note
   is under the floor and shares no word with it (two of the live test's three: 0.431 and 0.425, while an unrelated
   question's nearest note reaches 0.431) still returns without that note; agents get round it with a second wording.
   Tests: `search.test.ts` (6), `indexer.postgres.test.ts` (coverage/rarity from the real query).

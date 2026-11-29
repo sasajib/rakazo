@@ -5,6 +5,7 @@ import { knowledgeConfig, knowledgeVaultForSpace } from "../../knowledge-vault/c
 import { knowledgeEmbedder } from "../../knowledge-vault/embed.js";
 import { IMPORT_MAX_BYTES, importDocument } from "../../knowledge-vault/import.js";
 import { indexVaultNoteNow } from "../../knowledge-vault/indexer.js";
+import type { VaultRefusal } from "../../knowledge-vault/paths.js";
 import { VaultPathError } from "../../knowledge-vault/paths.js";
 import { readNote } from "../../knowledge-vault/read.js";
 import { searchKnowledge } from "../../knowledge-vault/search.js";
@@ -25,7 +26,7 @@ import { botStoredPath } from "./run-tools-files.js";
 /** Fork (1.44): the knowledge vault tools. Writes of this process wait for each other per note. */
 const processLock = createVaultLock();
 
-const UNAVAILABLE = { error: "No knowledge vault is set up for this Space." };
+const UNAVAILABLE = "No knowledge vault is set up for this Space.";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -71,12 +72,35 @@ function logTool(ctx: RunContext, tool: string, fields: Record<string, unknown>)
   });
 }
 
+/**
+ * Fork (1.44 follow-up, live test 1129b N1): a refused call leaves a `knowledge.tool` line too,
+ * with the class of the refusal (`knowledge.refused`) and nothing the agent wrote: no path, no
+ * note text, no message. Returns the error the agent gets.
+ */
+export function refusedKnowledgeCall(
+  ctx: RunContext,
+  tool: string,
+  refusal: VaultRefusal | "unavailable" | "invalid_arguments" | "unreadable_file" | "failed",
+  error: string,
+  fields: Record<string, unknown> = {},
+) {
+  logTool(ctx, tool, { ...fields, "knowledge.refused": refusal });
+  return { error };
+}
+
 export const knowledgeTools: ToolHandlers = {
   async knowledge_search(ctx, call) {
     const config = knowledgeConfig();
-    if (!knowledgeVaultForSpace(ctx.run.spaceId, config)) return UNAVAILABLE;
+    if (!knowledgeVaultForSpace(ctx.run.spaceId, config))
+      return refusedKnowledgeCall(ctx, "knowledge_search", "unavailable", UNAVAILABLE);
     const query = typeof call.args.query === "string" ? call.args.query.trim() : "";
-    if (!query) return { error: "query is required" };
+    if (!query)
+      return refusedKnowledgeCall(
+        ctx,
+        "knowledge_search",
+        "invalid_arguments",
+        "query is required",
+      );
     const limit = typeof call.args.limit === "number" ? call.args.limit : undefined;
     const folder = typeof call.args.folder === "string" ? call.args.folder : undefined;
     const outcome = await searchKnowledge(
@@ -113,7 +137,7 @@ export const knowledgeTools: ToolHandlers = {
 
   async knowledge_read(ctx, call) {
     const root = vaultRoot(ctx);
-    if (!root) return UNAVAILABLE;
+    if (!root) return refusedKnowledgeCall(ctx, "knowledge_read", "unavailable", UNAVAILABLE);
     try {
       const result = await readNote(
         root,
@@ -126,7 +150,8 @@ export const knowledgeTools: ToolHandlers = {
       logTool(ctx, "knowledge_read", { "knowledge.path": result.path });
       return { ok: true, ...result, content: redactSecrets(result.content, ctx.secrets) };
     } catch (error) {
-      if (error instanceof VaultPathError) return { error: error.message };
+      if (error instanceof VaultPathError)
+        return refusedKnowledgeCall(ctx, "knowledge_read", error.refusal, error.message);
       throw error;
     }
   },
@@ -134,10 +159,19 @@ export const knowledgeTools: ToolHandlers = {
   async knowledge_write(ctx, call) {
     const config = knowledgeConfig();
     const root = vaultRoot(ctx);
-    if (!root || !config.write) return call.finish(UNAVAILABLE);
+    if (!root || !config.write)
+      return call.finish(refusedKnowledgeCall(ctx, "knowledge_write", "unavailable", UNAVAILABLE));
     const mode =
       call.args.mode === "append" ? "append" : call.args.mode === "create" ? "create" : "";
-    if (!mode) return call.finish({ error: 'mode must be "create" or "append"' });
+    if (!mode)
+      return call.finish(
+        refusedKnowledgeCall(
+          ctx,
+          "knowledge_write",
+          "invalid_arguments",
+          'mode must be "create" or "append"',
+        ),
+      );
     // Saved secrets never reach the vault.
     const content = redactSecrets(String(call.args.content ?? ""), ctx.secrets);
     try {
@@ -162,18 +196,34 @@ export const knowledgeTools: ToolHandlers = {
       indexSoon(ctx, [appended.path]);
       return call.finish({ ok: true, appended: appended.path, section: appended.heading });
     } catch (error) {
-      if (error instanceof VaultPathError) return call.finish({ error: error.message });
-      logTool(ctx, "knowledge_write", { "knowledge.error": message(error) });
-      return call.finish({ error: `The vault could not be written: ${message(error)}` });
+      if (error instanceof VaultPathError)
+        return call.finish(
+          refusedKnowledgeCall(ctx, "knowledge_write", error.refusal, error.message, {
+            "knowledge.mode": mode,
+          }),
+        );
+      return call.finish(
+        refusedKnowledgeCall(
+          ctx,
+          "knowledge_write",
+          "failed",
+          `The vault could not be written: ${message(error)}`,
+          { "knowledge.mode": mode, "knowledge.error": message(error) },
+        ),
+      );
     }
   },
 
   async knowledge_import(ctx, call) {
     const config = knowledgeConfig();
     const root = vaultRoot(ctx);
-    if (!root || !config.write) return call.finish(UNAVAILABLE);
+    if (!root || !config.write)
+      return call.finish(refusedKnowledgeCall(ctx, "knowledge_import", "unavailable", UNAVAILABLE));
     const file = String(call.args.file ?? "").trim();
-    if (!file) return call.finish({ error: "file is required" });
+    if (!file)
+      return call.finish(
+        refusedKnowledgeCall(ctx, "knowledge_import", "invalid_arguments", "file is required"),
+      );
     let bytes: Uint8Array;
     try {
       bytes = await ctx.deps.sandbox.readFile(
@@ -184,8 +234,24 @@ export const knowledgeTools: ToolHandlers = {
       );
     } catch (error) {
       if (error instanceof SandboxFileTooLargeError)
-        return call.finish({ error: "The file is over 2 MB; split it first.", file });
-      return call.finish({ error: `The file cannot be read: ${message(error)}`, file });
+        return call.finish({
+          ...refusedKnowledgeCall(
+            ctx,
+            "knowledge_import",
+            "too_large",
+            "The file is over 2 MB; split it first.",
+          ),
+          file,
+        });
+      return call.finish({
+        ...refusedKnowledgeCall(
+          ctx,
+          "knowledge_import",
+          "unreadable_file",
+          `The file cannot be read: ${message(error)}`,
+        ),
+        file,
+      });
     }
     try {
       const context = await writeContext(ctx, root);
@@ -210,9 +276,21 @@ export const knowledgeTools: ToolHandlers = {
       indexSoon(ctx, [result.parent, ...result.sections]);
       return call.finish({ ok: true, parent: result.parent, sections: result.sections });
     } catch (error) {
-      if (error instanceof VaultPathError) return call.finish({ error: error.message, file });
-      logTool(ctx, "knowledge_import", { "knowledge.error": message(error) });
-      return call.finish({ error: `The vault could not be written: ${message(error)}`, file });
+      if (error instanceof VaultPathError)
+        return call.finish({
+          ...refusedKnowledgeCall(ctx, "knowledge_import", error.refusal, error.message),
+          file,
+        });
+      return call.finish({
+        ...refusedKnowledgeCall(
+          ctx,
+          "knowledge_import",
+          "failed",
+          `The vault could not be written: ${message(error)}`,
+          { "knowledge.error": message(error) },
+        ),
+        file,
+      });
     }
   },
 };
