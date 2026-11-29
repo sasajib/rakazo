@@ -2924,13 +2924,24 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      limits come from the shared budget: decision judge = blocking (10 s, was 12 s), reply judge = background (30 s,
      was 10 s; nobody waits for it since item 1). No verdict still asks the owner (`resolveDecision`), now logged
      once as `decision.judge_fallback` (warn; `decision.reason` = timeout / error / invalid, calls, ms, source).
+  3. *Plan / concept approval.* The decision judge is given what the brief gate knows about the work
+     (`briefContextForDecision`: `work_brief.size_check` = the run's firm gate verdict or `unknown`, and
+     `locked_brief` = the brief the run, or the run it works for, is bound to once it is locked or skipped by him) and
+     answers two more facts: `approves_work` (the question asks him to approve or choose the plan, concept, brief or
+     direction of the work as a whole) and `substantial`. `resolveDecision` step 3b, deterministic: such an approval
+     is `must_ask` (basis `owner_brief`) when the gate rated the work `owner_brief`, or when nobody sized it and the
+     judge reads it as substantial or taste-bound; when the judge names the locked brief's key in `covered_by` (the
+     brief covers what is asked) the agent decides (`decide_notify`, basis `covered`). The owner facts (money,
+     outward, account, irreversible, only he knows) still win over a covering brief.
 - **Env (name = default):** `DECISION_JUDGE_HEDGE_MS` = 3000; `BRIEF_GATE_FIRST_CALL_WAIT_MS` = 0 (a value of the judge's limit or more restores "always
   wait for the verdict"), `REPLY_JUDGE_PUSH_WAIT_MS` = 6000.
 - **Measured (20 real calls, glm endpoint of the deployment, load 3-5):** first model call waits for the two judges
   p50 2 ms, p90 9 ms, max 40 ms (before: p50 4493, p90 6298, max 8046 ms). Both verdicts are there after p50 4.1 s,
   p90 7.6 s: that is what a first producing tool call or hand-off can wait at most. Script:
   `packages/adapters/src/briefs/eval/first-call-wait.ts`.
-- **Guarding tests:** `briefs.postgres.test.ts` "a slow gate judge does not hold the first model call" (1.5 s fake
+- **Guarding tests:** `decisions/judge.test.ts` (7: budget classes, one call, retry on failure / unreadable, two
+  failures = fallback + log line without content, hedge, limit); `core decisions.test.ts` (plan approval: 12 cases of
+  step 3b; the judge's input and the two parsed facts); journey `46g`; `briefs.postgres.test.ts` "a slow gate judge does not hold the first model call" (1.5 s fake
   judge: assembly returns in under 1.2 s with no verdict, reporting tool not held, first producing call refused once,
   hand-off waits, small = nothing refused, silent judge = soft note once, ended run = one continuation); journeys
   `14B-f` and `46f` (3.5 s fake judges).

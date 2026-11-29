@@ -26,6 +26,7 @@ import {
   TALK_RUN_TRIGGER,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import { briefContextForDecision } from "../briefs/briefs.js";
 import { STANDING_ORDERS_PATH } from "../memory/standing-orders.js";
 import { isStrategicInitiativeRun } from "../routines/strategic-initiative.js";
 import type { RunContext } from "../runs/assembly/run-context.js";
@@ -52,6 +53,13 @@ const personStarted = (ctx: RunContext): boolean =>
 const readStandingOf = (ctx: RunContext) => async () =>
   (await ctx.deps.memory.read({ scope: "user", path: STANDING_ORDERS_PATH }, ctx.context))
     .documents[0]?.content ?? "";
+
+/** Integration 1129: the brief gate's verdict and the locked brief of the work this run does. */
+const workBriefOf = (ctx: RunContext) => () =>
+  briefContextForDecision(
+    { prisma: ctx.deps.prisma },
+    { id: ctx.runId, delegatedFromRunId: ctx.run.delegatedFromRunId ?? null },
+  );
 
 const inboxDeps = (ctx: RunContext) => ({
   prisma: ctx.deps.prisma,
@@ -86,7 +94,7 @@ export async function decideAskForOwner(
     return undefined;
   try {
     const outcome = await decidePending(
-      { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx) },
+      { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx), workBrief: workBriefOf(ctx) },
       {
         spaceId: run.spaceId,
         userId: run.userId,
@@ -275,7 +283,11 @@ export async function settleFinalReply(
         const outcome =
           config.policy && config.finalReply && runIsFollowedForOpenWork(run.trigger)
             ? await decidePending(
-                { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx) },
+                {
+                  prisma: ctx.deps.prisma,
+                  readStanding: readStandingOf(ctx),
+                  workBrief: workBriefOf(ctx),
+                },
                 {
                   spaceId: run.spaceId,
                   userId: run.userId,

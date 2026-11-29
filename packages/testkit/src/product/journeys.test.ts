@@ -3842,6 +3842,8 @@ describeJourneys("required product journeys", () => {
     const saved: Record<string, string | undefined> = {};
     const SLOW_REPLY_JUDGE_MS = 3_500;
     const slowReplies = { answered: 0 };
+    /** What the decision judge was told about the work, per call (46g). */
+    const workBriefs: unknown[] = [];
     type Item = {
       id: string;
       state: string;
@@ -3872,7 +3874,45 @@ describeJourneys("required product journeys", () => {
           const input = JSON.parse(sent.messages.at(-1)!.content) as {
             pending?: { question: string; task?: string; options?: string[] };
             reply?: string;
+            work_brief?: { size_check?: string; locked_brief?: { key: string } | null };
+            message?: string;
           };
+          // 46g: this server also plays the brief gate (a request and nothing else) and the
+          // direction-change judge (a message).
+          const gateRequest =
+            input.pending === undefined && input.reply === undefined
+              ? (input as { request?: string }).request
+              : undefined;
+          if (gateRequest !== undefined || input.message !== undefined) {
+            response.setHeader("content-type", "application/json");
+            response.end(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      content: JSON.stringify(
+                        input.message !== undefined
+                          ? { direction_change: false, confidence: 0.9, reason: "fixture" }
+                          : {
+                              is_work: true,
+                              effort: gateRequest?.includes("zz-large") ? "large" : "small",
+                              taste: gateRequest?.includes("zz-large") ? "high" : "none",
+                              outward: false,
+                              covered_by: null,
+                              confidence: 0.95,
+                              reason: "fixture",
+                            },
+                      ),
+                    },
+                    finish_reason: "stop",
+                  },
+                ],
+              }),
+            );
+            return;
+          }
+          if (input.pending) workBriefs.push(input.work_brief);
+          const approves = input.pending?.task?.includes("zz-approve") ?? false;
           const mine = input.pending?.task?.includes("zz-mine") ?? false;
           const request = (input as { request?: string }).request ?? "";
           // 46f: a reading that takes longer than the notification may wait, and one that says
@@ -3894,7 +3934,9 @@ describeJourneys("required product journeys", () => {
                 }
               : input.pending
                 ? {
-                    class: mine ? "technical" : "outward",
+                    class: approves ? "scope" : mine ? "technical" : "outward",
+                    approves_work: approves,
+                    substantial: approves,
                     flags: {
                       money: false,
                       outward: !mine,
@@ -3902,7 +3944,7 @@ describeJourneys("required product journeys", () => {
                       irreversible: false,
                       owner_fact: false,
                     },
-                    covered_by: null,
+                    covered_by: (approves && input.work_brief?.locked_brief?.key) || null,
                     choice: input.pending.options?.[0] ?? "Yes",
                     reason: "fixture",
                     cost_of_delay: "low",
@@ -4136,6 +4178,65 @@ describeJourneys("required product journeys", () => {
           where: { threadId: chat.id, clientNonce: { startsWith: "decided:" } },
         }),
       ).toBe(1);
+    });
+
+    // Integration 1129 (FORK.md 1.51): approving a plan or concept is the owner's for work the
+    // brief gate rates his; for small work the same question is the agent's own call.
+    it("46g: the approval of a plan is the owner's for work the brief gate rates his, the agent's for small work", async () => {
+      const { port } = judgeServer!.address() as AddressInfo;
+      const keys = {
+        BRIEF_GATE_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
+        BRIEF_GATE_JUDGE_MODEL: "fixture",
+        BRIEF_GATE_JUDGE_TIMEOUT_MS: "5000",
+        DIRECTION_CHANGE_JUDGE_TIMEOUT_MS: "5000",
+        // The production default: the verdict is still on its way when the agent asks.
+        BRIEF_GATE_FIRST_CALL_WAIT_MS: "0",
+      };
+      const before = Object.fromEntries(Object.keys(keys).map((key) => [key, process.env[key]]));
+      Object.assign(process.env, keys);
+      try {
+        // Large, taste-bound work: the plan's approval waits for him on the card and in the inbox.
+        const big = await newChief("Plan Approval Owner");
+        await rpc(app, big.cookie, "plans/setMode", { botId: big.bot.id, mode: "never" });
+        workBriefs.length = 0;
+        const { runId } = await rpc<{ runId: string }>(app, big.cookie, "threads/send", {
+          botId: big.bot.id,
+          text: "zz-large zz-mine zz-approve ask me with tappable choices",
+        });
+        let open: Item[] = [];
+        await waitForDatabase(async () => {
+          open = await items(big.cookie);
+          return open.length === 1;
+        });
+        expect(workBriefs.at(-1)).toMatchObject({ size_check: "owner_brief", locked_brief: null });
+        expect(open[0]).toMatchObject({ kind: "ask", rule: "must_ask" });
+        expect(
+          await rpc<Decided[]>(app, big.cookie, "decisions/list", { filter: "for_you" }),
+        ).toEqual([]);
+        await rpc(app, big.cookie, "threads/stop", { botId: big.bot.id });
+        await finished(runId);
+
+        // The same question inside small work: decided, logged, no card.
+        const small = await newChief("Plan Approval Agent");
+        await rpc(app, small.cookie, "plans/setMode", { botId: small.bot.id, mode: "never" });
+        const sent = await rpc<{ runId: string }>(app, small.cookie, "threads/send", {
+          botId: small.bot.id,
+          text: "zz-mine zz-approve ask me with tappable choices",
+        });
+        expect((await finished(sent.runId)).status).toBe("completed");
+        expect(workBriefs.at(-1)).toMatchObject({ size_check: "none" });
+        expect(await rpc(app, small.cookie, "inbox/count")).toEqual({ open: 0 });
+        const log = await rpc<Decided[]>(app, small.cookie, "decisions/list", {
+          filter: "for_you",
+        });
+        expect(log).toHaveLength(1);
+        expect(log[0]).toMatchObject({ decidedBy: "agent", class: "scope", runId: sent.runId });
+      } finally {
+        for (const [key, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
     });
 
     // Integration 1129: the reply never waits for the reading of it, and the "finished"

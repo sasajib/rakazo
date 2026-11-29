@@ -32,7 +32,12 @@ import type {
   BriefSpent,
   MessageBlock,
 } from "@rakazo/contracts";
-import type { GateCoverCandidate, GateDecision, JudgeOverhead } from "@rakazo/core";
+import type {
+  GateCoverCandidate,
+  GateDecision,
+  JudgeOverhead,
+  WorkBriefContext,
+} from "@rakazo/core";
 import { BOT_MESSAGE_MAX_LENGTH, briefGateJudgeInput, decideBriefGate } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -1016,6 +1021,50 @@ export async function briefPromptState(
     return { gate, active, pending, waiting, pivot, config };
   } catch (error) {
     getLogger().warn("brief.prompt_state_failed", { error: String(error) });
+    return undefined;
+  }
+}
+
+/**
+ * Integration 1129 (FORK.md 1.51): what the gate knows about the work a run does, for the
+ * decision judge: its firm verdict on the request, and the brief the run works under when one is
+ * locked (by him, by his "skip the brief", or by the agent for its own). A run that carries out
+ * another agent's request stands under that run's verdict and brief. Never throws.
+ */
+export async function briefContextForDecision(
+  deps: Pick<BriefDeps, "prisma">,
+  run: Pick<BriefRun, "id" | "delegatedFromRunId">,
+  config: BriefConfig = briefConfig(),
+): Promise<WorkBriefContext | undefined> {
+  if (!config.gate) return undefined;
+  try {
+    // A verdict still on its way is waited for: the asking call is held for the judge anyway.
+    await lateGateOf(run.id, config);
+    const store = createBriefStore(deps.prisma);
+    let gate: GateRow | undefined;
+    let bound: BriefRow[] = [];
+    for (const id of [run.id, ...(run.delegatedFromRunId ? [run.delegatedFromRunId] : [])]) {
+      gate ??= (await store.gateOf(id, "run_start")) ?? (await store.gateOf(id, "handoff"));
+      if (!bound.length) bound = await store.boundTo(id);
+    }
+    const locked = bound.find(
+      (row) => row.state !== "superseded" && (row.state !== "draft" || row.skipped),
+    );
+    if (!gate && !locked) return undefined;
+    return {
+      ...(gate && !gate.soft ? { gate: gate.verdict } : {}),
+      ...(locked
+        ? {
+            lockedBrief: {
+              key: `brief:${locked.id}`,
+              text: briefText(locked, 900),
+              lockedBy: locked.state === "locked_by_owner" || locked.skipped ? "owner" : "agent",
+            },
+          }
+        : {}),
+    };
+  } catch (error) {
+    getLogger().warn("brief.decision_context_failed", { error: String(error) });
     return undefined;
   }
 }

@@ -14,6 +14,7 @@ import {
   applyBriefDecision,
   BRIEF_DIRECTIONS_PENDING_NOTE,
   BRIEF_PENDING_NOTE,
+  briefContextForDecision,
   briefContract,
   briefDecisionMessage,
   briefGateForHandoff,
@@ -1291,6 +1292,35 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         expect(
           await briefToolHold(w.deps, silent, "shell", { consequential: false }, config),
         ).toBeUndefined();
+
+        // The decision judge is told the same verdict; no brief is locked for this work yet.
+        expect(await briefContextForDecision(w.deps, big, config)).toEqual({ gate: "owner_brief" });
+        // A soft verdict (the judge did not answer) is "not sized"; a small one is "none".
+        expect(await briefContextForDecision(w.deps, silent, config)).toEqual({});
+        expect(await briefContextForDecision(w.deps, small, config)).toEqual({ gate: "none" });
+        // The agent's brief waits for him: still nothing locked. His approval locks it, and a
+        // run that carries out a request of this run stands under the same verdict and brief.
+        const drafted = await writeBrief(w.deps, big, BRIEF_ARGS, {
+          ownerStartedRun: true,
+          config,
+        });
+        expect(drafted).toMatchObject({ ok: true, status: "pending" });
+        expect(await briefContextForDecision(w.deps, big, config)).toEqual({ gate: "owner_brief" });
+        const draft = (await store.get(String(drafted.briefId)))!;
+        await applyBriefDecision(w.deps, draft, "approve", "click");
+        const lockedContext = await briefContextForDecision(w.deps, big, config);
+        expect(lockedContext).toMatchObject({
+          gate: "owner_brief",
+          lockedBrief: { key: `brief:${drafted.briefId}`, lockedBy: "owner" },
+        });
+        expect(lockedContext?.lockedBrief?.text).toContain("Agency website");
+        expect(
+          await briefContextForDecision(
+            w.deps,
+            { id: randomUUID(), delegatedFromRunId: big.id },
+            config,
+          ),
+        ).toMatchObject({ gate: "owner_brief", lockedBrief: { key: `brief:${drafted.briefId}` } });
 
         // (e) the run ended before anything waited for the verdict: the agent is started once
         // more with the instruction, and that run stands under the same verdict.

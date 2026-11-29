@@ -8,7 +8,7 @@
  * the log and the caller answers the agent in the owner's place; otherwise the caller asks the
  * owner as it always did, and the verdict rides along to the inbox item.
  */
-import type { PendingDecision, ResolvedDecision } from "@rakazo/core";
+import type { PendingDecision, ResolvedDecision, WorkBriefContext } from "@rakazo/core";
 import { decidedForOwnerText, resolveDecision } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
@@ -34,6 +34,11 @@ export interface DecideDeps {
   judge?: DecisionJudgeOptions | undefined;
   config?: DecisionsConfig | undefined;
   now?: (() => Date) | undefined;
+  /**
+   * Integration 1129: what the brief gate knows about the work the question belongs to (its
+   * verdict, the locked brief). Read beside the precedents; a failure is "nothing known".
+   */
+  workBrief?: (() => Promise<WorkBriefContext | undefined>) | undefined;
 }
 
 export interface DecideInput {
@@ -43,7 +48,7 @@ export interface DecideInput {
   threadId: string;
   runId: string;
   messageId?: string | null | undefined;
-  pending: Omit<PendingDecision, "standing" | "earlier">;
+  pending: Omit<PendingDecision, "standing" | "earlier" | "workBrief">;
   /** The platform's own classes already say this is the owner's (see resolveDecision). */
   structuralOwnerOnly?: boolean | undefined;
   workItemId?: string | null | undefined;
@@ -105,13 +110,19 @@ export async function decidePending(deps: DecideDeps, input: DecideInput): Promi
   const started = Date.now();
   const store = createDecisionStore(deps.prisma);
   const now = deps.now?.() ?? new Date();
-  const [policy, precedents, recent] = await Promise.all([
+  const [policy, precedents, recent, workBrief] = await Promise.all([
     store.policy(input.spaceId),
     relevantPrecedents(deps, { spaceId: input.spaceId, question: input.pending.question }),
     store.autoDecisionsSince(input.threadId, new Date(now.getTime() - 3_600_000)),
+    deps.workBrief ? deps.workBrief().catch(() => undefined) : Promise.resolve(undefined),
   ]);
   const judged = await judgePendingDecision(
-    { ...input.pending, standing: precedents.standing, earlier: precedents.earlier },
+    {
+      ...input.pending,
+      standing: precedents.standing,
+      earlier: precedents.earlier,
+      ...(workBrief ? { workBrief } : {}),
+    },
     policy,
     { ...deps.judge, config },
   );
@@ -124,7 +135,9 @@ export async function decidePending(deps: DecideDeps, input: DecideInput): Promi
     knownCoverKeys: [
       ...precedents.standing.map((entry) => entry.key),
       ...precedents.earlier.filter((entry) => !entry.reversed).map((entry) => entry.id),
+      ...(workBrief?.lockedBrief ? [workBrief.lockedBrief.key] : []),
     ],
+    workBrief,
     overLimit: recent >= config.maxAutoPerHour,
   });
   getLogger().info("decision.judged", {
@@ -135,6 +148,8 @@ export async function decidePending(deps: DecideDeps, input: DecideInput): Promi
     "decision.decided": verdict.decided,
     "decision.confidence": verdict.confidence,
     "decision.precedents": precedents.standing.length + precedents.earlier.length,
+    "decision.brief_gate": workBrief?.gate,
+    "decision.locked_brief": Boolean(workBrief?.lockedBrief),
     "decision.judge_ms": judged.ms,
     "decision.ms": Date.now() - started,
     "run.id": input.runId,

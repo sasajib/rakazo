@@ -198,6 +198,114 @@ describe("resolveDecision (fork 1.46)", () => {
       ).toMatchObject({ rule: "must_ask", decided: false });
   });
 
+  // Integration 1129: whose call the approval of a plan or concept is.
+  it("leaves the approval of a plan or concept to the owner for work the gate rates his, unless a locked brief covers it", () => {
+    const plan = judged({ class: "scope", approvesWork: true, substantial: true });
+    const key = "brief:b1";
+    const lockedBrief = { key, text: "Goal: a landing page", lockedBy: "owner" as const };
+    // Sized as the owner's, no brief he locked: his.
+    expect(resolve(plan, { workBrief: { gate: "owner_brief" } })).toMatchObject({
+      rule: "must_ask",
+      decided: false,
+      basis: "owner_brief",
+      class: "scope",
+    });
+    // Nobody sized it and the judge reads it as substantial or taste-bound: his.
+    expect(resolve(plan)).toMatchObject({ decided: false, basis: "owner_brief" });
+    expect(resolve(plan, { workBrief: {} })).toMatchObject({
+      decided: false,
+      basis: "owner_brief",
+    });
+    // A locked brief that does not cover what is asked changes nothing.
+    expect(
+      resolve(plan, { workBrief: { gate: "owner_brief", lockedBrief }, knownCoverKeys: [key] }),
+    ).toMatchObject({ decided: false, basis: "owner_brief" });
+    // A locked brief that covers it: the agent decides, also a question of taste.
+    expect(
+      resolve(
+        { ...plan, coveredBy: key },
+        { workBrief: { gate: "owner_brief", lockedBrief }, knownCoverKeys: [key] },
+      ),
+    ).toMatchObject({ rule: "decide_notify", decided: true, coveredBy: key });
+    expect(
+      resolve(
+        { ...plan, class: "brand_taste", coveredBy: key },
+        { workBrief: { gate: "owner_brief", lockedBrief }, knownCoverKeys: [key] },
+      ),
+    ).toMatchObject({ rule: "decide_notify", decided: true, basis: "covered" });
+    // A cover the judge was not given is no cover.
+    expect(
+      resolve({ ...plan, coveredBy: key }, { workBrief: { gate: "owner_brief" } }),
+    ).toMatchObject({ decided: false, basis: "owner_brief" });
+    // Small or medium work (the gate said so), or a small plan nobody sized: the agent's call.
+    for (const gate of ["none", "self_brief"] as const)
+      expect(resolve(plan, { workBrief: { gate } })).toMatchObject({ decided: true });
+    expect(
+      resolve(judged({ class: "scope", approvesWork: true, substantial: false })),
+    ).toMatchObject({ rule: "decide_notify", decided: true });
+    // A detail inside work the gate rated his is still the agent's.
+    expect(
+      resolve(judged({ class: "technical" }), { workBrief: { gate: "owner_brief" } }),
+    ).toMatchObject({ rule: "decide_log", decided: true });
+    // A fact that makes it his beats a covering brief.
+    expect(
+      resolve(
+        { ...plan, coveredBy: key, flags: { ...NO_DECISION_FLAGS, outward: true } },
+        { workBrief: { gate: "owner_brief", lockedBrief }, knownCoverKeys: [key] },
+      ),
+    ).toMatchObject({ decided: false, basis: "flag" });
+  });
+
+  it("gives the judge the gate's reading and the locked brief, and parses its two facts", () => {
+    const input = JSON.parse(
+      decisionJudgeInput(
+        {
+          source: "ask_tool",
+          question: "Approve the concept?",
+          workBrief: {
+            gate: "owner_brief",
+            lockedBrief: { key: "brief:b1", text: "x".repeat(2_000), lockedBy: "owner" },
+          },
+        },
+        DEFAULT_DECISION_POLICY,
+      ),
+    );
+    expect(input.work_brief).toMatchObject({
+      size_check: "owner_brief",
+      locked_brief: { key: "brief:b1", locked_by: "owner" },
+    });
+    expect(input.work_brief.locked_brief.text.length).toBe(900);
+    expect(
+      JSON.parse(
+        decisionJudgeInput(
+          { source: "ask_tool", question: "q", workBrief: {} },
+          DEFAULT_DECISION_POLICY,
+        ),
+      ).work_brief,
+    ).toEqual({ size_check: "unknown", locked_brief: null });
+    expect(
+      JSON.parse(decisionJudgeInput({ source: "ask_tool", question: "q" }, DEFAULT_DECISION_POLICY))
+        .work_brief,
+    ).toBeUndefined();
+    expect(DECISION_JUDGE_INSTRUCTIONS).toContain("approves_work");
+    const flags = {
+      money: false,
+      outward: false,
+      account: false,
+      irreversible: false,
+      owner_fact: false,
+    };
+    const raw = { class: "scope", flags, choice: "go", confidence: 0.9 };
+    expect(
+      parseDecisionJudgeAnswer(JSON.stringify({ ...raw, approves_work: true, substantial: true })),
+    ).toMatchObject({ approvesWork: true, substantial: true });
+    // Substantial means nothing without an approval, and an older answer has neither.
+    expect(parseDecisionJudgeAnswer(JSON.stringify({ ...raw, substantial: true }))).toMatchObject({
+      approvesWork: false,
+      substantial: false,
+    });
+  });
+
   it("asks when it would decide but has no choice, or the chat is over its limit", () => {
     expect(resolve(judged({ choice: "" }))).toMatchObject({ decided: false, basis: "no_choice" });
     expect(resolve(judged(), { overLimit: true })).toMatchObject({
