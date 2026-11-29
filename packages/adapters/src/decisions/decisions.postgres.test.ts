@@ -9,9 +9,29 @@ import {
   runAsTenant,
   storedMessageBlocks,
 } from "@rakazo/db";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Integration 1129: the quiet-backfill test counts the log lines of a pass.
+const logged = vi.hoisted(() => [] as Array<{ event: string; fields: unknown }>);
+vi.mock("@rakazo/logging", async (original) => {
+  const actual = await original<typeof import("@rakazo/logging")>();
+  const real = actual.getLogger();
+  return {
+    ...actual,
+    getLogger: () => ({
+      ...real,
+      info: (event: string, fields: unknown) => void logged.push({ event, fields }),
+      warn: (event: string, fields: unknown) => void logged.push({ event, fields }),
+      error: (event: string, fields: unknown) => void logged.push({ event, fields }),
+      debug: () => undefined,
+    }),
+  };
+});
+
 import type { FetchLike } from "../memory-ledger/embeddings.js";
 import { createSqlLedgerStore } from "../memory-ledger/store.js";
+import { ownerAttentionItems } from "../work-ledger/links.js";
+import { ingestOwnerAttention } from "./attention.js";
 import { decisionsConfig } from "./config.js";
 import { decidePending } from "./decide.js";
 import {
@@ -600,6 +620,249 @@ describePostgres("decision rights and the owner's inbox under PostgreSQL (fork 1
       expect((await runAsTenant(outsider, () => store.policy(space.id))).technical.rule).toBe(
         "decide_log",
       );
+    } finally {
+      await fixtures.space.deleteMany({ where: { organizationId } }).catch(() => undefined);
+      await fixtures.organization.delete({ where: { id: organizationId } }).catch(() => undefined);
+      await fixtures.user.delete({ where: { id: userId } }).catch(() => undefined);
+      await db.prisma.$disconnect();
+    }
+  }, 120_000);
+
+  // Integration 1129 (FORK.md 1.51): a first start and every backfill are quiet.
+  it("the first scan of a Space and the attention ingest say nothing per item: one summary line, at most one digest entry", async () => {
+    const db = createDb(runtimeUrl!);
+    const fixtures = asSystem(db.prisma);
+    const organizationId = randomUUID();
+    const userId = randomUUID();
+    try {
+      await fixtures.user.create({
+        data: { id: userId, name: "Owner", email: `${userId}@rakazo.test` },
+      });
+      await fixtures.organization.create({
+        data: { id: organizationId, slug: organizationId, name: "Quiet", createdAt: new Date() },
+      });
+      const space = await fixtures.space.create({
+        data: { id: randomUUID(), organizationId, name: "Space" },
+      });
+      const bot = await fixtures.bot.create({
+        data: { spaceId: space.id, userId, name: "Chief", color: "gray" },
+      });
+      const thread = await fixtures.thread.create({
+        data: { spaceId: space.id, botId: bot.id, userId },
+      });
+      const tenant = { spaceId: space.id, userId };
+      const realtime: number[] = [];
+      const judgeCalls: string[] = [];
+      const inbox = {
+        prisma: db.prisma,
+        events: {
+          answerRunInput: async () => true,
+          notify: async (_thread: string, seq: number) => void realtime.push(seq),
+        },
+        jobs: { enqueue: async () => undefined },
+        embedder,
+        config: decisionsConfig({}),
+        judge: {
+          fetchImpl: (async (_url: string, init: { body: string }) => {
+            judgeCalls.push(init.body);
+            return { ok: false, status: 500, json: async () => ({}) };
+          }) as FetchLike,
+          env,
+        },
+      };
+      /** A question card of some days ago; its run waits still, or ended long since. */
+      const card = (question: string, status: string, daysAgo: number) =>
+        runAsTenant(tenant, () =>
+          db.prisma.$transaction(async (tx) => {
+            const task = await tx.task.create({
+              data: {
+                spaceId: space.id,
+                botId: bot.id,
+                threadId: thread.id,
+                userId,
+                prompt: "work",
+                status: "running",
+              },
+            });
+            const run = await tx.run.create({
+              data: {
+                spaceId: space.id,
+                botId: bot.id,
+                threadId: thread.id,
+                taskId: task.id,
+                userId,
+                status,
+                trigger: "bot_message",
+                startedAt: new Date(),
+              },
+            });
+            const message = await createThreadMessageInTransaction(tx, {
+              threadId: thread.id,
+              role: "bot",
+              botId: bot.id,
+              runId: run.id,
+              blocks: [
+                {
+                  kind: "ask",
+                  text: question,
+                  status: "pending",
+                  actions: [
+                    { id: "choice-1", label: "Yes" },
+                    { id: "choice-2", label: "No" },
+                  ],
+                },
+              ],
+            });
+            await tx.message.update({
+              where: { id: message.id },
+              data: { createdAt: new Date(Date.now() - daysAgo * 86_400_000) },
+            });
+            return message.id;
+          }),
+        );
+      const store = createDecisionStore(db.prisma);
+      const count = (event: string) => logged.filter((line) => line.event === event).length;
+      const messages = () =>
+        runAsTenant(tenant, () => db.prisma.message.count({ where: { threadId: thread.id } }));
+      const digest = () => runAsTenant(tenant, () => store.pendingDigestEntries(space.id));
+
+      // ---- the first scan: five old cards of ended runs, one that still waits, one too old ----
+      for (let index = 0; index < 5; index += 1)
+        await card(`Old question ${index + 1}?`, "completed", index + 1);
+      await card("Still waiting?", "waiting_input", 2);
+      await card("Before the backfill window?", "completed", 30);
+      const before = await messages();
+      logged.length = 0;
+      const open = await runAsTenant(tenant, () => reconcileSpaceInbox(inbox, tenant));
+      expect(open.map((item) => item.question)).toEqual(["Still waiting?"]);
+      const all = await runAsTenant(tenant, () => store.listItems(space.id, { state: "all" }));
+      expect(all.filter((item) => item.state === "retired")).toHaveLength(5);
+      // One summary line; no line per item.
+      expect(count("inbox.backfill")).toBe(1);
+      expect(logged.find((line) => line.event === "inbox.backfill")?.fields).toMatchObject({
+        "inbox.found": 6,
+        "inbox.retired": 5,
+        "inbox.open": 1,
+        "inbox.days": 14,
+      });
+      for (const event of ["inbox.created", "inbox.retired", "inbox.answered", "inbox.merged"])
+        expect(count(event)).toBe(0);
+      // No chat line per item (the old cards are closed where they stand), nothing for the
+      // digest, and no model was asked about old cards.
+      expect(await messages()).toBe(before);
+      expect(await digest()).toEqual([]);
+      expect(judgeCalls).toEqual([]);
+      // The retired cards say so in place.
+      expect(realtime).toHaveLength(5);
+
+      // ---- after the backfill a new card is an ordinary event again -------------------------
+      logged.length = 0;
+      await card("A new question?", "waiting_input", 0);
+      await runAsTenant(tenant, () => reconcileSpaceInbox(inbox, tenant));
+      expect(count("inbox.backfill")).toBe(0);
+      expect(count("inbox.created")).toBe(1);
+
+      // ---- the attention ingest: four pieces of stalled work, as after a work backfill -------
+      const stalledAt = new Date(Date.now() - 3_600_000);
+      const work = await runAsTenant(tenant, () =>
+        Promise.all(
+          ["One", "Two", "Three", "Four"].map((title) =>
+            db.prisma.workItem.create({
+              data: {
+                spaceId: space.id,
+                userId,
+                threadId: thread.id,
+                ownerBotId: bot.id,
+                title: `Stalled ${title}`,
+                state: "stalled",
+                stateReason: "nobody moved it",
+                stalledAt,
+                sourceKind: "backfill",
+              },
+            }),
+          ),
+        ),
+      );
+      logged.length = 0;
+      const ingest = () =>
+        runAsTenant(tenant, async () =>
+          ingestOwnerAttention(inbox, space.id, await ownerAttentionItems(db.prisma, tenant)),
+        );
+      expect(await ingest()).toMatchObject({ created: 4, closed: 0 });
+      expect(count("inbox.attention_ingested")).toBe(1);
+      expect(count("inbox.created")).toBe(0);
+      expect(await messages()).toBe(before + 1);
+      const entries = await digest();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ kind: "waiting", title: "4 things waiting on you" });
+      const items = (
+        await runAsTenant(tenant, () => store.listItems(space.id, { state: "open" }))
+      ).filter((item) => item.kind === "work");
+      expect(items).toHaveLength(4);
+      expect(items[0]).toMatchObject({
+        blockKind: "stalled_work",
+        rule: "must_ask",
+        options: [
+          { id: "reopen", label: "Send it to the agent again" },
+          { id: "done", label: "It is done" },
+          { id: "drop", label: "Drop it" },
+        ],
+      });
+      expect(items.map((item) => item.workItemId).sort()).toEqual(work.map((row) => row.id).sort());
+      // The work item names its inbox item.
+      const linked = await runAsTenant(tenant, () =>
+        db.prisma.workItem.findUniqueOrThrow({ where: { id: work[0]!.id } }),
+      );
+      expect(items.map((item) => item.id)).toContain(linked.inboxItemId);
+      // A second pass makes nothing and says nothing.
+      logged.length = 0;
+      expect(await ingest()).toMatchObject({ created: 0, closed: 0, open: 4 });
+      expect(logged.filter((line) => line.event.startsWith("inbox."))).toEqual([]);
+      expect(await digest()).toHaveLength(1);
+      // Work that moved on closes its item; an item he answered is not raised again.
+      await runAsTenant(tenant, () =>
+        db.prisma.workItem.update({
+          where: { id: work[0]!.id },
+          data: { state: "working", stalledAt: null },
+        }),
+      );
+      expect(await ingest()).toMatchObject({ created: 0, closed: 1, open: 3 });
+      // The cards' refresh leaves the attention items alone (they have no card to follow).
+      await runAsTenant(tenant, () => reconcileSpaceInbox(inbox, tenant));
+      expect(
+        (await runAsTenant(tenant, () => store.listItems(space.id, { state: "open" }))).filter(
+          (item) => item.kind === "work",
+        ),
+      ).toHaveLength(3);
+      // Without the API's hook an answer cannot be applied: the item stays open, nothing is lost.
+      const target = items.find((item) => item.workItemId === work[1]!.id)!;
+      await expect(
+        runAsTenant(tenant, () =>
+          answerInboxItem(inbox, { ...tenant, id: target.id, optionId: "done", via: "web" }),
+        ),
+      ).rejects.toThrow("could not be applied");
+      expect((await runAsTenant(tenant, () => store.getItem(space.id, target.id)))?.state).toBe(
+        "open",
+      );
+      // With it, one tap is the work ledger's own action.
+      const acted: string[] = [];
+      const done = await runAsTenant(tenant, () =>
+        answerInboxItem(inbox, {
+          ...tenant,
+          id: target.id,
+          optionId: "done",
+          via: "web",
+          hooks: {
+            attention: async (asker, item, answer) => {
+              acted.push(`${item.blockKind}:${asker.targetId}:${answer.optionId}`);
+              return true;
+            },
+          },
+        }),
+      );
+      expect(acted).toEqual([`stalled_work:${work[1]!.id}:done`]);
+      expect(done.item).toMatchObject({ state: "answered", answer: "It is done" });
+      expect(done.decision).toMatchObject({ decidedBy: "owner", workItemId: work[1]!.id });
     } finally {
       await fixtures.space.deleteMany({ where: { organizationId } }).catch(() => undefined);
       await fixtures.organization.delete({ where: { id: organizationId } }).catch(() => undefined);

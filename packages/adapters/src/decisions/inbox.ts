@@ -52,6 +52,16 @@ export interface InboxDeps {
   judge?: DecisionJudgeOptions | undefined;
   config?: DecisionsConfig | undefined;
   now?: (() => Date) | undefined;
+  /**
+   * Integration 1129: a backfill (a Space's first scan, going back OWNER_INBOX_BACKFILL_DAYS)
+   * says nothing per item: no log line each, one summary line from the caller.
+   */
+  quiet?: boolean | undefined;
+}
+
+/** A per-item line, unless the pass is a backfill (which logs one summary). */
+function itemLog(deps: Pick<InboxDeps, "quiet">, event: string, fields: Record<string, unknown>) {
+  if (!deps.quiet) getLogger().info(event, fields);
 }
 
 const EMBED_BUDGET_MS = 2_500;
@@ -197,7 +207,7 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
           "open",
         );
         if (merged) {
-          getLogger().info("inbox.merged", {
+          itemLog(deps, "inbox.merged", {
             "inbox.item_id": merged.id,
             "inbox.askers": merged.askers.length,
             "bot.id": input.botId,
@@ -238,7 +248,7 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
         data: { inboxItemId: item.id },
       })
       .catch(() => undefined);
-  getLogger().info("inbox.created", {
+  itemLog(deps, "inbox.created", {
     "inbox.item_id": item.id,
     "inbox.kind": item.kind,
     "inbox.block_kind": item.blockKind,
@@ -575,7 +585,7 @@ export async function answerInboxItem(
   const closed =
     (await store.updateItem(input.spaceId, item.id, { askers, decisionId: decision.id })) ??
     claimed;
-  getLogger().info("inbox.answered", {
+  itemLog(deps, "inbox.answered", {
     "inbox.item_id": item.id,
     "inbox.kind": item.kind,
     "inbox.via": input.via,
@@ -772,7 +782,7 @@ export async function refreshInboxItem(
     "open",
   );
   if (closed)
-    getLogger().info(answered ? "inbox.answered" : "inbox.retired", {
+    itemLog(deps, answered ? "inbox.answered" : "inbox.retired", {
       "inbox.item_id": item.id,
       "inbox.kind": item.kind,
       ...(answered ? { "inbox.via": "chat" } : { "inbox.basis": "run_ended" }),
@@ -843,19 +853,39 @@ export async function reconcileSpaceInbox(
   const config = deps.config ?? decisionsConfig();
   if (!config.inbox) return [];
   const store = createDecisionStore(deps.prisma);
-  await scanSpaceForCards(deps, space).catch((error) =>
-    getLogger().error("inbox.scan_failed", error),
-  );
+  // Integration 1129: a Space's FIRST scan is a backfill (every waiting card of the last
+  // OWNER_INBOX_BACKFILL_DAYS, most of them of runs long ended, which are retired below). It is
+  // quiet: nothing is pushed and no chat line is written per item (as always), no line is logged
+  // per item, nothing is put into the digest, and no model is asked whether two old cards ask the
+  // same. One summary line says what it did.
+  const backfill = !(await store.state(space.spaceId).catch(() => undefined))?.scannedThrough;
+  const pass: InboxDeps = backfill
+    ? { ...deps, quiet: true, config: { ...config, inboxDedupe: false } }
+    : deps;
+  const found =
+    (await scanSpaceForCards(pass, space).catch((error) => {
+      getLogger().error("inbox.scan_failed", error);
+      return 0;
+    })) ?? 0;
   const open = await store.listItems(space.spaceId, { state: "open", limit: 200 });
   const items: InboxItemRow[] = [];
   for (const item of open) {
     items.push(
-      await refreshInboxItem(deps, item, hooks).catch((error) => {
+      await refreshInboxItem(pass, item, hooks).catch((error) => {
         getLogger().error("inbox.refresh_failed", error);
         return item;
       }),
     );
   }
+  if (backfill)
+    getLogger().info("inbox.backfill", {
+      "space.id": space.spaceId,
+      "inbox.days": config.inboxBackfillDays,
+      "inbox.found": found,
+      "inbox.retired": items.filter((item) => item.state === "retired").length,
+      "inbox.answered": items.filter((item) => item.state === "answered").length,
+      "inbox.open": items.filter((item) => item.state === "open").length,
+    });
   return items.filter((item) => item.state === "open");
 }
 

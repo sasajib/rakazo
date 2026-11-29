@@ -2950,6 +2950,12 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      judge's write unions files attached after it read the reply). `work/*` returns `files` (id, name);
      `inbox/*` returns `work` (id, title, state). Web: the Work page lists an item's files by name and links
      "Waiting on you" to its inbox item; the inbox item names the work that waits.
+  5. *A first start is quiet.* A Space's first inbox scan (it reads the waiting cards of the last
+     `OWNER_INBOX_BACKFILL_DAYS` and retires those whose run has ended) runs as a backfill
+     (`reconcileSpaceInbox`, `InboxDeps.quiet`): no push and no chat line per item (old cards are closed where they
+     stand), no log line per item, no digest entry, no dedupe-judge call per old card; one line `inbox.backfill`
+     (found, retired, answered, open, days). The attention ingest is quiet the same way: one line
+     `inbox.attention_ingested` and one digest entry per pass that made items, whatever their number.
 - **Env (name = default):** `DECISION_JUDGE_HEDGE_MS` = 3000; `BRIEF_GATE_FIRST_CALL_WAIT_MS` = 0 (a value of the judge's limit or more restores "always
   wait for the verdict"), `REPLY_JUDGE_PUSH_WAIT_MS` = 6000.
 - **Measured (20 real calls, glm endpoint of the deployment, load 3-5):** first model call waits for the two judges
@@ -2957,7 +2963,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   p90 7.6 s: that is what a first producing tool call or hand-off can wait at most. Script:
   `packages/adapters/src/briefs/eval/first-call-wait.ts`.
 - **Guarding tests:** journey `46h` (brief -> inbox item through `inbox/list`, links both ways, one tap approves
-  through the briefs procedure, the decision log); `decisions.postgres.test.ts` (attention ingest); `decisions/judge.test.ts` (7: budget classes, one call, retry on failure / unreadable, two
+  through the briefs procedure, the decision log); `decisions.postgres.test.ts` "the first scan of a Space and the attention ingest say nothing per item"
+  (5 old cards retired + 1 open: 1 summary line, 0 per-item lines, 0 new messages, 0 digest entries, 0 judge calls;
+  4 stalled items: 1 line, 1 digest entry, idempotent, closes what moved on, an unapplied answer stays open); `decisions/judge.test.ts` (7: budget classes, one call, retry on failure / unreadable, two
   failures = fallback + log line without content, hedge, limit); `core decisions.test.ts` (plan approval: 12 cases of
   step 3b; the judge's input and the two parsed facts); journey `46g`; `briefs.postgres.test.ts` "a slow gate judge does not hold the first model call" (1.5 s fake
   judge: assembly returns in under 1.2 s with no verdict, reporting tool not held, first producing call refused once,

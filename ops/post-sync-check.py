@@ -249,7 +249,7 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("decision.judge_fallback", 1), ("DECISION_JUDGE_HEDGE_MS", 2),
             ("briefContextForDecision(", 2), ("approvesWork", 3), ("work_brief", 2),
             ("ingestOwnerAttention(", 3), ("ATTENTION_INBOX_KINDS", 3), ("workItemIdOfRun(", 3),
-            ("linkRunArtifactsToWork(", 2),
+            ("linkRunArtifactsToWork(", 2), ("inbox.backfill", 1), ("inbox.attention_ingested", 1),
             # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
             # the prompt sentence, the deny rule), signed preview/download routes, the Files RPC,
             # streaming a large file from a computer
