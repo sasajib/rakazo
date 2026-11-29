@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createDb, createThreadMessage, runAsSystem, runAsTenant } from "@rakazo/db";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MemoryModel } from "./model.js";
 import { assemblePack } from "./pack.js";
 import { loadOwnerMessages } from "./seams.js";
@@ -10,6 +10,16 @@ import { learnFromMessages } from "./writer.js";
 
 const postgres =
   process.env.VERIFY_DATABASE === "1" && process.env.DATABASE_URL ? describe : describe.skip;
+
+// Fork (FORK.md 1.46): this suite covers the card in the chat; the default asks through the inbox.
+const savedMode = process.env.MEMORY_CHECK_MODE;
+beforeAll(() => {
+  process.env.MEMORY_CHECK_MODE = "chat";
+});
+afterAll(() => {
+  if (savedMode === undefined) delete process.env.MEMORY_CHECK_MODE;
+  else process.env.MEMORY_CHECK_MODE = savedMode;
+});
 
 const axis = (index: number) => {
   const vector = new Array(1024).fill(0);

@@ -213,7 +213,7 @@ function WaitingOnYouButton({ mini, onOpen }: { mini?: boolean | undefined; onOp
       >
         <Inbox className={ICON} strokeWidth={STROKE} aria-hidden="true" />
         {count > 0 ? (
-          <span className="absolute -end-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
+          <span className="absolute -end-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-label leading-4 font-semibold text-primary-foreground">
             {count > 99 ? "99+" : count}
           </span>
         ) : null}

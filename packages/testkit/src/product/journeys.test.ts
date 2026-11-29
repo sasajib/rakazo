@@ -3365,9 +3365,15 @@ describeJourneys("required product journeys", () => {
       { timeout: 5_000 },
     );
     expect(here().filter((message) => message.runId === continuation!.id)).toEqual([]);
-    expect(
-      here().filter((message) => message.title.endsWith(" finished")).length,
-    ).toBeGreaterThanOrEqual(2);
+    // Fork (1.46): a finish notice follows the (bounded) reading of the reply, so it can land a
+    // moment after the run's status does.
+    await vi.waitFor(
+      () =>
+        expect(
+          here().filter((message) => message.title.endsWith(" finished")).length,
+        ).toBeGreaterThanOrEqual(2),
+      { timeout: 5_000 },
+    );
     // The untouched item starts nothing again, whatever is said next.
     await sendAndWait(app, cookie, bot.id, "hello once more");
     await new Promise((resolve) => setTimeout(resolve, 500));
