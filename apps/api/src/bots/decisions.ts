@@ -12,8 +12,7 @@ import {
   InboxError,
   inboxProseAnswerText,
   judgeStandingReview,
-  parseStandingOrders,
-  readStandingOrders,
+  readStandingEntries,
   reconcileSpaceInbox,
   recordReversalStanding,
   retireInboxItem,
@@ -207,8 +206,9 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
       get: (actor: Actor) => policyView(actor.spaceId),
       /** D5: proposals for the standing orders. Reads only; nothing is changed. */
       async standingReview(actor: Actor) {
-        const entries = parseStandingOrders(
-          await readStandingOrders(deps.memory, adapterContext(actor, "decisions.standingReview")),
+        const entries = await readStandingEntries(
+          deps.memory,
+          adapterContext(actor, "decisions.standingReview"),
         );
         const judged = (await judgeStandingReview(entries, new Date().toISOString().slice(0, 10)))
           .answer;

@@ -10,6 +10,7 @@ import type { AdapterContext, MemoryStore } from "@rakazo/adapter-kit";
 import type { PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { suggestRelated } from "../memory/standing-embeddings.js";
+import type { StandingEntry } from "../memory/standing-orders.js";
 import {
   parseStandingOrders,
   STANDING_ENTRY_MAX_CHARS,
@@ -48,6 +49,14 @@ export async function readStandingOrders(
 ): Promise<string> {
   const snapshot = await memory.read({ scope: "user", path: STANDING_ORDERS_PATH }, context);
   return snapshot.documents[0]?.content ?? "";
+}
+
+/** The Space's standing orders, parsed; [] when there are none. */
+export async function readStandingEntries(
+  memory: MemoryStore,
+  context: AdapterContext,
+): Promise<StandingEntry[]> {
+  return parseStandingOrders(await readStandingOrders(memory, context));
 }
 
 /**
