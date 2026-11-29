@@ -458,6 +458,8 @@ export async function recheckSpaceInbox(
     apply: boolean;
     all?: boolean | undefined;
     limit?: number | undefined;
+    /** Only these items (the one-time script reads one item per request). */
+    ids?: readonly string[] | undefined;
   },
 ): Promise<RecheckOutcome[]> {
   const config = deps.config ?? decisionsConfig();
@@ -469,6 +471,7 @@ export async function recheckSpaceInbox(
   const open = (await store.listItems(input.spaceId, { state: "open", limit: 500 }))
     .filter((item) => RECHECK_KINDS.has(item.kind))
     .filter((item) => !input.userId || item.userId === input.userId)
+    .filter((item) => !input.ids || input.ids.includes(item.id))
     .filter(
       (item) =>
         input.all ||

@@ -251,6 +251,8 @@ export const inboxProcedures = {
         .object({
           apply: z.boolean().optional(),
           limit: z.number().int().min(1).max(100).optional(),
+          /** Only this item (a request per item keeps each request short). */
+          id: Id.optional(),
         })
         .optional(),
     )

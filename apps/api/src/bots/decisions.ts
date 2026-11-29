@@ -570,7 +570,11 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
       /** Fork (FORK.md 1.54): the re-check sweep at once, over every open item of his. */
       async recheck(
         actor: Actor,
-        input: { apply?: boolean | undefined; limit?: number | undefined } = {},
+        input: {
+          apply?: boolean | undefined;
+          limit?: number | undefined;
+          id?: string | undefined;
+        } = {},
       ) {
         const items = await recheckSpaceInbox(
           {
@@ -584,6 +588,7 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
             apply: input.apply === true,
             all: true,
             limit: input.limit ?? 50,
+            ...(input.id ? { ids: [input.id] } : {}),
           },
         );
         return { items };

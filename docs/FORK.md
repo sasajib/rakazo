@@ -3098,6 +3098,73 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `work-ledger/judges.ts`, `files/deliverable-judge.ts`, `runs/turn/run-open-work.ts`, `runs/routing/queue-merge.ts`):
   the body of each call moved into `scheduleJudge(...)`; `core/runs/judge-budget.ts` (defaults).
 
+### 1.54 "Waiting on you" items follow what they wait for: work-linked items retire with the work, notes are read before they become work, open items are re-read (`OWNER_INBOX_RECHECK`, `WORK_NOTE_JUDGE`)
+- **Why (live, first day of main-1129d):** "obsolete or solved 'waiting on you' does not remove the item, although it
+  was done". At the first start the work pass turned 12 agents' scratchpad notes into work items born `stalled`
+  (`stalledAt = createdAt`) and inbox cards; 10 of them were done, blocked on a tool or waiting on someone else, and he
+  cleared them by hand. A question linked to work stayed open after the work ended; questions filed only because the
+  decision judge timed out were never asked again; nothing read an open item against what happened after it.
+- **Purpose (general):**
+  1. *Same-transaction retirement* (migration `20270208090000_inbox_retire`, trigger `work_items_retire_inbox` on
+     `work_items` UPDATE OF state / DELETE): whatever path changes the work's state (a run's ending judge,
+     `work_update`, the pass following the agent's note, his Work-page action, a queue removal or merge, a delete),
+     an OPEN inbox item linked to it (`owner_inbox_items.workItemId`) is retired in the same transaction, reason named,
+     askers marked retired, no chat line, no push. Kind `work` (a stalled / needs-you card about that item) retires
+     when the item leaves `stalled` / `waiting_on_owner`; any other kind (a question whose run carried the work)
+     retires when the work ends (`done_told`, `done_untold`, `dropped`), EXCEPT when the run that asked is the run that
+     just ended the work (a new question; the re-check reads it) or a run still waits on the question (its own card
+     path answers or retires it). `brief` / `direction` items are left to their feature. Kill switch (no env reaches a
+     trigger): `ALTER DATABASE <db> SET rakazo.inbox_work_retire = 'off'`.
+  2. *No stall at birth* (`stall-watch.ts mirrorParkedNotes`, `rereadChangedNotes`, core `decideWorkNote`): a note
+     parked (or open with nothing running) for `WORK_STALL_MINUTES` is read once by the ending judge's plumbing (p2,
+     `judgeWorkNote`, instructions `WORK_NOTE_JUDGE_INSTRUCTIONS`): done -> `done_untold` (no card); waiting on him AND
+     the judge names the concrete thing he must give -> `waiting_on_owner` with reason `waiting on him: <need>` and an
+     inbox card of block kind `owner_need` whose question IS the need (`ownerAttentionItems` kind `owner_need`);
+     anything else -> `waiting_on_agent` (parked: the agent's own wait, not watched for stall while the note stays
+     parked and unchanged) or `open`. The item's last progress is the note's own last change; an item made from a note
+     is only marked stalled after a whole `WORK_STALL_MINUTES` of being watched (`createdAt` grace). No verdict =
+     kept out of the inbox and read again (at most 3 readings, basis `note_unjudged`). A changed note is read again.
+     The work backfill no longer writes `stalled` at birth either (open, stalled by its own last progress).
+  3. *Re-check sweep* (`decisions/recheck.ts`, started from the inbox pass, never awaited, one per process): open
+     `ask` / `prose` / `work` items older than `OWNER_INBOX_RECHECK_AFTER_MS` (2 h), not read in that time, under
+     `OWNER_INBOX_RECHECK_MAX` (4) readings, `OWNER_INBOX_RECHECK_BATCH` (3) per pass, only with a free p2 slot of the
+     judge scheduler. No judge call when nothing happened in its chats or work since the last reading. The agent's
+     later replies (+ a line on the linked work's state) go to the reply judge's `settled` reading (confidence 0.8);
+     his own later words in the chat to the settled-by-answer judge. Settled = retired (`settled_later` /
+     `answered_in_chat`); anything else, a timeout or low confidence = it stays. A `work` card made before 1.54 from a
+     note nobody read has its note read (2.).
+  4. *Re-ask on judge timeout:* an `ask` / `prose` item whose decision basis was `judge_timeout` / `judge_error` /
+     `judge_invalid` (`owner_inbox_items.decisionBasis`, new; for older rows: must_ask, no class, from a run the
+     decision seam reads) is put to the decision judge again as p2 (`DecisionJudgeOptions.priority`), with his
+     standing orders (never without them). Decided -> `recordDecision` (source `inbox_recheck`), a waiting run gets the
+     decision as its card's answer, an ended one a `decided:recheck:<item>` continuation; the item retires with
+     "Decided for you: ...". His -> stays, its basis is stored, never re-asked. No continuation possible (the chat
+     moved on) -> the decision is marked not applied and the item stays.
+  5. *Visible staleness:* `inbox/list` work view carries `lastProgressAt` / `lastProgressNote`; "Waiting on you" shows
+     "Last progress <age>: <note>" under the item's age.
+  6. *One-time:* RPC `inbox/recheck {apply?, id?, limit?}` and `ops/inbox-recheck.py` (dry run default, `--apply`,
+     one item per request through `ops/rakazo_rpc.py`).
+- **Files / seams:** `packages/db/prisma/migrations/20270208090000_inbox_retire/migration.sql`;
+  `core/runs/work-ledger.ts` (note judge, `decideWorkNote`, `WORK_OWNER_NEED_PREFIX`); adapters
+  `work-ledger/{stall-watch,judges,links,config,service,index}.ts`, `decisions/{recheck (new),decide,judge,inbox,store,attention,config,reconcile,index}.ts`,
+  `runs/assembly/run-runtime.ts` (memory to the reconciler); `apps/worker/src/index.ts`; `apps/api/src/bots/decisions.ts`,
+  `apps/api/src/routes/threads.ts`; `contracts/decisions/decisions.ts`; web `WaitingOnYou.tsx`; three compose files;
+  `ops/inbox-recheck.py` (+ `ops/test_inbox_recheck.py`); `ops/post-sync-check.py`.
+- **Env (all in the three compose files):** `OWNER_INBOX_RECHECK`=on, `OWNER_INBOX_RECHECK_AFTER_MS`=7200000,
+  `OWNER_INBOX_RECHECK_BATCH`=3, `OWNER_INBOX_RECHECK_MAX`=4, `OWNER_INBOX_REASK_TIMEOUTS`=on, `WORK_NOTE_JUDGE`=on,
+  `WORK_NOTE_JUDGE_BATCH`=3. ("WORK_STALL_AFTER" in the task text is the existing `WORK_STALL_MINUTES`.)
+- **Migration:** `20270208090000_inbox_retire` (3 columns `IF NOT EXISTS`, one partial index, `CREATE OR REPLACE
+  FUNCTION`, triggers dropped-if-exists then created: idempotent). The previous image ignores the columns; the
+  trigger only closes items the previous image would also read as closed.
+- **Guarding tests:** `decisions/inbox-retire.postgres.test.ts` (every path, guards, kill switch; notes; sweep; re-ask);
+  `work-ledger/ledger.postgres.test.ts` (parked note no longer stalled at birth; backfill open then stalled);
+  `core/runs/work-ledger.test.ts` (note parser / rule); journey `46i`; eval `work-ledger/eval/note-eval.ts`.
+- **Live verify:** `select count(*) from pg_trigger where tgname like 'work_items_retire_inbox%'` = 2; mark a test
+  agent's stalled item done on the Work page: its card leaves "Waiting on you" at once; log `inbox.rechecked` lines
+  appear for items older than 2 h; `python3 ops/inbox-recheck.py` prints one line per open item.
+- **Likely upstream conflicts:** none (fork-only files); merge with `fix/decision-latency-1129` touches
+  `decisions/judge.ts` (one option, one line) and the compose files / FORK.md / post-sync-check (append-only).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

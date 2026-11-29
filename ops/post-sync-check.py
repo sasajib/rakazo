@@ -259,6 +259,13 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("JUDGE_QUEUE_WAIT_P0_MS", 2), ("requestedByOwner", 2), ("owner_request", 2),
             ("deferring is", 1), ("STILL waiting on him", 1), ("uncachedFetch", 4),
             ("WORK_FIRST_QUEUE_WAIT_MS", 2), ("DECISION_JUDGE_QUEUE_WAIT_MS", 1),
+            # inbox items follow their work and are re-read (1.54): the trigger that retires a
+            # work-linked item with the work's change, notes read before they become work (no
+            # stall at birth, a named need), the re-check sweep and the re-ask of timeout items
+            ("work_items_retire_inbox", 1), ("WORK_NOTE_JUDGE_INSTRUCTIONS", 2),
+            ("decideWorkNote(", 2), ("WORK_OWNER_NEED_PREFIX", 2), ("recheckSpaceInbox(", 3),
+            ("startInboxRecheckSweep(", 2), ("filedOnJudgeTimeout(", 2), ("inbox.rechecked", 1),
+            ("OWNER_INBOX_RECHECK_AFTER_MS", 1), ("readNoteOfWorkItem(", 2), ("decisionBasis", 3),
             # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
             # the prompt sentence, the deny rule), signed preview/download routes, the Files RPC,
             # streaming a large file from a computer
@@ -333,6 +340,8 @@ def migrations():
     check("chat queue migration on disk (1.48)", os.path.isdir(mdir + "/20270206090000_chat_queue"))
     check("chat queue columns exist (1.48)", psql("select count(*) from information_schema.columns where (table_name = 'runs' and column_name in ('queueOrder','queueHeld','queueSourceMessageIds')) or (table_name = 'messages' and column_name = 'queueState') or (table_name = 'threads' and column_name = 'chatTasksSerial')") == "5")
     check("decisions and inbox migration on disk (1.46)", os.path.isdir(mdir + "/20270204090000_decisions_inbox"))
+    check("work items retire their inbox items in the same transaction (1.54)", psql("select count(*) from pg_trigger where tgname in ('work_items_retire_inbox_update','work_items_retire_inbox_delete')") == "2")
+    check("inbox items carry the re-check columns (1.54)", psql("select count(*) from information_schema.columns where table_name = 'owner_inbox_items' and column_name in ('decisionBasis','recheckedAt','recheckCount')") == "3")
     check("decision and inbox tables exist with row security (1.46)", psql("select count(*) from pg_class where relname in ('decision_policies','decisions','owner_inbox_items','owner_inbox_state','owner_digest_entries') and relrowsecurity") == "5")
     check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
     check("knowledge notes carry the note-level vector (1.44)", psql("select count(*) from information_schema.columns where table_name = 'knowledge_notes' and column_name in ('embedding','embeddingHash')") == "2")

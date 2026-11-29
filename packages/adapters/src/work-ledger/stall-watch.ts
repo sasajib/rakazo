@@ -505,6 +505,8 @@ async function readNote(
   note: { title: string; notes: string; status: string; updatedAt: Date },
   now: Date,
   attemptsBefore = 0,
+  /** A request waits for this reading: bound its wait for a judge slot (default: the pass's). */
+  queueWaitMs?: number,
 ): Promise<{
   decision: WorkNoteDecision;
   state: WorkItemState;
@@ -513,7 +515,11 @@ async function readNote(
 }> {
   const enabled = config.judge && config.noteJudge !== false;
   const judged = enabled
-    ? await (deps.noteJudge ?? ((input: string) => judgeWorkNote(input, config)))(
+    ? await (
+        deps.noteJudge ??
+        ((input: string) =>
+          judgeWorkNote(input, config, queueWaitMs === undefined ? {} : { queueWaitMs }))
+      )(
         workNoteInput({
           title: note.title,
           notes: note.notes,
@@ -581,7 +587,8 @@ export async function readNoteOfWorkItem(
   });
   if (!note) return undefined;
   const now = deps.now?.() ?? new Date();
-  const read = await readNote({ ...deps, config } as WorkPassDeps, config, note, now);
+  // A person's request (inbox/recheck) waits for this: a bounded wait for a judge slot.
+  const read = await readNote({ ...deps, config } as WorkPassDeps, config, note, now, 0, 30_000);
   if (read.basis !== NOTE_JUDGE_BASIS) return { state: undefined };
   if (apply) {
     const closed = read.state === "done_untold" || read.state === "dropped";
