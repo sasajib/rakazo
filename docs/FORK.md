@@ -3296,6 +3296,23 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `ledger.ts`, `work-ledger.ts`, journeys, migration `20270208090000_inbox_retire`) and `fix/decision-latency-1129`
   (`work-eval.ts`, `briefs/judge.ts`, journeys).
 
+### 1.56 Live fixes 2026-11-29 (e): WHAT to do is his, owner-ended work retires its cards, a stopped run is quiet, a quick queue edit keeps its words
+- **Why:** the live test of `main-1129e` (`LIVE-TEST-1129e.md`, D12-D15, N8-N11).
+- **What:** (D14) the decision judge reads one more fact, `picks_task`: the question is WHAT to do (which task he
+  wants, what he meant, work nobody asked for such as messaging another agent the task does not call for), not how.
+  `resolveDecision` step 3a: `picksTask` -> must_ask (basis `task_choice`), whatever the class or a cover. Missing in
+  an answer = false (old behaviour). +24 cases in `decision-eval-set.json` (12 `live-1129e-what` involve, 12
+  `live-1129e-how` decide). `ops/post-sync-check.py`: the exact-repeat check counts only `bot_message` runs created
+  after its own test message.
+- **Files/seams:** `core/decisions/decision-policy.ts` (prompt, parse, resolve), `decisions/eval/decision-eval-set.json`,
+  `ops/post-sync-check.py`.
+- **Migration:** none so far.
+- **Env:** none new.
+- **Guarding tests:** core `decisions.test.ts` ("asks him when the question is which task ...").
+- **Live verify:** a new agent with no task that asks "which task should I start with?": `decision.judged must_ask
+  basis=task_choice`, a card for him, no `message_bot` call.
+- **Likely upstream conflicts:** none upstream (fork files).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

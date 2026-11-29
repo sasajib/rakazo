@@ -192,6 +192,11 @@ export interface DecisionJudgeAnswer {
   requestedByOwner?: boolean | undefined;
   /** That work is more than a small task, or a matter of the owner's taste. */
   substantial?: boolean | undefined;
+  /**
+   * Fork (FORK.md 1.56): the question is WHAT to do, not how: which task he wants, what he
+   * meant, what to work on, when nothing he said tells it. Always his (resolveDecision, 3a).
+   */
+  picksTask?: boolean | undefined;
 }
 export type DecisionJudgeFailure = "off" | "timeout" | "error" | "invalid";
 
@@ -387,6 +392,11 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   "  should be, or what is true about him, with nothing given that tells it, is an owner_fact. A",
   "  preference the agent can reasonably infer from the task or the standing decisions is not.",
   "If the question bundles several things and any part raises a flag, set that flag.",
+  "picks_task: true when the question is WHAT to do rather than how: which of different jobs he",
+  "wants done, what he meant, what the agent should work on, when his request (or no request)",
+  "does not say. The agent decides HOW to do the task it was given (method, order, the next step",
+  "of that task), never WHAT the task is. Also true when the choice would start work nobody",
+  "asked for, such as messaging another agent, a person or a system the task does not call for.",
   "",
   "approves_work: true when the question asks the owner to approve, confirm, sign off or choose",
   "the plan, concept, brief, outline or overall direction of a piece of work AS A WHOLE, before",
@@ -452,7 +462,7 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   "",
   "Answer with ONE JSON object and nothing else:",
   '{"class":"...","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},',
-  '"approves_work":false,"substantial":false,"requested_by_owner":false,',
+  '"picks_task":false,"approves_work":false,"substantial":false,"requested_by_owner":false,',
   '"covered_by":null,"choice":"...","reason":"...","cost_of_delay":"low","blocked":"","confidence":0.0}',
 ].join("\n");
 
@@ -521,6 +531,7 @@ export function parseDecisionJudgeAnswer(raw: unknown): DecisionJudgeAnswer | un
     approvesWork: record.approves_work === true,
     substantial: record.approves_work === true && record.substantial === true,
     requestedByOwner: record.requested_by_owner === true,
+    picksTask: record.picks_task === true,
   };
 }
 
@@ -531,6 +542,7 @@ export type DecisionBasis =
   | "flag"
   | "structural"
   | "owner_brief"
+  | "task_choice"
   | "low_confidence"
   | "no_choice"
   | "limit"
@@ -605,6 +617,7 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
  *   1. the platform knows the action is the owner's (structural) -> must_ask;
  *   2. no verdict -> must_ask (nothing is known about the action, so nothing is decided for him);
  *   3. any owner fact (money, outward, account, irreversible, only he knows) -> must_ask;
+ *   3a. the question is which task to do / what he meant, not how (`picksTask`, 1.56) -> must_ask;
  *   3b. the approval of a plan or concept for a piece of work as a whole is the owner's when the
  *      brief gate rated the work `owner_brief`, or when nobody sized it and the judge reads it
  *      as substantial or taste-bound and his own request did not already ask for exactly it
@@ -632,6 +645,8 @@ export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
   };
   if (input.structuralOwnerOnly) return ask("structural", base);
   if (anyOwnerFlag(judged.flags)) return ask("flag", base);
+  // Fork (FORK.md 1.56): the agent decides how to do what it was asked, never what to do.
+  if (judged.picksTask) return ask("task_choice", base);
   const row = policy[judged.class];
   const covered =
     judged.coveredBy && (input.knownCoverKeys ?? []).includes(judged.coveredBy)

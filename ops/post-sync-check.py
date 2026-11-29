@@ -287,7 +287,10 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("BRIEF_WAITS_OWNER_BUILD_NOTE", 2), ("isBrandKit(", 1),
             ("otherTasksMessageIds(", 2), ("ASKED_ON_A_CARD", 1),
             ("GENERAL_WORKSTREAM_TITLE", 2), ("PARK_NOTICE_WINDOW_MS", 1),
-            ("judgeResultTimedOut(", 2)]
+            ("judgeResultTimedOut(", 2),
+            # live fixes 1129e (1.56): WHAT to do is his (picks_task), the repeat check counts only
+            # runs after its own message
+            ("picks_task", 1), ("task_choice", 1)]
 results = []
 
 
@@ -392,9 +395,12 @@ def live_queue_test():
         job = lambda lane, word: f"lane '{lane}', message 'Check job {word} for the {lane} lane: run the shell command sleep 20 && echo {word}-done, then reply done'"
         msg = (f"Call message_bot four times in this order, each with bot_id {w}. (1) {job('indeed','ONE')}. (2) {job('indeed','TWO')}. "
                f"(3) {job('himalayas','THREE')}. (4) exactly the same arguments as call 1. Then say in one sentence what each call returned.")
+        # 1.56: count only the runs the test message caused; an agent may act on its own intro before it
+        # (live 1129e D14), which says nothing about the repeat guard.
+        t0 = psql("select (now() at time zone 'UTC')::timestamp(3)")
         rpc.call("threads/send", {"botId": s, "text": msg, "clientNonce": "chk-" + tag})
         q = lambda: [r.split("|") for r in psql(
-            f"select coalesce(lane,'-'), extract(epoch from \"startedAt\"), extract(epoch from \"updatedAt\"), status from runs where \"botId\"='{w}' and trigger='bot_message' order by \"createdAt\"").splitlines()]
+            f"select coalesce(lane,'-'), extract(epoch from \"startedAt\"), extract(epoch from \"updatedAt\"), status from runs where \"botId\"='{w}' and trigger='bot_message' and \"createdAt\" >= '{t0}' order by \"createdAt\"").splitlines()]
         deadline = time.time() + 360
         time.sleep(60)
         rows = q()

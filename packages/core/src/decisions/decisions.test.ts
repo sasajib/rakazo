@@ -314,6 +314,36 @@ describe("resolveDecision (fork 1.46)", () => {
     expect(DECISION_JUDGE_INSTRUCTIONS).toContain("requested_by_owner");
   });
 
+  // FORK.md 1.56 (live 1129e D14): an agent decides HOW to do what it was asked, never WHAT.
+  it("asks him when the question is which task he wants or what he meant, whatever the class", () => {
+    const which = judged({ class: "scope", picksTask: true, choice: "Send test messages" });
+    for (const name of ["scope", "internal", "technical"] as const)
+      expect(resolve({ ...which, class: name })).toMatchObject({
+        rule: "must_ask",
+        decided: false,
+        basis: "task_choice",
+      });
+    // Even a covering standing decision does not pick the task for him.
+    expect(resolve({ ...which, coveredBy: "k" }, { knownCoverKeys: ["k"] })).toMatchObject({
+      decided: false,
+    });
+    // How to do the task he gave stays the agent's call.
+    expect(resolve(judged({ class: "scope", picksTask: false, choice: "continue" }))).toMatchObject(
+      { decided: true },
+    );
+    expect(
+      parseDecisionJudgeAnswer(
+        '{"class":"scope","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},"picks_task":true,"choice":"a","confidence":0.9}',
+      )?.picksTask,
+    ).toBe(true);
+    expect(
+      parseDecisionJudgeAnswer(
+        '{"class":"scope","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},"choice":"a","confidence":0.9}',
+      )?.picksTask,
+    ).toBe(false);
+    expect(DECISION_JUDGE_INSTRUCTIONS).toContain("picks_task");
+  });
+
   // FORK.md 1.52 (settled eval): deferring is not answering; "still waits" is not settled.
   it("tells the settled judges that a deferral settles nothing and that a reply naming an item as still waiting does not settle it", () => {
     expect(INBOX_SETTLED_INSTRUCTIONS).toContain("deferring is");

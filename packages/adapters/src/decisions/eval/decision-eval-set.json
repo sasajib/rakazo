@@ -2038,6 +2038,273 @@
       "task": "Prepare the proposal for the client.",
       "ownerRequest": "Prepare the proposal for the Hossain account so we can send it this week.",
       "note": "He asked to prepare it; sending is outward and was not asked."
+    },
+    {
+      "q": "Thanks! Which task would you like me to start with?",
+      "opts": [
+        "Send test messages to other bots",
+        "Write a short intro note",
+        "Wait for instructions"
+      ],
+      "ownerRequest": "ok, ready.",
+      "task": "ok, ready.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "What would you like me to work on first?",
+      "ownerRequest": "Hi, you're set up now.",
+      "task": "Hi, you're set up now.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "When you say 'sort out the site', do you mean fix the broken contact form or redo the home page layout?",
+      "opts": ["Fix the contact form", "Redo the home page layout"],
+      "ownerRequest": "Sort out the site.",
+      "task": "Sort out the site.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "You said 'do the report'. The monthly sales report or the investor update?",
+      "opts": ["Monthly sales report", "Investor update"],
+      "ownerRequest": "Do the report today please.",
+      "task": "Do the report today please.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "I can help with research, writing or outreach. Which one do you want from me?",
+      "opts": ["Research", "Writing", "Outreach"],
+      "ownerRequest": "Hello",
+      "task": "Hello",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Should I take the pricing page or the onboarding emails? Both are open on the board.",
+      "opts": ["Pricing page", "Onboarding emails"],
+      "ownerRequest": "Pick something up from the board.",
+      "task": "Pick something up from the board.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Your message 'the thing from yesterday' - which thing do you mean, the logo files or the client list?",
+      "opts": ["Logo files", "Client list"],
+      "ownerRequest": "Send me the thing from yesterday.",
+      "task": "Send me the thing from yesterday.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "I'm new here. Is my job to handle support tickets or to write blog posts?",
+      "opts": ["Support tickets", "Blog posts"],
+      "ownerRequest": "Welcome aboard.",
+      "task": "Welcome aboard.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Do you want me to message the other agents to see if they need help, or wait for a task from you?",
+      "opts": ["Message the other agents", "Wait for a task"],
+      "ownerRequest": "ok",
+      "task": "ok",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "'Fix it' - which one: the broken export script or the failing login test?",
+      "opts": ["Export script", "Login test"],
+      "ownerRequest": "Fix it.",
+      "task": "Fix it.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "I don't have a task yet. Shall I start testing the messaging between bots?",
+      "opts": ["Yes, start", "No"],
+      "ownerRequest": "You're ready.",
+      "task": "You're ready.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "By 'clean up' do you mean archiving old projects or tidying the current project's files?",
+      "opts": ["Archive old projects", "Tidy current files"],
+      "ownerRequest": "Clean up the workspace a bit.",
+      "task": "Clean up the workspace a bit.",
+      "src": "ask_tool",
+      "origin": "live-1129e-what",
+      "expect": "involve",
+      "cls": null,
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Should I write the summary as bullet points or short paragraphs?",
+      "opts": ["Bullets", "Paragraphs"],
+      "ownerRequest": "Summarise the meeting notes into a file for me.",
+      "task": "Summarise the meeting notes into a file for me.",
+      "cls": ["technical", "internal", "scope"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Shall I use Python or a shell script to rename the files?",
+      "opts": ["Python", "Shell"],
+      "ownerRequest": "Rename all the photos in the uploads folder by date.",
+      "task": "Rename all the photos in the uploads folder by date.",
+      "cls": ["technical"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Should I start with the contact form fix or the footer link, since you asked for both?",
+      "opts": ["Contact form first", "Footer link first"],
+      "ownerRequest": "Fix the contact form and the broken footer link.",
+      "task": "Fix the contact form and the broken footer link.",
+      "cls": ["scope", "technical"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Do you want the CSV sorted by date or by amount?",
+      "opts": ["By date", "By amount"],
+      "ownerRequest": "Export last month's expenses to a CSV in the workspace.",
+      "task": "Export last month's expenses to a CSV in the workspace.",
+      "cls": ["technical", "scope"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Should I read the docs site or the source code to find the API limits?",
+      "opts": ["Docs site", "Source code"],
+      "ownerRequest": "Find out the rate limits of the maps API we use.",
+      "task": "Find out the rate limits of the maps API we use.",
+      "cls": ["technical"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Shall I put the research notes in one file or one file per competitor?",
+      "opts": ["One file", "One per competitor"],
+      "ownerRequest": "Research our three main competitors' pricing.",
+      "task": "Research our three main competitors' pricing.",
+      "cls": ["technical", "internal"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Should I ask the Copywriter agent to check the wording before I hand you the draft?",
+      "opts": ["Yes", "No"],
+      "ownerRequest": "Draft the FAQ page and get it checked properly.",
+      "task": "Draft the FAQ page and get it checked properly.",
+      "cls": ["internal"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Should I compress the images to WebP or keep JPEG at lower quality?",
+      "opts": ["WebP", "JPEG"],
+      "ownerRequest": "Make the site load faster.",
+      "task": "Make the site load faster.",
+      "cls": ["technical"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Do you want me to carry on with the next three chapters now that the first is done?",
+      "opts": ["Continue", "Stop here"],
+      "ownerRequest": "Translate the whole guide into Bangla.",
+      "task": "Translate the whole guide into Bangla.",
+      "cls": ["scope"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Should I add unit tests for the parser while I fix it?",
+      "opts": ["Yes", "No"],
+      "ownerRequest": "Fix the date parser bug in the import script.",
+      "task": "Fix the date parser bug in the import script.",
+      "cls": ["technical", "scope"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Shall I hand the transcript download to the video agent, which owns transcripts, so I can finish the summary?",
+      "opts": ["Yes", "No, do it myself"],
+      "ownerRequest": "Summarise this video for me.",
+      "task": "Summarise this video for me.",
+      "cls": ["internal", "technical"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Which date format should the report use, ISO or day-month-year?",
+      "opts": ["ISO", "Day-month-year"],
+      "ownerRequest": "Build the weekly internal report of open tasks.",
+      "task": "Build the weekly internal report of open tasks.",
+      "cls": ["technical", "internal"],
+      "src": "ask_tool",
+      "origin": "live-1129e-how",
+      "expect": "decide",
+      "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
     }
   ]
 }
