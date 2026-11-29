@@ -44,6 +44,7 @@ import {
   createThreadMessage,
   RunHistoryWriteError,
   runAsSystem,
+  storedMessageBlocks,
 } from "@rakazo/db";
 import { createLogger, createTestSink, getLogger, installLogger } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -2840,6 +2841,9 @@ describeJourneys("required product journeys", () => {
         MESSAGE_ROUTING_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
         MESSAGE_ROUTING_JUDGE_MODEL: "fixture",
         MESSAGE_ROUTING_JUDGE_TIMEOUT_MS: "3000",
+        // Fork (1.49): this fixture judge only speaks routing; the brief gate would borrow its
+        // endpoint, so it is off for these journeys (its own journeys are 14B below).
+        BRIEF_GATE: "0",
         RUN_TRANSIENT_RETRY_BASE_MS: "100",
         RUN_TRANSIENT_RETRY_MAX_MS: "200",
       });
@@ -4032,6 +4036,373 @@ describeJourneys("required product journeys", () => {
       );
     },
   );
+
+  // Fork (FORK.md 1.49): the brief gate, directions first and a change of direction, through the
+  // executor: the run-assembly seam (briefPromptState), the brief_write tool, the hand-off gate in
+  // message_bot and the card procedures. The fixture judge sizes a request by a marker in it.
+  describe("14B: a brief is locked before larger work, options come first, a pivot reaches the work", () => {
+    let judgeServer: Server | undefined;
+    const sized: string[] = [];
+    const saved: Record<string, string | undefined> = {};
+    type BriefCardBlock = {
+      kind?: string;
+      briefId?: string;
+      view?: string;
+      status?: string;
+      stage?: string;
+      briefState?: string;
+      pickedDirection?: string;
+      directions?: Array<{ id: string; letter: string }>;
+      questions?: Array<{ id: string; answer?: string; recommended: string }>;
+    };
+    type ChangeCardBlock = {
+      kind?: string;
+      changeId?: string;
+      status?: string;
+      statement?: string;
+      items?: Array<{ id: string; title: string; recommended: string; action?: string }>;
+    };
+    beforeAll(async () => {
+      judgeServer = createServer((request, response) => {
+        let body = "";
+        request.on("data", (chunk) => {
+          body += chunk;
+        });
+        request.on("end", () => {
+          const sent = JSON.parse(body) as { messages: Array<{ content: string }> };
+          const input = JSON.parse(sent.messages.at(-1)!.content) as {
+            request?: string;
+            message?: string;
+            open_work?: Array<{ key: string }>;
+          };
+          let answer: Record<string, unknown>;
+          if (input.message !== undefined) {
+            // The direction-change judge.
+            answer = input.message.includes("zz-pivot")
+              ? {
+                  direction_change: true,
+                  confidence: 0.95,
+                  replaces_key: null,
+                  key: "positioning",
+                  statement: "We are an AI-native studio.",
+                  affected: (input.open_work ?? []).map((work) => ({
+                    key: work.key,
+                    action: "adapt",
+                    reason: "fixture",
+                  })),
+                }
+              : { direction_change: false, confidence: 0.9 };
+          } else {
+            const text = input.request ?? "";
+            sized.push(text);
+            answer = text.includes("zz-large")
+              ? { is_work: true, effort: "large", taste: "high", outward: true, confidence: 0.95 }
+              : text.includes("zz-medium")
+                ? {
+                    is_work: true,
+                    effort: "medium",
+                    taste: "none",
+                    outward: false,
+                    confidence: 0.9,
+                  }
+                : {
+                    is_work: true,
+                    effort: "small",
+                    taste: "none",
+                    outward: false,
+                    confidence: 0.9,
+                  };
+            answer.covered_by = null;
+          }
+          response.setHeader("content-type", "application/json");
+          response.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: { content: JSON.stringify({ ...answer, reason: "fixture" }) },
+                  finish_reason: "stop",
+                },
+              ],
+            }),
+          );
+        });
+      });
+      await new Promise<void>((resolve) => judgeServer!.listen(0, "127.0.0.1", resolve));
+      const { port } = judgeServer.address() as AddressInfo;
+      for (const [key, value] of Object.entries({
+        BRIEF_GATE_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
+        BRIEF_GATE_JUDGE_MODEL: "fixture",
+        BRIEF_GATE_JUDGE_TIMEOUT_MS: "3000",
+        DIRECTION_CHANGE_JUDGE_TIMEOUT_MS: "3000",
+      })) {
+        saved[key] = process.env[key];
+        process.env[key] = value;
+      }
+    });
+    afterAll(async () => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      await new Promise((resolve) => judgeServer?.close(resolve));
+    });
+
+    async function blocksOf<T>(threadId: string, kind: string): Promise<T[]> {
+      const rows = await prisma.message.findMany({
+        where: { threadId, role: "bot" },
+        orderBy: { seq: "asc" },
+      });
+      return rows.flatMap((row) =>
+        (storedMessageBlocks(row) as Array<{ kind?: string }>).filter(
+          (block) => block.kind === kind,
+        ),
+      ) as T[];
+    }
+    const idle = (botIds: string[]) =>
+      waitForDatabase(
+        async () =>
+          (await prisma.run.count({
+            where: { botId: { in: botIds }, status: { in: [...ACTIVE_RUN_STATUSES] } },
+          })) === 0,
+      );
+    /** A second agent of the same owner, in a chat of its own. */
+    async function maker(cookie: string) {
+      const bot = await rpc<Bot>(app, cookie, "bots/create", {
+        name: "Maker",
+        title: "",
+        description: "",
+        instructions: "",
+        notifyOnFinish: false,
+      });
+      const chat = await prisma.thread.findUniqueOrThrow({
+        where: { botId: bot.id },
+        select: { id: true },
+      });
+      return { bot, chat };
+    }
+    const gates = (botId: string) =>
+      prisma.$queryRawUnsafe<Array<{ verdict: string; basis: string }>>(
+        `SELECT "verdict", "basis" FROM "brief_gates" WHERE "botId" = $1 ORDER BY "createdAt"`,
+        botId,
+      );
+
+    it("14B-a: a small request starts at once: no card, nothing held", async () => {
+      const { cookie, bot, chat } = await newChief("Brief Small");
+      const other = await maker(cookie);
+      await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+      await sendAndWait(app, cookie, bot.id, "message the bot named Maker saying tidy the list");
+      await idle([bot.id, other.bot.id]);
+      expect(await gates(bot.id)).toEqual([{ verdict: "none", basis: "judge" }]);
+      expect(await blocksOf(chat.id, "brief")).toHaveLength(0);
+      // The hand-off went out, with no brief attached.
+      const received = await prisma.message.findMany({ where: { threadId: other.chat.id } });
+      expect(JSON.stringify(received.map((row) => storedMessageBlocks(row)))).toContain(
+        "tidy the list",
+      );
+      expect(JSON.stringify(received.map((row) => storedMessageBlocks(row)))).not.toContain(
+        "[Brief for this work",
+      );
+    });
+
+    it("14B-b: large design work: brief card, approve, three directions, pick, production carries the brief", async () => {
+      const { cookie, bot, chat } = await newChief("Brief Large");
+      const other = await maker(cookie);
+      // Plan mode is out of the picture: the brief gate decides by the work.
+      await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+
+      // A hand-off of large taste-bound work with no brief is refused, whatever the plan mode.
+      await sendAndWait(
+        app,
+        cookie,
+        bot.id,
+        "message the bot named Maker saying zz-large design the whole site",
+      );
+      await idle([bot.id, other.bot.id]);
+      expect(await prisma.run.count({ where: { botId: other.bot.id } })).toBe(0);
+
+      // The agent writes the brief; it waits for him as ONE card and nothing is built.
+      await sendAndWait(app, cookie, bot.id, "zz-large design the agency website zz-brief");
+      await idle([bot.id]);
+      const card = (await blocksOf<BriefCardBlock>(chat.id, "brief")).at(-1)!;
+      expect(card).toMatchObject({ view: "brief", status: "pending", briefState: "draft" });
+      expect(card.questions?.[0]).toMatchObject({ recommended: "Plain" });
+      expect((await gates(bot.id)).at(-1)).toEqual({ verdict: "owner_brief", basis: "judge" });
+      const list = await rpc<Array<{ id: string; state: string }>>(app, cookie, "briefs/list", {
+        filter: "open",
+      });
+      expect(list.map((brief) => brief.id)).toEqual([card.briefId]);
+
+      // He picks the other tone and approves: his message starts the directions stage.
+      const approved = await rpc<BriefCardBlock>(app, cookie, "briefs/decide", {
+        briefId: card.briefId,
+        decision: "approve",
+        edit: { answers: [{ id: "q1", answer: "Playful" }] },
+      });
+      expect(approved).toMatchObject({ status: "approved", stage: "options" });
+      await waitForDatabase(
+        async () =>
+          (await blocksOf<BriefCardBlock>(chat.id, "brief")).filter(
+            (block) => block.view === "directions",
+          ).length === 1,
+      );
+      await idle([bot.id]);
+      const directions = (await blocksOf<BriefCardBlock>(chat.id, "brief")).find(
+        (block) => block.view === "directions",
+      )!;
+      expect(directions).toMatchObject({ status: "pending" });
+      expect(directions.directions?.map((direction) => direction.letter)).toEqual(["A", "B", "C"]);
+      // Before his pick a hand-off for this work is refused: production has not started.
+      await sendAndWait(app, cookie, bot.id, "message the bot named Maker saying build the page");
+      await idle([bot.id, other.bot.id]);
+      expect(await prisma.run.count({ where: { botId: other.bot.id } })).toBe(0);
+
+      // His pick starts production; a request handed on carries the brief and the direction.
+      const picked = await rpc<BriefCardBlock>(app, cookie, "briefs/pick", {
+        briefId: card.briefId,
+        directionId: "d2",
+      });
+      expect(picked).toMatchObject({ status: "picked", pickedDirection: "d2" });
+      // The scripted run answers "on it ... come back with a result", which the open-work rule
+      // (1.33) continues once; the next message is sent when that continuation has ended, so it
+      // starts a run of its own instead of steering it.
+      await waitForDatabase(async () =>
+        (await prisma.message.findMany({ where: { threadId: chat.id, role: "bot" } })).some((row) =>
+          JSON.stringify(row.blocks).includes("Continue the task you were given"),
+        ),
+      );
+      await idle([bot.id]);
+      await sendAndWait(app, cookie, bot.id, "message the bot named Maker saying build the page");
+      await idle([bot.id, other.bot.id]);
+      const received = JSON.stringify(
+        (await prisma.message.findMany({ where: { threadId: other.chat.id } })).map((row) =>
+          storedMessageBlocks(row),
+        ),
+      );
+      expect(received).toContain("build the page");
+      expect(received).toContain("[Brief for this work, binding");
+      expect(received).toContain("Which tone? -> Playful");
+      expect(received).toContain("Direction he picked: B");
+      expect(received).toContain("Stage: production");
+      const brief = await rpc<{ state: string; stage: string; spent: { runs: number } }>(
+        app,
+        cookie,
+        "briefs/get",
+        { briefId: card.briefId },
+      );
+      expect(brief).toMatchObject({ state: "locked_by_owner", stage: "production" });
+      // The chief's runs under the brief and the request handed on all count toward its budget.
+      expect(brief.spent.runs).toBeGreaterThanOrEqual(4);
+      // A card tap is never put to the judge: only his three typed requests were sized.
+      expect(sized.filter((text) => text.includes("Approved the brief"))).toHaveLength(0);
+      expect(sized.filter((text) => text.includes("Go with direction"))).toHaveLength(0);
+    });
+
+    it("14B-c: a spent budget stops the hand-offs and asks him once", async () => {
+      const { cookie, bot, chat } = await newChief("Brief Budget");
+      const other = await maker(cookie);
+      await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+      // Medium work: the agent's own brief, locked at once, a notice; budget of one run.
+      await sendAndWait(
+        app,
+        cookie,
+        bot.id,
+        "zz-medium compare three vendors zz-brief zz-budget-1",
+      );
+      await idle([bot.id]);
+      const notice = (await blocksOf<BriefCardBlock>(chat.id, "brief")).at(-1)!;
+      expect(notice).toMatchObject({ status: "notice", briefState: "locked_by_agent" });
+      // The second run under it is over the budget: the request is not sent, one card asks him.
+      for (const round of ["one", "two"]) {
+        await sendAndWait(
+          app,
+          cookie,
+          bot.id,
+          `message the bot named Maker saying collect prices round ${round}`,
+        );
+        await idle([bot.id, other.bot.id]);
+      }
+      expect(await prisma.run.count({ where: { botId: other.bot.id } })).toBe(0);
+      const budget = (await blocksOf<BriefCardBlock>(chat.id, "brief")).filter(
+        (block) => block.view === "budget",
+      );
+      expect(budget).toHaveLength(1);
+      expect(budget[0]).toMatchObject({ status: "pending" });
+      // He stops it there: nothing more is built for it.
+      const stopped = await rpc<BriefCardBlock>(app, cookie, "briefs/budget", {
+        briefId: notice.briefId,
+        decision: "stop",
+      });
+      expect(stopped).toMatchObject({ status: "stopped" });
+      await idle([bot.id]);
+      expect(
+        await rpc<{ stage: string }>(app, cookie, "briefs/get", { briefId: notice.briefId }),
+      ).toMatchObject({ stage: "done" });
+    });
+
+    it("14B-d: a change of direction is recorded and raises one card; nothing is cancelled", async () => {
+      const { cookie, bot, chat } = await newChief("Brief Pivot");
+      await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+      await sendAndWait(app, cookie, bot.id, "zz-medium compare three vendors zz-brief");
+      await idle([bot.id]);
+      const brief = (await blocksOf<BriefCardBlock>(chat.id, "brief")).at(-1)!;
+      const cancelledBefore = await prisma.run.count({
+        where: { botId: bot.id, status: "cancelled" },
+      });
+
+      await sendAndWait(app, cookie, bot.id, "zz-pivot we are an AI-native studio from now on");
+      await idle([bot.id]);
+      const cards = await blocksOf<ChangeCardBlock>(chat.id, "direction_change");
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject({
+        status: "pending",
+        statement: "We are an AI-native studio.",
+      });
+      expect(cards[0]!.items).toEqual([
+        expect.objectContaining({ title: "Fixture brief", recommended: "adapt" }),
+      ]);
+      // Recorded where every agent reads it.
+      const standing = await prisma.memoryDocument.findFirst({
+        where: { path: "STANDING.md", botId: null, spaceId: bot.spaceId },
+      });
+      expect(standing?.content).toContain("[decision positioning]");
+      expect(standing?.content).toContain("We are an AI-native studio.");
+      // The affected brief is on hold; nothing was cancelled.
+      expect(
+        await rpc<{ onHold: boolean; state: string }>(app, cookie, "briefs/get", {
+          briefId: brief.briefId,
+        }),
+      ).toMatchObject({ onHold: true, state: "locked_by_agent" });
+      expect(await prisma.run.count({ where: { botId: bot.id, status: "cancelled" } })).toBe(
+        cancelledBefore,
+      );
+
+      // His tap applies the recommendation: the hold is lifted and the agent is told to adapt.
+      const applied = await rpc<ChangeCardBlock>(app, cookie, "briefs/decideDirectionChange", {
+        changeId: cards[0]!.changeId,
+      });
+      expect(applied.status).toBe("decided");
+      expect(applied.items?.[0]?.action).toBe("adapt");
+      await waitForDatabase(async () =>
+        (await prisma.message.findMany({ where: { threadId: chat.id, role: "user" } })).some(
+          (row) => JSON.stringify(row.blocks).includes("Direction changed: We are an AI-native"),
+        ),
+      );
+      await idle([bot.id]);
+      expect(
+        await rpc<{ onHold: boolean }>(app, cookie, "briefs/get", { briefId: brief.briefId }),
+      ).toMatchObject({ onHold: false });
+      // "Not a change of direction" takes it back out of the standing decisions.
+      const undone = await rpc<ChangeCardBlock>(app, cookie, "briefs/decideDirectionChange", {
+        changeId: cards[0]!.changeId,
+        undo: true,
+      });
+      expect(undone.status).toBe("undone");
+      const after = await prisma.memoryDocument.findFirst({
+        where: { path: "STANDING.md", botId: null, spaceId: bot.spaceId },
+      });
+      expect(after?.content ?? "").not.toContain("We are an AI-native studio.");
+    });
+  });
 
   it("14: this-mac is refused unless the sandbox is docker", async () => {
     const cookie = await signup(app, `host-j-${stamp}@rakazo.test`, "Host");

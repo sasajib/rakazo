@@ -43,6 +43,7 @@ import {
   resolveAutoReviewChecker,
 } from "../../approvals/auto-review.js";
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
+import { briefToolHold } from "../../briefs/briefs.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
 import { findConnectedModelCredential } from "../../models/model-selection.js";
 import { paidRequestEffect } from "../../payments/paid-request.js";
@@ -315,6 +316,27 @@ export async function gateToolCall(
       ));
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
   const gated = requiresApprovalByDefault || reviewOnly;
+  // Fork (FORK.md 1.49): work under a brief whose budget is spent stops and reports, and work a
+  // change of direction touches holds its expensive and outward steps until the owner chooses.
+  const briefHold = await briefToolHold(
+    { prisma: deps.prisma, events: deps.events },
+    {
+      id: run.id,
+      spaceId: run.spaceId,
+      threadId: run.threadId,
+      botId: run.botId,
+      userId: run.userId,
+      trigger: run.trigger,
+      sourceMessageId: run.sourceMessageId ?? null,
+      delegatedFromRunId: run.delegatedFromRunId ?? null,
+    },
+    name,
+    { consequential: requiresApprovalByDefault, args },
+  );
+  if (briefHold) {
+    await auditToolCall(ctx, name, "denied", { reason: "brief_hold" });
+    return { result: refusal("brief_hold", briefHold) };
+  }
   // In Ask and Auto these ask a person every time, whatever started the run.
   const mandatoryInAnyRun = paying || unattendedWatch || toolRequiresExplicitApproval(name);
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked

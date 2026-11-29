@@ -11,6 +11,12 @@ import {
 import { bestEffort } from "@rakazo/logging";
 import { loadBotGroupDirectory } from "../../bots/group-handoff.js";
 import { parsePlaybook } from "../../bots/teaching-session.js";
+import {
+  briefInstruction,
+  briefPromptState,
+  detectDirectionChange,
+  standingAccess,
+} from "../../briefs/index.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
 import { planInstruction, planPromptState } from "../../plans/plans.js";
 import { routineEnded } from "../../routines/routine-end.js";
@@ -349,6 +355,40 @@ export async function buildTurnPrompt(
           },
           { ownerStartedRun, events: deps.events },
         );
+  // Fork (FORK.md 1.49): the brief gate. For a run the owner started, his message is sized (does
+  // this work need a brief, and whose) and read for a change of direction; the run is bound to the
+  // brief it works under. Zero prompt bytes when neither applies.
+  const briefRun = {
+    id: run.id,
+    spaceId: run.spaceId,
+    threadId: run.threadId,
+    botId: run.botId,
+    userId: run.userId,
+    trigger: run.trigger,
+    sourceMessageId: run.sourceMessageId ?? null,
+    delegatedFromRunId: run.delegatedFromRunId ?? null,
+  };
+  const briefStanding = standingAccess(deps.memory, ctx.context, {
+    runId: run.id,
+    threadId: run.threadId,
+  });
+  const briefState =
+    nonOwnerChatRun || ownerComputerRoutine || callEndRun
+      ? undefined
+      : await briefPromptState({ prisma: deps.prisma, events: deps.events }, briefRun, {
+          ownerStartedRun,
+          voiceCall: Boolean(voiceCall),
+          botName: ctx.bot.name,
+          standing: briefStanding,
+          // Only his own words in his own chat can change a standing direction (as standing_set).
+          directionChange: ctx.source.myChatsAllowed
+            ? (input) =>
+                detectDirectionChange({ prisma: deps.prisma, events: deps.events }, briefRun, {
+                  ...input,
+                  standing: briefStanding,
+                })
+            : undefined,
+        });
   // Fork (FORK.md 1.42/1.43): the task this run serves, beside the chat's other tasks in flight
   // and their progress, and the answers other runs already gave here (talk runs too). Fork (1.43b):
   // kept apart too, so the turn's later blocks (resume, steering) are compared with it.
@@ -363,6 +403,7 @@ export async function buildTurnPrompt(
         ? undefined
         : skillLearningInstruction(skillLearning, task.prompt),
       planInstruction(planState),
+      briefInstruction(briefState),
       chatProgressLine,
     ]
       .filter(Boolean)

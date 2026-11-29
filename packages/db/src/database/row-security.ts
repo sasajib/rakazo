@@ -218,6 +218,10 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "agent_plans",
   "plan_settings",
   "plan_trust",
+  // Brief lock (fork 1.49): raw-SQL tables, listed by table name.
+  "briefs",
+  "brief_gates",
+  "direction_changes",
   // Space-pinned skills (fork 1.32): raw-SQL table, listed by table name.
   "space_pinned_skills",
   // Knowledge vault index (fork 1.44): raw-SQL tables, listed by table name.

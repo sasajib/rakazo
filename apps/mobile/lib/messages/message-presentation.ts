@@ -22,7 +22,10 @@ export function messageHasInlineControls(blocks: readonly MessageBlock[]): boole
       block.kind === "app_connect" ||
       block.kind === "mcp_approval" ||
       block.kind === "tool_question" ||
-      block.kind === "import_setup",
+      block.kind === "import_setup" ||
+      // Fork (1.49): brief and direction-change cards.
+      block.kind === "brief" ||
+      block.kind === "direction_change",
   );
 }
 
@@ -69,6 +72,10 @@ export function splitMessageBlocks(
 export function hasMessageSenderContent(blocks: readonly MessageBlock[]): boolean {
   if (blocks.some((block) => block.kind === "ask") || isCenteredAgentEvent(blocks)) return false;
   if (blocks.every((block) => block.kind === "app_connect" || block.kind === "mcp_approval")) {
+    return false;
+  }
+  // Fork (1.49): a brief or direction-change card stands alone, without a sender line.
+  if (blocks.every((block) => block.kind === "brief" || block.kind === "direction_change")) {
     return false;
   }
   return messagePresentationSegments(blocks).length > 0;

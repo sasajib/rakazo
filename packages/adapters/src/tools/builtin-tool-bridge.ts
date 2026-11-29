@@ -79,6 +79,8 @@ export const CORE_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "bot_skills",
   // Fork: plan confirmation; a bot that cannot find it would delegate unconfirmed (and be refused).
   "plan_propose",
+  // Fork (1.49): the brief gate tells a run to write a brief; a bot that had to find the tool first would build without one.
+  "brief_write",
   // Background shell jobs (fork): a bot told its job id must be able to follow or stop it without find_tool.
   "job_list",
   "job_status",

@@ -16,6 +16,14 @@ import {
 } from "../../bots/agent-connections.js";
 import { handoffToGroupBot } from "../../bots/group-handoff.js";
 import { findPostableGroup, postToGroup } from "../../bots/group-post.js";
+import {
+  briefGateForHandoff,
+  lockedBriefCoversPlanNotice,
+  recordBriefRun,
+  withBriefAttached,
+  writeBrandKitNote,
+  writeBrief,
+} from "../../briefs/index.js";
 import { CALL_END_NOT_ASKED, callEndRequested } from "../../calls/call-end-intent.js";
 import { endCallFromTool, requestUserCall } from "../../calls/call-request.js";
 import {
@@ -213,6 +221,21 @@ async function sharedFiles(
  * Checked before any file is read or copied: shared paths are added to the message, so a blank
  * one must be caught first, and an oversized one would leave copies behind for nothing.
  */
+/** Fork (1.49): the run as the brief gate reads it. */
+function briefRunOf(ctx: RunContext) {
+  const { run } = ctx;
+  return {
+    id: run.id,
+    spaceId: run.spaceId,
+    threadId: run.threadId,
+    botId: run.botId,
+    userId: run.userId,
+    trigger: run.trigger,
+    sourceMessageId: run.sourceMessageId ?? null,
+    delegatedFromRunId: run.delegatedFromRunId ?? null,
+  };
+}
+
 function messageError(ctx: RunContext, message: unknown): string | undefined {
   const text = redactSecrets(String(message ?? ""), ctx.secrets).trim();
   if (!text) return "message is required";
@@ -317,6 +340,18 @@ export const messagingTools: ToolHandlers = {
   },
   async run_subagent(ctx, call) {
     const { args } = call;
+    // Fork (FORK.md 1.49): a helper is a hand-off too; it works under the run's brief.
+    const briefGate = await briefGateForHandoff(
+      { prisma: ctx.deps.prisma, events: ctx.deps.events },
+      briefRunOf(ctx),
+      {
+        ownerStartedRun: ctx.source?.ownerStartedRun === true,
+        messagingChannelRun: ctx.source?.messagingChannelRun === true,
+        text: String(args.task ?? ""),
+      },
+    );
+    if (briefGate.refused) return call.finish({ error: briefGate.refused });
+    const helperInstructions = redactSecrets(String(args.instructions ?? "").trim(), ctx.secrets);
     return call.finish(
       await startBackgroundHelper(ctx, {
         name:
@@ -324,7 +359,9 @@ export const messagingTools: ToolHandlers = {
             .trim()
             .slice(0, 80) || "helper",
         task: redactSecrets(String(args.task ?? "").trim(), ctx.secrets),
-        instructions: redactSecrets(String(args.instructions ?? "").trim(), ctx.secrets),
+        instructions: briefGate.attach
+          ? [helperInstructions, briefGate.attach].filter(Boolean).join("\n\n")
+          : helperInstructions,
         modelProvider: String(args.model_provider ?? "").trim(),
         modelId: String(args.model_id ?? "").trim(),
         executionId: call.executionId,
@@ -419,11 +456,36 @@ export const messagingTools: ToolHandlers = {
       ),
     );
   },
+  // Fork (FORK.md 1.49): the brief of a larger piece of work, its cheap directions, its results.
+  async brief_write(ctx, call) {
+    const { deps, run } = ctx;
+    return call.finish(
+      await writeBrief({ prisma: deps.prisma, events: deps.events }, briefRunOf(ctx), call.args, {
+        ownerStartedRun: ctx.source?.ownerStartedRun === true,
+        lease: runLeaseFor(deps, run.id),
+        onBrandKitLocked: (row) => writeBrandKitNote(deps.prisma, row),
+      }),
+    );
+  },
   async message_bot(ctx, call) {
     const { deps, run, bot } = ctx;
     const { args, effectKey } = call;
     const invalid = messageError(ctx, args.message);
     if (invalid) return call.finish({ error: invalid });
+    // Fork (FORK.md 1.49): the brief gate decides by the work, not by the plan mode: no hand-off
+    // before the brief it asked for is locked, none over budget or under a change of direction.
+    const briefGate = await briefGateForHandoff(
+      { prisma: deps.prisma, events: deps.events },
+      briefRunOf(ctx),
+      {
+        ownerStartedRun: ctx.source?.ownerStartedRun === true,
+        messagingChannelRun: ctx.source?.messagingChannelRun === true,
+        intent: args.intent ? String(args.intent) : undefined,
+        text: String(args.message ?? ""),
+        agentName: args.confirm_name ? String(args.confirm_name) : undefined,
+      },
+    );
+    if (briefGate.refused) return call.finish({ ok: false, sent: false, note: briefGate.refused });
     // Fork: an owner-started run delegates only under an approved plan (plans/plans.ts).
     const planGate = await planGateCheck(
       deps.prisma,
@@ -446,6 +508,9 @@ export const messagingTools: ToolHandlers = {
           botId: args.bot_id ? String(args.bot_id) : undefined,
           name: args.confirm_name ? String(args.confirm_name) : undefined,
         },
+        lockedBrief: briefGate.briefId
+          ? (runId) => lockedBriefCoversPlanNotice(deps.prisma, runId)
+          : undefined,
       },
     );
     if (planGate.refused) return call.finish({ ok: false, sent: false, note: planGate.refused });
@@ -467,7 +532,8 @@ export const messagingTools: ToolHandlers = {
           : args.confirm_name
             ? String(args.confirm_name)
             : undefined,
-        message: delivered.message,
+        // Fork (1.49): the locked brief rides with the request.
+        message: withBriefAttached(delivered.message, briefGate),
         intent: args.intent as "request" | "result" | "question" | "status" | "fyi" | undefined,
         deliveryKey: effectKey,
         files: stored.files,
@@ -479,6 +545,8 @@ export const messagingTools: ToolHandlers = {
     if (!sent.ok) return call.finish({ error: sent.error });
     // Fork: the plan now covers this agent, so the owner's next correction needs no new card.
     await recordPlanRecipient(deps.prisma, planGate, sent.botId);
+    // Fork (1.49): the recipient's run counts toward the brief's budget.
+    await recordBriefRun(deps.prisma, briefGate, "requestId" in sent ? sent.requestId : undefined);
     return call.finish({
       ok: true,
       botId: sent.botId,

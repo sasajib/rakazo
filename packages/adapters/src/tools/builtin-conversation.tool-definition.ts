@@ -404,6 +404,46 @@ export const conversationTools: ConnectorTool[] = [
     },
   },
   {
+    // Fork (FORK.md 1.49): brief lock (briefs/briefs.ts).
+    name: "brief_write",
+    // Kept small: the pinned set must fit a 32k window (models/model-context.test.ts).
+    description:
+      "Write the brief of larger work before building it. The result says: locked (carry on) or waiting for the owner on a card (end your turn). With id: revise it, post directions, record results, or pass on his reply.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        title: { type: "string" },
+        kind: { type: "string", enum: ["work", "brand"] },
+        goal: { type: "string" },
+        audience: { type: "string" },
+        must_have: { type: "array", items: { type: "string" } },
+        must_not: { type: "array", items: { type: "string" } },
+        references: { type: "array", items: { type: "string" } },
+        done_when: { type: "array", items: { type: "string" } },
+        budget: { type: "object", description: "{runs, minutes}" },
+        questions: {
+          type: "array",
+          description: "Taste choices: {question, recommended, options[]}",
+          items: { type: "object" },
+        },
+        directions: {
+          type: "array",
+          description: "Cheap, different: {title, summary, differs, file}",
+          items: { type: "object" },
+        },
+        recommended: { type: "string" },
+        results: {
+          type: "array",
+          description: "Against done_when: {point, met, note}",
+          items: { type: "object" },
+        },
+        owner_reply: { type: "string" },
+        owner_pick: { type: "string" },
+      },
+    },
+  },
+  {
     name: "standing_set",
     description:
       "Record or change one of the user's standing orders, shared by every bot. kind `rule` = how to behave; `decision` = something the user settled (a figure, recipient, text, plan). Use ONLY when the user says it in a direct chat or call. The key names the topic (`salary`, `r3-calls`); setting an existing key REPLACES its line, so a change never leaves the old version behind. Empty text removes the entry; omit text to change only tier or links. One short entry, the user's exact values. After saving, relay any review points to the user. With review:true it only checks the list.",

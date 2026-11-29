@@ -6,6 +6,7 @@ import {
   OneTimeCodeTarget,
 } from "../bots/bot-secrets.js";
 import { FEEDBACK_KINDS } from "../bots/builtin-tools.js";
+import { BriefBlockSchema, DirectionChangeBlockSchema } from "../briefs/briefs.js";
 import { Id, ThinkingLevelSchema } from "../ids.js";
 import { AgentImportSetupItemSchema } from "../integrations/agent-import-setup.js";
 import { McpTransportSchema } from "../integrations/mcp.js";
@@ -348,6 +349,10 @@ export const MessageBlock = z.discriminatedUnion("kind", [
   LearnedSkillBlockSchema,
   // Fork: a plan card waiting for the owner's approval (plans.ts).
   PlanBlockSchema,
+  // Fork (1.49): a brief card (approve / pick a direction / budget) and the one card a change
+  // of direction raises (briefs.ts).
+  BriefBlockSchema,
+  DirectionChangeBlockSchema,
   ChartBlock,
   z.object({
     /** Approval card for an agent-created MCP server. The user completes the

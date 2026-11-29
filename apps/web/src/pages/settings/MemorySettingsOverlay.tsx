@@ -23,6 +23,7 @@ import { SETTINGS_CONTENT_WIDTH } from "../../components/settings/SettingsRows";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorCode, errorText } from "../../lib/query/user-error";
 import { SpaceMemorySection } from "../space/KnowledgeSection";
+import { BriefsSection } from "./BriefsSection";
 import { KnowledgeVaultSection } from "./KnowledgeVaultSection";
 
 type MemoryScope = "isolated" | "shared";
@@ -174,6 +175,8 @@ export function MemorySettingsOverlay({
           <SpaceMemorySection />
           {/* Fork (1.44): the owner's knowledge vault; nothing shows without one. */}
           <KnowledgeVaultSection />
+          {/* Fork (1.49): the briefs agreed before larger work, and the brand kit. */}
+          <BriefsSection />
 
           {providers === undefined && providersQuery.isError ? (
             <div role="alert" className="text-body-sm text-destructive">

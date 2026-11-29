@@ -575,6 +575,15 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["plans/decide", { planId: "missing-plan", decision: "approve" }],
       ["plans/trust"],
       ["plans/revokeTrust", { botId: "missing-bot", workflow: "x" }],
+      // Fork (1.49): brief lock.
+      ["briefs/list", {}],
+      ["briefs/get", { briefId: "missing-brief" }],
+      ["briefs/update", { briefId: "missing-brief", edit: {} }],
+      ["briefs/supersede", { briefId: "missing-brief" }],
+      ["briefs/decide", { briefId: "missing-brief", decision: "approve" }],
+      ["briefs/pick", { briefId: "missing-brief", directionId: "d1" }],
+      ["briefs/budget", { briefId: "missing-brief", decision: "stop" }],
+      ["briefs/decideDirectionChange", { changeId: "missing-change" }],
       ["capabilities/list"],
       ["capabilities/sourcePresets"],
       ["capabilities/install", capabilityInput("Unauthenticated")],
@@ -848,6 +857,31 @@ describeWithDatabase("API authorization and resource isolation", () => {
         content: "owner-only-memory",
       },
     });
+    // Fork (1.49): a brief of the owner's agent and a change of direction read from his words.
+    const ownerBriefId = `brief-${ownerBot.id}`;
+    const ownerChangeId = `change-${ownerBot.id}`;
+    const ownerBotThread = await db.thread.findUniqueOrThrow({
+      where: { botId: ownerBot.id },
+      select: { id: true },
+    });
+    await db.$executeRawUnsafe(
+      `INSERT INTO "briefs" ("id", "spaceId", "botId", "userId", "threadId", "title", "goal", "acceptance")
+       VALUES ($1, $2, $3, $4, $5, 'Owner brief', 'owner-only goal', '["Done"]'::jsonb)`,
+      ownerBriefId,
+      ownerActor.spaceId,
+      ownerBot.id,
+      ownerActor.userId,
+      ownerBotThread.id,
+    );
+    await db.$executeRawUnsafe(
+      `INSERT INTO "direction_changes" ("id", "spaceId", "botId", "userId", "threadId", "key", "statement")
+       VALUES ($1, $2, $3, $4, $5, 'positioning', 'owner-only direction')`,
+      ownerChangeId,
+      ownerActor.spaceId,
+      ownerBot.id,
+      ownerActor.userId,
+      ownerBotThread.id,
+    );
     const ownerArtifact = await db.artifact.create({
       data: {
         spaceId: ownerActor.spaceId,
@@ -1070,6 +1104,14 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["plans/settings", { botId: ownerBot.id }],
       ["plans/setMode", { botId: ownerBot.id, mode: "never" }],
       ["plans/revokeTrust", { botId: ownerBot.id, workflow: "x" }],
+      // Fork (1.49): another member's brief and direction change cannot be read or decided.
+      ["briefs/get", { briefId: ownerBriefId }],
+      ["briefs/update", { briefId: ownerBriefId, edit: { title: "Stolen" }, lock: true }],
+      ["briefs/supersede", { briefId: ownerBriefId }],
+      ["briefs/decide", { briefId: ownerBriefId, decision: "approve" }],
+      ["briefs/pick", { briefId: ownerBriefId, reference: "mine" }],
+      ["briefs/budget", { briefId: ownerBriefId, decision: "stop" }],
+      ["briefs/decideDirectionChange", { changeId: ownerChangeId, undo: true }],
       ["memory/update", { documentId: ownerMemory.id, content: "stolen" }],
       ["connections/complete", { connectionId: ownerConnection.connectionId }],
     ] satisfies Array<[string, unknown]>;
@@ -1124,6 +1166,21 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(intruderSkillAgents.flatMap((entry) => entry.bots.map((bot) => bot.id))).not.toContain(
       ownerBot.id,
     );
+    // Fork (1.49): the Briefs list shows only the caller's own agents' briefs, and the owner's
+    // brief is untouched by the refused calls.
+    expect(await rpc<unknown[]>(app, intruder, "briefs/list", {})).toEqual([]);
+    expect(
+      await db.$queryRawUnsafe<Array<{ state: string; title: string }>>(
+        `SELECT "state", "title" FROM "briefs" WHERE "id" = $1`,
+        ownerBriefId,
+      ),
+    ).toEqual([{ state: "draft", title: "Owner brief" }]);
+    expect(
+      await db.$queryRawUnsafe<Array<{ status: string }>>(
+        `SELECT "status" FROM "direction_changes" WHERE "id" = $1`,
+        ownerChangeId,
+      ),
+    ).toEqual([{ status: "pending" }]);
     // Fork: workflow trust is per Space.
     expect(
       (await rpc<Array<{ botId: string }>>(app, intruder, "plans/trust")).map((row) => row.botId),

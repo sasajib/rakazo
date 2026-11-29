@@ -20,7 +20,9 @@ import { BuiCard } from "../../../components/ai/primitives";
 import { ComputerCard } from "../../../components/computers/ComputerCard";
 import { ArtifactFileCard } from "../../../components/messages/ArtifactFileCard";
 import { AskCard } from "../../../components/messages/AskCard";
+import { BriefCard } from "../../../components/messages/BriefCard";
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
+import { DirectionChangeCard } from "../../../components/messages/DirectionChangeCard";
 import { LearnedSkillCard } from "../../../components/messages/LearnedSkillCard";
 import { McpAppCard } from "../../../components/messages/McpAppCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
@@ -752,6 +754,21 @@ export const MessageView = memo(function MessageView({
             return (
               <div key={i} className="flex justify-start">
                 <PlanCard block={block} rpc={rpc} />
+              </div>
+            );
+          }
+          // Fork (1.49): a brief (approve / pick a direction / budget) and a change of direction.
+          if (block.kind === "brief") {
+            return (
+              <div key={i} className="flex justify-start">
+                <BriefCard block={block} rpc={rpc} />
+              </div>
+            );
+          }
+          if (block.kind === "direction_change") {
+            return (
+              <div key={i} className="flex justify-start">
+                <DirectionChangeCard block={block} rpc={rpc} />
               </div>
             );
           }

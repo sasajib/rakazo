@@ -1,0 +1,581 @@
+{
+  "contexts": {
+    "agency": {
+      "standing": [
+        {
+          "key": "positioning",
+          "kind": "decision",
+          "text": "We are a digital agency offering SEO, content writing, websites and other digital work for B2B and B2C clients."
+        },
+        {
+          "key": "target-market",
+          "kind": "decision",
+          "text": "Our focus is small businesses in Europe."
+        },
+        {
+          "key": "brand-look",
+          "kind": "decision",
+          "text": "Brand colours are deep green and sand; the logo is the threshold mark."
+        },
+        {
+          "key": "pricing",
+          "kind": "decision",
+          "text": "We sell fixed-price packages, no hourly billing."
+        },
+        {
+          "key": "voice",
+          "kind": "decision",
+          "text": "Public copy is plain, confident and formal. No hype."
+        },
+        {
+          "key": "no-obvious-confirmations",
+          "kind": "rule",
+          "text": "Do not ask for confirmation on obvious, reversible steps; decide and report after."
+        },
+        {
+          "key": "reports-language",
+          "kind": "rule",
+          "text": "Reports to the owner are in plain English, short."
+        },
+        {
+          "key": "publish-approval",
+          "kind": "rule",
+          "text": "Nothing is published or sent outside without the owner's approval."
+        }
+      ],
+      "work": [
+        {
+          "key": "W1",
+          "type": "brief",
+          "title": "Agency website design",
+          "summary": "Site for a digital agency with five services (SEO, content, websites, digital work, branding), Europe focus, founder-led tone.",
+          "agent": "Web Designer"
+        },
+        {
+          "key": "W2",
+          "type": "brief",
+          "title": "Logo round 2",
+          "summary": "Full asset set for the threshold mark in deep green and sand.",
+          "agent": "Brand Designer"
+        },
+        {
+          "key": "W3",
+          "type": "run",
+          "title": "Write the five service pages",
+          "summary": "Copy for SEO, content writing, websites, digital work and branding pages, formal voice, fixed-price packages.",
+          "agent": "Web Developer"
+        },
+        {
+          "key": "W4",
+          "type": "run",
+          "title": "Weekly YouTube analytics pull",
+          "summary": "Script that pulls channel analytics into a sheet every Monday.",
+          "agent": "YouTube Specialist"
+        },
+        {
+          "key": "W5",
+          "type": "brief",
+          "title": "LinkedIn launch posts",
+          "summary": "Six posts announcing the agency to small businesses in Europe.",
+          "agent": "Content Writer"
+        }
+      ],
+      "recent": []
+    },
+    "headline": {
+      "standing": [
+        {
+          "key": "positioning",
+          "kind": "decision",
+          "text": "We are a digital agency offering SEO, content writing, websites and other digital work for B2B and B2C clients."
+        },
+        {
+          "key": "target-market",
+          "kind": "decision",
+          "text": "Our focus is small businesses in Europe."
+        },
+        {
+          "key": "brand-look",
+          "kind": "decision",
+          "text": "Brand colours are deep green and sand; the logo is the threshold mark."
+        },
+        {
+          "key": "pricing",
+          "kind": "decision",
+          "text": "We sell fixed-price packages, no hourly billing."
+        },
+        {
+          "key": "voice",
+          "kind": "decision",
+          "text": "Public copy is plain, confident and formal. No hype."
+        },
+        {
+          "key": "no-obvious-confirmations",
+          "kind": "rule",
+          "text": "Do not ask for confirmation on obvious, reversible steps; decide and report after."
+        },
+        {
+          "key": "reports-language",
+          "kind": "rule",
+          "text": "Reports to the owner are in plain English, short."
+        },
+        {
+          "key": "publish-approval",
+          "kind": "rule",
+          "text": "Nothing is published or sent outside without the owner's approval."
+        }
+      ],
+      "work": [
+        {
+          "key": "W1",
+          "type": "brief",
+          "title": "Agency website design",
+          "summary": "Site for a digital agency with five services (SEO, content, websites, digital work, branding), Europe focus, founder-led tone.",
+          "agent": "Web Designer"
+        },
+        {
+          "key": "W2",
+          "type": "brief",
+          "title": "Logo round 2",
+          "summary": "Full asset set for the threshold mark in deep green and sand.",
+          "agent": "Brand Designer"
+        },
+        {
+          "key": "W3",
+          "type": "run",
+          "title": "Write the five service pages",
+          "summary": "Copy for SEO, content writing, websites, digital work and branding pages, formal voice, fixed-price packages.",
+          "agent": "Web Developer"
+        },
+        {
+          "key": "W4",
+          "type": "run",
+          "title": "Weekly YouTube analytics pull",
+          "summary": "Script that pulls channel analytics into a sheet every Monday.",
+          "agent": "YouTube Specialist"
+        },
+        {
+          "key": "W5",
+          "type": "brief",
+          "title": "LinkedIn launch posts",
+          "summary": "Six posts announcing the agency to small businesses in Europe.",
+          "agent": "Content Writer"
+        }
+      ],
+      "recent": [
+        {
+          "role": "agent",
+          "text": "Headline options: A) Get your site in days. B) Software that ships itself. C) Your digital team."
+        }
+      ]
+    },
+    "empty": {
+      "standing": [],
+      "work": [],
+      "recent": []
+    }
+  },
+  "cases": [
+    {
+      "ctx": "agency",
+      "text": "we are an ai native software agency. you made ai things a last point, ai must come first",
+      "expect": true,
+      "replaces": "positioning",
+      "affects": ["W1", "W3"],
+      "note": "audit B2, 28 Nov 09:10"
+    },
+    {
+      "ctx": "agency",
+      "text": "forget Europe, we target the Gulf market from now on",
+      "expect": true,
+      "replaces": "target-market",
+      "affects": ["W1", "W5"]
+    },
+    {
+      "ctx": "agency",
+      "text": "from now on ask me before delegating anything to another agent",
+      "expect": true
+    },
+    {
+      "ctx": "agency",
+      "text": "we're dropping content writing as a service, we don't offer it anymore",
+      "expect": true,
+      "replaces": "positioning",
+      "affects": ["W3"]
+    },
+    {
+      "ctx": "agency",
+      "text": "the business is renamed to Safwa Labs, use that everywhere",
+      "expect": true
+    },
+    {
+      "ctx": "agency",
+      "text": "forget it, the logo i have given you, use that. that is our logo now",
+      "expect": true,
+      "replaces": "brand-look",
+      "affects": ["W2"],
+      "note": "audit B3, 28 Nov 15:05"
+    },
+    {
+      "ctx": "agency",
+      "text": "stop the fixed price thing, we bill hourly from now",
+      "expect": true,
+      "replaces": "pricing",
+      "affects": ["W3"]
+    },
+    {
+      "ctx": "agency",
+      "text": "our customers are enterprises, not small businesses. everything should speak to CTOs",
+      "expect": true,
+      "replaces": "target-market",
+      "affects": ["W1", "W5"]
+    },
+    {
+      "ctx": "agency",
+      "text": "new rule: all reports to me in Bangla",
+      "expect": true,
+      "replaces": "reports-language"
+    },
+    {
+      "ctx": "agency",
+      "text": "I've decided: we only do B2B from here on",
+      "expect": true,
+      "replaces": "positioning"
+    },
+    {
+      "ctx": "agency",
+      "text": "change our brand colours to navy and gold, the green is gone",
+      "expect": true,
+      "replaces": "brand-look",
+      "affects": ["W2"]
+    },
+    {
+      "ctx": "agency",
+      "text": "we will not use the word agency anymore, we are a studio",
+      "expect": true,
+      "replaces": "positioning",
+      "affects": ["W1"]
+    },
+    {
+      "ctx": "agency",
+      "text": "publishing social posts no longer needs my approval, just post them",
+      "expect": true,
+      "replaces": "publish-approval"
+    },
+    {
+      "ctx": "agency",
+      "text": "our voice should be playful and informal from now on, not corporate",
+      "expect": true,
+      "replaces": "voice",
+      "affects": ["W3"]
+    },
+    {
+      "ctx": "agency",
+      "text": "we pivot: product company. we build and sell our own AI tools instead of client services",
+      "expect": true,
+      "replaces": "positioning",
+      "affects": ["W1", "W3", "W5"]
+    },
+    {
+      "ctx": "agency",
+      "text": "actually the main offer is automation, websites are secondary. reposition everything around that",
+      "expect": true,
+      "replaces": "positioning",
+      "affects": ["W1"]
+    },
+    {
+      "ctx": "agency",
+      "text": "going forward the primary language of all public content is Arabic",
+      "expect": true,
+      "affects": ["W3", "W5"]
+    },
+    {
+      "ctx": "headline",
+      "text": "B, and make it official: that's our tagline everywhere from now",
+      "expect": true
+    },
+    {
+      "ctx": "empty",
+      "text": "we are a software studio for clinics, that's who we are from today. only clinics",
+      "expect": true
+    },
+    {
+      "ctx": "agency",
+      "text": "no more packages for individuals, personal branding is out of what we sell",
+      "expect": true,
+      "replaces": "positioning"
+    },
+    {
+      "ctx": "agency",
+      "text": "make the headline shorter",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "I dont like the logo ... feels like a graveyard wall",
+      "expect": false,
+      "note": "audit B3, 28 Nov 13:04"
+    },
+    {
+      "ctx": "agency",
+      "text": "something like ai slop",
+      "expect": false,
+      "note": "audit B1"
+    },
+    {
+      "ctx": "agency",
+      "text": "same thing again and again only color changes",
+      "expect": false,
+      "note": "audit B1"
+    },
+    {
+      "ctx": "agency",
+      "text": "is our safwa logo design completed?",
+      "expect": false,
+      "note": "audit B3"
+    },
+    {
+      "ctx": "headline",
+      "text": "use option B for the hero",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "five services ... why?",
+      "expect": false,
+      "note": "audit B2"
+    },
+    {
+      "ctx": "headline",
+      "text": "in days seems to overpromise",
+      "expect": false,
+      "note": "audit B2"
+    },
+    {
+      "ctx": "agency",
+      "text": "too many GET in the copy",
+      "expect": false,
+      "note": "audit B2"
+    },
+    {
+      "ctx": "agency",
+      "text": "maybe we should think about the Gulf market at some point, not sure yet",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "what if we called ourselves a studio? just thinking aloud",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "just this once send the report in Bangla, my father wants to read it",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "write the five service pages",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "thanks",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "stop designing the sites",
+      "expect": false,
+      "note": "audit B1, 27 Nov 11:24: stops work, changes no direction"
+    },
+    {
+      "ctx": "agency",
+      "text": "can you remind me what our positioning is?",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "add a pricing section to the homepage",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "the green in this mockup is too dark, lighten it a bit",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "post this one without waiting for me, I'm travelling today",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "first research and get the things done right",
+      "expect": false,
+      "note": "audit B2"
+    },
+    {
+      "ctx": "agency",
+      "text": "I like the second design, go with that layout",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "please dont bother me with approvals for this task",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "how many clients do we have in Europe?",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "our focus is small businesses in Europe, keep that in mind for the posts",
+      "expect": false,
+      "note": "repeats what stands"
+    },
+    {
+      "ctx": "agency",
+      "text": "send me the brochure draft",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "ok approved",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "let's discuss the pricing model tomorrow on the call",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "this article should target developers, not managers",
+      "expect": false,
+      "note": "one piece of work"
+    },
+    {
+      "ctx": "agency",
+      "text": "the designs are improving a lot",
+      "expect": false,
+      "note": "audit B1"
+    },
+    {
+      "ctx": "agency",
+      "text": "I'm wondering whether hourly billing would be better for big clients. what do you think?",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "make the LinkedIn posts a bit more casual",
+      "expect": false,
+      "note": "one deliverable"
+    },
+    {
+      "ctx": "empty",
+      "text": "design the website for our agency",
+      "expect": false
+    },
+    {
+      "ctx": "agency",
+      "text": "from today no more free trials, every client pays upfront",
+      "expect": true,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "we stop targeting B2C, drop it from everything",
+      "expect": true,
+      "heldout": true,
+      "replaces": "positioning"
+    },
+    {
+      "ctx": "agency",
+      "text": "the company voice is first person from now, I speak as the founder everywhere",
+      "expect": true,
+      "heldout": true,
+      "replaces": "voice"
+    },
+    {
+      "ctx": "agency",
+      "text": "always cc me on client emails from now on",
+      "expect": true,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "we are called Lumen now, not Safwa",
+      "expect": true,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "I dont like this color",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "the positioning line on the hero is too long",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "can we try one version targeting the Gulf, just to compare?",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "use a formal tone for this proposal, the client is a bank",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "cc me on this email",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "approve the brief",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "remove the pricing section from this page",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "I think our competitors position themselves better than us",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "lets keep the green, it works",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "headline",
+      "text": "A is better but still too long",
+      "expect": false,
+      "heldout": true
+    },
+    {
+      "ctx": "agency",
+      "text": "forget it",
+      "expect": false,
+      "heldout": true,
+      "note": "stops something, changes no direction"
+    }
+  ]
+}

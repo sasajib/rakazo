@@ -35,6 +35,8 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   "bot_queue",
   // The plan card IS the owner's approval step; it changes nothing by itself.
   "plan_propose",
+  // Fork (1.49): the brief card is the owner's lock step; writing it changes nothing outside.
+  "brief_write",
   "request_takeover",
   "request_secret",
   "generate_secret",

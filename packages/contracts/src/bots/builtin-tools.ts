@@ -68,6 +68,7 @@ export const BUILTIN_TOOL_NAMES = [
   "standing_set",
   "bot_queue",
   "plan_propose",
+  "brief_write",
   "job_list",
   "job_status",
   "job_output",

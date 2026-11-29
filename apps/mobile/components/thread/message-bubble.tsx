@@ -47,6 +47,7 @@ import { botDisplayName, speakerColorFor } from "../../lib/thread/thread-message
 import { AppConnectCard } from "../cards/AppConnectCard";
 import { AskActions } from "../cards/AskActions";
 import { AskReceiptView } from "../cards/ask-receipt";
+import { BriefCard, DirectionChangeCard } from "../cards/BriefCard";
 import { ChoiceCard } from "../cards/ChoiceCard";
 import { ComputerCard } from "../cards/ComputerCard";
 import { ChangeUndo, isUndoableChange } from "../cards/change-undo";
@@ -423,6 +424,24 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
   if (routineEvents.length > 0 && routineEvents.length === message.blocks.length) {
     return (
       <RoutineEventRows blocks={routineEvents} botId={message.botId} actionProps={actionProps} />
+    );
+  }
+  // Fork (1.49): a brief card or a direction-change card is a message of its own.
+  const briefCards = message.blocks.filter(
+    (block): block is Extract<MessageBlock, { kind: "brief" | "direction_change" }> =>
+      block.kind === "brief" || block.kind === "direction_change",
+  );
+  if (briefCards.length > 0 && briefCards.length === message.blocks.length) {
+    return (
+      <View style={{ gap: 8, width: "100%" }}>
+        {briefCards.map((block) =>
+          block.kind === "brief" ? (
+            <BriefCard key={`${block.briefId}-${block.view}`} block={block} />
+          ) : (
+            <DirectionChangeCard key={block.changeId} block={block} />
+          ),
+        )}
+      </View>
     );
   }
   const inlineCardCount = appConnectBlocks.length + mcpApprovalBlocks.length;
