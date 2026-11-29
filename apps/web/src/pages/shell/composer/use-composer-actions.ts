@@ -407,6 +407,8 @@ export function useComposerActions({
       mentions: ComposerMention[],
       clientNonce: string,
       imageHandling?: "file",
+      /** Fork (FORK.md 1.48): "add to queue" (agent chats only). */
+      mode?: "queue",
     ) => {
       const initialBotTarget = activeBotId.current;
       const initialGroupTarget = activeGroupId.current;
@@ -573,6 +575,7 @@ export function useComposerActions({
           replyQuote:
             reroutedToGroup || replyToMessageId ? undefined : (replyQuoteAtSend ?? undefined),
           fromPage: !reroutedToGroup && replyToMessageId ? true : undefined,
+          ...(mode === "queue" && botTarget && !groupTarget ? { mode } : {}),
         } as const;
         // The routines run in the same server operation as the message: both or neither.
         const sent = plan.shouldRunRoutines

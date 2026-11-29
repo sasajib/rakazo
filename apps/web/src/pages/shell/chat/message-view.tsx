@@ -49,6 +49,7 @@ import { useOpenPage } from "../../../lib/pages/pages";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
 import type { ImportSetupTarget } from "../bots/import-setup-card";
 import { ImportSetupCard } from "../bots/import-setup-card";
+import { useQueueMessageState } from "../composer/queue-signal";
 import { ReplyLine } from "./chat-context";
 import { FALLBACK_BOT_COLOR, previewMessageText } from "./chat-shared";
 import type { GalleryImage } from "./image-gallery";
@@ -208,6 +209,16 @@ export const MessageView = memo(function MessageView({
   );
   const replyBotId = message.replyPreview?.botId ?? replyParent?.botId;
   const author = message.role === "user" ? otherAuthor(message.author, meId) : undefined;
+  // Fork (FORK.md 1.48): what the chat queue did to this message while its task waited.
+  const queueState = useQueueMessageState(message.id, message.queueState);
+  const queueTag =
+    message.role !== "user" || !queueState
+      ? null
+      : queueState === "edited"
+        ? t`Edited in the queue: the task runs the edited text`
+        : queueState === "removed"
+          ? t`Removed from the queue: this will not run`
+          : t`Merged with other queued requests into one task`;
   const replyAuthor = otherAuthor(message.replyPreview?.author ?? replyParent?.author, meId);
   const speakerBot = message.botId ? peerBot?.(message.botId) : undefined;
   const speakerColorDef = useMemo(
@@ -354,6 +365,11 @@ export const MessageView = memo(function MessageView({
           message.role === "user" && !peerReceipt && "items-end",
         )}
       >
+        {queueTag ? (
+          <span data-testid="message-queue-state" className="text-caption text-muted-foreground">
+            {queueTag}
+          </span>
+        ) : null}
         {blocks.map((block, i) => {
           if (block.kind === "steps" && shouldRenderToolCard(block, showToolActivity)) {
             return (

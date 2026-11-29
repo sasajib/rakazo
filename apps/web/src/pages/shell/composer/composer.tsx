@@ -95,6 +95,7 @@ const ComposerBody = memo(function Composer({
   onRemoveAttachment,
   onSend,
   onStop,
+  queueSend,
   phoneCallsEnabled,
   dictationTranscribe,
   replyTarget,
@@ -137,8 +138,12 @@ const ComposerBody = memo(function Composer({
     mentions: ComposerMention[],
     clientNonce: string,
     imageHandling?: "file",
+    /** Fork (FORK.md 1.48): "add to queue" instead of the judged send. */
+    mode?: "queue",
   ) => Promise<boolean>;
   onStop: () => Promise<void>;
+  /** Fork (FORK.md 1.48): this chat can queue a message behind the work in flight (agent chats). */
+  queueSend?: boolean;
   phoneCallsEnabled?: boolean;
   /** Hold-to-talk falls back to the voice provider's transcription; undefined while unknown. */
   dictationTranscribe?: boolean;
@@ -471,7 +476,7 @@ const ComposerBody = memo(function Composer({
     updatePickers(value, caret, end, edit.bindings);
   }
 
-  async function send(imageHandling?: "file") {
+  async function send(imageHandling?: "file", mode?: "queue") {
     if (!canSend || sending || disabled) return;
     setLargePaste(null);
     const revision = editRevision.current;
@@ -501,9 +506,11 @@ const ComposerBody = memo(function Composer({
     setSelectedSkill(null);
     try {
       const accepted =
-        (await (imageHandling
-          ? onSend(text, mentions, clientNonce, imageHandling)
-          : onSend(text, mentions, clientNonce))) !== false;
+        (await (mode
+          ? onSend(text, mentions, clientNonce, imageHandling, mode)
+          : imageHandling
+            ? onSend(text, mentions, clientNonce, imageHandling)
+            : onSend(text, mentions, clientNonce))) !== false;
       settleComposerDraftSubmission(draftKey, submission, accepted);
       if (accepted) {
         recordMessageSent();
@@ -875,7 +882,8 @@ const ComposerBody = memo(function Composer({
                 }
                 if (action.type === "send") {
                   event.preventDefault();
-                  void send();
+                  // Fork (FORK.md 1.48): Alt+Enter while work is in flight adds to the queue.
+                  void send(undefined, event.altKey && running && queueSend ? "queue" : undefined);
                   return;
                 }
                 if (
@@ -938,6 +946,7 @@ const ComposerBody = memo(function Composer({
           sendColors={sendColors}
           modelPicker={modelPicker}
           onSend={() => void send()}
+          onQueue={queueSend ? () => void send(undefined, "queue") : undefined}
           onStop={() => void onStop()}
         />
       </div>
