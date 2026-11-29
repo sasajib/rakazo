@@ -586,6 +586,11 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["artifacts/get"],
       ["artifacts/getById"],
       ["artifacts/remove"],
+      ["files/list"],
+      ["files/search", { query: "report" }],
+      ["files/get"],
+      ["files/browse", { botId: "missing-bot", root: "home", path: "" }],
+      ["files/pathLink", { botId: "missing-bot", root: "home", path: "a.md" }],
       ["pageReviews/list"],
       ["pageReviews/get"],
       ["pageReviews/grants"],
@@ -921,6 +926,9 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["skills/list", { botId: ownerBot.id }],
       ["skills/start", { botId: ownerBot.id, goal: "Intruder demo" }],
       ["artifacts/list", { botId: ownerBot.id }],
+      ["files/list", { botId: ownerBot.id }],
+      ["files/browse", { botId: ownerBot.id, root: "home", path: "" }],
+      ["files/pathLink", { botId: ownerBot.id, root: "home", path: "a.md" }],
       [
         "artifacts/create",
         {

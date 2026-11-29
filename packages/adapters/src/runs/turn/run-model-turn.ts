@@ -42,6 +42,7 @@ import { followUpsOffered, offeredFleetTools } from "../tools/run-tool-selection
 import { applyTool } from "../tools/run-tools.js";
 import { peekRunAudit } from "./run-audit.js";
 import { holdAuditSummary, logPromptAudit, releaseAuditSummary } from "./run-audit-run.js";
+import { autoAttachRunFiles } from "./run-auto-attach.js";
 import { continueOpenWork, holdsFinishNotice } from "./run-open-work.js";
 import { consumeRunEvents } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
@@ -93,6 +94,11 @@ export async function runModelTurn(
     holdAuditSummary(runId);
     // Fork (1.33): a continuation run's "finished" notification waits for the open-work check.
     const completion = await completeRun(ctx, { holdFinishNotice: holdsFinishNotice(ctx.run) });
+    // Fork (FORK.md 1.47): the files the reply names, and those the run made for the person,
+    // are attached to the reply.
+    await autoAttachRunFiles(ctx).catch((error) => {
+      getLogger().error("auto attach", error);
+    });
     // The work is only done if it was done: a run that only announced it is continued once.
     // Fork (L5): with the open-work rule on, that is decided there, as one of its facts; this
     // call starts something only when one of the two rules is switched off.

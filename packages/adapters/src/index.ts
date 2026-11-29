@@ -81,6 +81,9 @@ export * from "./email/email-emulator.js";
 export * from "./email/email-provider.js";
 export * from "./email/inbound-email.js";
 export * from "./email/lifecycle-email.js";
+export * from "./files/artifacts-config.js";
+export * from "./files/computer-file-stream.js";
+export { judgeDeliverables } from "./files/deliverable-judge.js";
 export * from "./ingress/ingress-factory.js";
 export * from "./integrations/connection-cleanup.js";
 export {

@@ -4826,6 +4826,115 @@ describeJourneys("required product journeys", () => {
     );
   });
 
+  /** Fork (FORK.md 1.47): the files a reply names are on the reply, with nothing asked of the agent. */
+  describe("16: a reply that names a file carries the file", () => {
+    type FileBlock = { kind: string; artifactId?: string; name?: string };
+    async function replyFiles(runId: string) {
+      const wanted = async () =>
+        (await prisma.message.findMany({ where: { runId, role: "bot" }, orderBy: { seq: "asc" } }))
+          .flatMap((row) => row.blocks as FileBlock[])
+          .filter((block) => block.kind === "file" || block.kind === "image");
+      return wanted;
+    }
+    const saved = process.env.ARTIFACT_AUTO_ATTACH_RETRY_MS;
+    beforeAll(() => {
+      process.env.ARTIFACT_AUTO_ATTACH_RETRY_MS = "1800";
+    });
+    afterAll(() => {
+      if (saved === undefined) delete process.env.ARTIFACT_AUTO_ATTACH_RETRY_MS;
+      else process.env.ARTIFACT_AUTO_ATTACH_RETRY_MS = saved;
+      delete process.env.ARTIFACT_AUTO_ATTACH;
+    });
+
+    it("16a: the agent writes a file with the shell and mentions it: the reply carries it, and it opens from Files", async () => {
+      const { cookie, bot } = await newChief("Files Attach");
+      await runWithoutAsking(cookie);
+      const snap = await sendAndWait(app, cookie, bot.id, "make the file out/report.md");
+      const files = await replyFiles(snap.run.id);
+      await waitForDatabase(async () => (await files()).length === 1);
+      const [block] = await files();
+      expect(block).toMatchObject({ kind: "file", name: "report.md" });
+      // The chip sits on the reply that names the file, not on a message of its own.
+      const reply = await prisma.message.findFirstOrThrow({
+        where: { runId: snap.run.id, role: "bot" },
+        orderBy: { seq: "desc" },
+      });
+      expect(JSON.stringify(reply.blocks)).toContain("out/report.md");
+      expect(JSON.stringify(reply.blocks)).toContain(block!.artifactId);
+      const row = await prisma.artifact.findUniqueOrThrow({ where: { id: block!.artifactId! } });
+      expect(row).toMatchObject({
+        origin: "auto",
+        messageId: reply.id,
+        linkOnly: false,
+        runId: snap.run.id,
+      });
+      expect(row.sourcePath).toContain("out/report.md");
+      // The client sees it in the chat and in the library, and opens it by a signed link.
+      const shown = await rpc<Snap>(app, cookie, "threads/get", { botId: bot.id });
+      expect(JSON.stringify(shown.messages)).toContain(block!.artifactId);
+      const library = await rpc<{ items: Array<{ id: string; name: string }> }>(
+        app,
+        cookie,
+        "files/list",
+        { botId: bot.id },
+      );
+      expect(library.items.map((item) => item.name)).toContain("report.md");
+      const opened = await rpc<{ links: { rawUrl: string; viewUrl: string } }>(
+        app,
+        cookie,
+        "files/get",
+        { fileId: block!.artifactId },
+      );
+      const raw = await app.request(opened.links.rawUrl);
+      expect(raw.status).toBe(200);
+      expect(await raw.text()).toBe("content");
+      expect(
+        (await app.request(opened.links.viewUrl)).headers.get("content-security-policy"),
+      ).toMatch(/^sandbox/);
+    });
+
+    it("16b: a file still being written when the reply is given is attached after one more look", async () => {
+      const { cookie, bot } = await newChief("Files Late");
+      await runWithoutAsking(cookie);
+      const snap = await sendAndWait(app, cookie, bot.id, "make the late file slow.md");
+      const files = await replyFiles(snap.run.id);
+      // Not there at the first look: the reply has no chip yet.
+      expect(await files()).toEqual([]);
+      await waitForDatabase(async () => (await files()).length === 1);
+      expect((await files())[0]).toMatchObject({ kind: "file", name: "slow.md" });
+    });
+
+    it("16c: a credential-looking file the reply names is never attached; the document beside it is", async () => {
+      const { cookie, bot } = await newChief("Files Deny");
+      await runWithoutAsking(cookie);
+      const snap = await sendAndWait(
+        app,
+        cookie,
+        bot.id,
+        "make the files summary.md, .env, deploy.pem",
+      );
+      const files = await replyFiles(snap.run.id);
+      await waitForDatabase(async () => (await files()).length === 1);
+      // Give a wrongly attached second file the time to show up.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect((await files()).map((block) => block.name)).toEqual(["summary.md"]);
+      expect(await prisma.artifact.count({ where: { runId: snap.run.id } })).toBe(1);
+    });
+
+    it("16d: with the switch off the reply is left as the agent wrote it", async () => {
+      process.env.ARTIFACT_AUTO_ATTACH = "0";
+      try {
+        const { cookie, bot } = await newChief("Files Off");
+        await runWithoutAsking(cookie);
+        const snap = await sendAndWait(app, cookie, bot.id, "make the file plain.md");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(await (await replyFiles(snap.run.id))()).toEqual([]);
+      } finally {
+        delete process.env.ARTIFACT_AUTO_ATTACH;
+      }
+    });
+  });
+
   describe("bot management", () => {
     async function fleetOwner(label: string) {
       const cookie = await signup(

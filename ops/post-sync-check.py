@@ -190,7 +190,13 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # resume and progress follow-ups (1.43b): a resumed turn gets the chat's state now; only
             # finished steps' files count; a result run's report restating its work is no promise
             ("chatProgressReader(", 2), ("request.chatProgress?.(", 1), ("chatProgressUpdate(", 1),
-            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1)]
+            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1),
+            # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
+            # the prompt sentence, the deny rule), signed preview/download routes, the Files RPC,
+            # streaming a large file from a computer
+            ("autoAttachRunFiles(", 2), ("noteRunShellCommand(", 2), ("noteRunWrotePath(", 2),
+            ("NAMED_FILES_INSTRUCTION", 1), ("secretLookingPath(", 3), ("mountFileRoutes(", 2),
+            ("filesRoutes(", 2), ("readComputerFileChunks(", 2), ("artifact.auto_attached", 1)]
 results = []
 
 
@@ -246,6 +252,8 @@ def migrations():
     check("queued_helpers table exists with row security", psql("select count(*) from pg_class where relname='queued_helpers' and relrowsecurity") == "1")
     check("open work migration on disk", os.path.isdir(mdir + "/20270130090000_open_work"))
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
+    check("artifacts library migration on disk (1.47)", os.path.isdir(mdir + "/20270205090000_artifacts_library"))
+    check("artifacts carry the library columns (1.47)", psql("select count(*) from information_schema.columns where table_name = 'artifacts' and column_name in ('messageId','workItemId','sourcePath','origin','linkOnly','previewKey')") == "6")
     check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
     check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
     check("knowledge notes carry the note-level vector (1.44)", psql("select count(*) from information_schema.columns where table_name = 'knowledge_notes' and column_name in ('embedding','embeddingHash')") == "2")

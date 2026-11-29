@@ -301,6 +301,24 @@ x-app-environment: &app-environment # Runtime
   COMPUTER_COMMAND_SLOTS: ${COMPUTER_COMMAND_SLOTS:-}
   CONTINUATION_ONE_PATH: ${CONTINUATION_ONE_PATH:-}
   NOTIFY_REPEAT_GUARD: ${NOTIFY_REPEAT_GUARD:-}
+  # Fork 1.47: files an agent produced are attached to its reply, previewed and listed (Files).
+  # Defaults: on, 6 files a reply, 25 MB copied (larger is linked and streamed), judge on (6 s).
+  ARTIFACT_AUTO_ATTACH:
+  ARTIFACT_AUTO_ATTACH_MAX_FILES:
+  ARTIFACT_AUTO_ATTACH_MAX_MB:
+  ARTIFACT_AUTO_ATTACH_RETRY_MS:
+  ARTIFACT_JUDGE:
+  ARTIFACT_JUDGE_TIMEOUT_MS:
+  ARTIFACT_JUDGE_MIN_CONFIDENCE:
+  ARTIFACT_STREAM_CHUNK_KB:
+  ARTIFACT_LINK_MAX_MB:
+  ARTIFACT_LINK_TTL_SECONDS:
+  ARTIFACT_LINK_SECRET:
+  ARTIFACT_PREVIEW_ORIGIN:
+  ARTIFACT_PREVIEW_MAX_MB:
+  # Unset: office files show their text only. Set to the converter service (profile "converter").
+  ARTIFACT_CONVERTER_URL:
+  ARTIFACT_CONVERTER_TIMEOUT_MS:
   # Fork 1.44: the owner's knowledge vault (markdown notes) for agents; off unless KNOWLEDGE_VAULT_PATH is set
   # (inside the container: /knowledge-vault, mounted from KNOWLEDGE_VAULT_HOST_PATH below).
   KNOWLEDGE_VAULT_PATH: ${KNOWLEDGE_VAULT_PATH:-}
