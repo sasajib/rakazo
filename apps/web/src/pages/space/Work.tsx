@@ -147,26 +147,26 @@ export function WorkPage() {
           </Link>
           <span
             data-testid="work-item-state"
-            className={`rounded-full border px-2 py-0.5 text-xs ${item.state === "stalled" || item.state === "done_untold" ? "border-destructive/40 text-destructive" : "border-border text-muted-foreground"}`}
+            className={`rounded-full border px-2 py-0.5 text-caption ${item.state === "stalled" || item.state === "done_untold" ? "border-destructive/40 text-destructive" : "border-border text-muted-foreground"}`}
           >
             {stateLabel[item.state]}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-caption text-muted-foreground">
             {item.ownerBotName ?? t`An agent that is gone`}
           </span>
         </div>
         {item.stateReason ? (
-          <p className="text-sm text-muted-foreground">{item.stateReason}</p>
+          <p className="text-body-sm text-muted-foreground">{item.stateReason}</p>
         ) : null}
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body-sm text-muted-foreground">
           {t`Last progress ${ago}`}
           {item.lastProgressNote ? `: ${item.lastProgressNote}` : ""}
         </p>
         {working.length > 0 ? (
-          <p className="text-sm text-muted-foreground">{t`Parts with: ${holders}`}</p>
+          <p className="text-body-sm text-muted-foreground">{t`Parts with: ${holders}`}</p>
         ) : null}
         {item.resultMessageId || item.resultArtifactIds.length > 0 ? (
-          <p className="flex flex-wrap gap-x-3 text-sm">
+          <p className="flex flex-wrap gap-x-3 text-body-sm">
             {item.resultMessageId ? (
               <Link
                 className="underline underline-offset-2"
@@ -347,9 +347,9 @@ export function WorkPage() {
               >
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-border bg-muted/40 px-4 py-2">
                   <h2 className="font-medium text-foreground">{stream.title}</h2>
-                  <span className="text-xs text-muted-foreground">{streamLabel[stream.state]}</span>
+                  <span className="text-caption text-muted-foreground">{streamLabel[stream.state]}</span>
                   {stream.waitingOn === "owner" ? (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-caption text-muted-foreground">
                       <Trans>waiting on you</Trans>
                     </span>
                   ) : null}
@@ -383,7 +383,7 @@ export function WorkPage() {
                     ) : null}
                   </span>
                   {stream.stateReason ? (
-                    <p className="w-full text-xs text-muted-foreground">{stream.stateReason}</p>
+                    <p className="w-full text-caption text-muted-foreground">{stream.stateReason}</p>
                   ) : null}
                 </div>
                 <ul>{(groups.byStream.get(stream.id) ?? []).map(row)}</ul>
