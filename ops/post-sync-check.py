@@ -190,7 +190,15 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # resume and progress follow-ups (1.43b): a resumed turn gets the chat's state now; only
             # finished steps' files count; a result run's report restating its work is no promise
             ("chatProgressReader(", 2), ("request.chatProgress?.(", 1), ("chatProgressUpdate(", 1),
-            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1)]
+            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1),
+            # chat work queue (1.48): the read model and the five changes behind chatQueue/*, "add to
+            # queue" in the send, the gate's order / queued-send / one-at-a-time rules, the merge
+            # writer, the queue lines a run is told, the web and mobile strips and their live signal
+            ("loadChatQueue(", 2), ("removeQueueItem(", 2), ("mergeQueueItems(", 2),
+            ("queueMessageInTransaction(", 2), ("chatQueueRpc", 2), ("compareChatQueueOrder", 4),
+            ("queueHeld", 8), ("chatTasksSerial", 5), ("queueSourceMessageIds", 5),
+            ("writeMergedBrief(", 2), ("chatQueuePromptLines(", 2), ("changesChatQueue(", 3),
+            ("signalChatQueue(", 4), ("QueueStrip", 4), ("CHAT_QUEUE", 3), ("onlyRunId", 1)]
 results = []
 
 
@@ -247,6 +255,8 @@ def migrations():
     check("open work migration on disk", os.path.isdir(mdir + "/20270130090000_open_work"))
     check("message routing migration on disk", os.path.isdir(mdir + "/20270131090000_message_routing"))
     check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
+    check("chat queue migration on disk (1.48)", os.path.isdir(mdir + "/20270206090000_chat_queue"))
+    check("chat queue columns exist (1.48)", psql("select count(*) from information_schema.columns where (table_name = 'runs' and column_name in ('queueOrder','queueHeld','queueSourceMessageIds')) or (table_name = 'messages' and column_name = 'queueState') or (table_name = 'threads' and column_name = 'chatTasksSerial')") == "5")
     check("knowledge vault tables exist with row security (1.44)", psql("select count(*) from pg_class where relname in ('knowledge_notes','knowledge_chunks','knowledge_index_state') and relrowsecurity") == "3")
     check("knowledge notes carry the note-level vector (1.44)", psql("select count(*) from information_schema.columns where table_name = 'knowledge_notes' and column_name in ('embedding','embeddingHash')") == "2")
     check("open_work_states table exists with row security", psql("select count(*) from pg_class where relname='open_work_states' and relrowsecurity") == "1")
