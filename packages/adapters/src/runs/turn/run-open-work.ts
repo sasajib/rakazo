@@ -6,7 +6,13 @@
  * anyway), starts the continuation run, and posts the one stalled notice.
  */
 import type { MessageBlock } from "@rakazo/contracts";
-import type { OpenWorkDecision, OpenWorkItem, OpenWorkWakers } from "@rakazo/core";
+import type {
+  OpenWorkDecision,
+  OpenWorkItem,
+  OpenWorkWakers,
+  WorkEndingAnswer,
+  WorkJudgeFailure,
+} from "@rakazo/core";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
@@ -49,6 +55,9 @@ import { chatWithBudget, envModelEndpoint } from "../../memory-ledger/model.js";
 import { parseModelJson } from "../../models/model-json.js";
 import type { ContinuityConfig } from "../../tasks/continuity-config.js";
 import { continuityConfig } from "../../tasks/continuity-config.js";
+import type { WorkLedgerConfig } from "../../work-ledger/config.js";
+import { workLedgerConfig } from "../../work-ledger/config.js";
+import { judgeItemEnding, messageText, noteRunEnded } from "../../work-ledger/ledger.js";
 import type { RunContext } from "../assembly/run-context.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
@@ -288,7 +297,13 @@ export async function closeAddressedRoutedItems(
   input: {
     replyText: string;
     judge?: (addition: string, reply: string) => Promise<"settled" | "open" | "unknown">;
+    /** Fork (1.45): the ending judge's word on one item (test seam). */
+    evidenceJudge?: (item: {
+      messageId: string;
+      title: string;
+    }) => Promise<WorkEndingAnswer | WorkJudgeFailure>;
     config?: ContinuityConfig;
+    work?: WorkLedgerConfig;
   },
 ): Promise<string[]> {
   const items = await prisma.scratchpadItem.findMany({
@@ -316,27 +331,62 @@ export async function closeAddressedRoutedItems(
   }
   const promises = declaresFurtherWork(input.replyText) === "promise";
   const config = input.config ?? continuityConfig();
+  const work = input.work ?? workLedgerConfig();
   const closed: string[] = [];
   for (const item of items) {
     const routed = routedItemOf(item.notes);
     const at = routed ? claimedAt.get(routed.steeringId) : undefined;
-    if (!routed || !at) continue;
-    const stepsAfter = await prisma.event.count({
-      where: { runId: run.id, type: "agent.tool.called", createdAt: { gte: at } },
-    });
-    let basis: "steps_after_claim" | "judge" | undefined;
-    if (stepsAfter > 0 && !promises) basis = "steps_after_claim";
-    else {
+    if (!routed) continue;
+    let basis: "steps_after_claim" | "judge" | "evidence" | undefined;
+    let stepsAfter = 0;
+    if (work.closeJudge) {
+      // Fork (FORK.md 1.45, audit H1): closed only on evidence that THIS item was handled. The
+      // ending judge reads the item, the run's steps and its final reply; a step taken for other
+      // work proves nothing, and no answer leaves the item open (the run is then continued for it).
       const verdict = await (
-        input.judge ?? ((addition, reply) => judgeRoutedItemSettled(addition, reply, config))
-      )(item.title, input.replyText);
-      if (verdict === "settled") basis = "judge";
+        input.evidenceJudge ??
+        (async (entry) =>
+          judgeItemEnding(
+            { prisma, config: work },
+            run,
+            {
+              key: entry.messageId,
+              title: entry.title,
+              request: await messageText(prisma, entry.messageId).catch(() => ""),
+            },
+            { replyText: input.replyText },
+          ))
+      )({ messageId: routed.messageId, title: item.title });
+      const done =
+        typeof verdict !== "string" &&
+        (verdict.handled === "done" || verdict.handled === "cancelled") &&
+        verdict.confidence >= work.doneMinConfidence;
+      if (done) basis = "evidence";
       getLogger().info("run.routed_item_judged", {
         "run.id": run.id,
         "item.id": item.id,
-        "routed_item.verdict": verdict,
-        "routed_item.steps_after": stepsAfter,
+        "routed_item.verdict": typeof verdict === "string" ? verdict : verdict.handled,
+        "routed_item.claimed": Boolean(at),
       });
+    } else {
+      // The earlier rule (WORK_ITEM_CLOSE_JUDGE=0): the run took the message and made any step.
+      if (!at) continue;
+      stepsAfter = await prisma.event.count({
+        where: { runId: run.id, type: "agent.tool.called", createdAt: { gte: at } },
+      });
+      if (stepsAfter > 0 && !promises) basis = "steps_after_claim";
+      else {
+        const verdict = await (
+          input.judge ?? ((addition, reply) => judgeRoutedItemSettled(addition, reply, config))
+        )(item.title, input.replyText);
+        if (verdict === "settled") basis = "judge";
+        getLogger().info("run.routed_item_judged", {
+          "run.id": run.id,
+          "item.id": item.id,
+          "routed_item.verdict": verdict,
+          "routed_item.steps_after": stepsAfter,
+        });
+      }
     }
     if (!basis) continue;
     const done = await prisma.scratchpadItem.updateMany({
@@ -431,6 +481,9 @@ export async function followOpenWork(
     judge?: (reply: string) => Promise<"promise" | "none">;
     /** Fork (1.43): the judge of a routed addition the run took but did no step after. */
     routedItemJudge?: (addition: string, reply: string) => Promise<"settled" | "open" | "unknown">;
+    /** Fork (1.45): the ending judge of a routed addition, and the ledger's settings. */
+    routedItemEvidenceJudge?: Parameters<typeof closeAddressedRoutedItems>[2]["evidenceJudge"];
+    work?: WorkLedgerConfig;
     decide?: typeof decideOpenWork;
   },
 ): Promise<OpenWorkOutcome> {
@@ -450,6 +503,8 @@ export async function followOpenWork(
     await closeAddressedRoutedItems(deps.prisma, run, {
       replyText: input.replyText,
       judge: input.routedItemJudge,
+      evidenceJudge: input.routedItemEvidenceJudge,
+      work: input.work,
       config,
     }).catch((error) => getLogger().error("routed item close", error));
 
@@ -856,7 +911,36 @@ export async function continueOpenWork(
     await settleFinishNotice(run, outcome, heldFinishNotice).catch((error) =>
       getLogger().error("held finish notification", error),
     );
+    // Fork (FORK.md 1.45): the work items this run carried move on what it did about each one.
+    await noteWorkOfCompletedRun(ctx, outcome).catch((error) =>
+      getLogger().error("work ledger run end", error),
+    );
   }
+}
+
+/** Fork (FORK.md 1.45): the completed run's seam into the work ledger. */
+async function noteWorkOfCompletedRun(ctx: RunContext, outcome: OpenWorkOutcome | undefined) {
+  if (!workLedgerConfig().enabled) return;
+  const { reply } = ctx.state;
+  const run = { ...ctx.run, id: ctx.runId };
+  const current = await ctx.deps.prisma.run.findUnique({
+    where: { id: run.id },
+    select: { status: true },
+  });
+  if (current?.status !== "completed") return;
+  const task = await taskSoFar(ctx.deps.prisma, run);
+  const wakers = await loadOpenWorkWakers(ctx.deps.prisma, run, task.start);
+  await noteRunEnded(
+    { prisma: ctx.deps.prisma, events: ctx.deps.events, jobs: ctx.deps.jobs },
+    run,
+    {
+      status: "completed",
+      replyText: reply.assembled || reply.assistantTurnText || "",
+      continuationRunId: outcome?.continuationRunId,
+      othersWorking: wakers.helpers + wakers.queuedHelpers + wakers.requests + wakers.jobs > 0,
+      waitingOnPerson: wakers.cards > 0,
+    },
+  );
 }
 
 /**

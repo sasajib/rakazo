@@ -224,6 +224,10 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "knowledge_notes",
   "knowledge_chunks",
   "knowledge_index_state",
+  // Work ledger (fork 1.45).
+  "Workstream",
+  "WorkItem",
+  "WorkLedgerState",
 ]);
 
 /**

@@ -2119,6 +2119,49 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Host computer bundle:** changes only by the four names in `BUILTIN_TOOL_NAMES` (contracts); no rebuild needed.
 - **Branch:** `feat/knowledge-vault-1128` (report: stack `WORKER-KB-vault-1128.md`); not deployed when written.
 
+### 1.45 The work ledger: no work he gives is silently lost; workstreams show what is open (`WORK_LEDGER`) (owner requirements 4 and 6, 2026-11-29; audit H1-H3, C1-C2)
+- **Purpose:** every piece of work the owner gives is one tracked row (`work_items`) from his message to an end he
+  was told about, grouped into topics (`workstreams`). Written for any agent, chat and tool; nothing matches his
+  words (three LLM-judged decisions, below). Rows marked W1..W6 are the campaign items.
+- **W1, the three proven loss paths (audit H1):**
+  (a) *No item for a fallback route.* `apps/api/src/threads/work-intake.ts` (`scheduleWorkIntake`, called from
+  `thread-target.ts` after the send's commit, and after `scheduleMessageRoute` settled when the chat was busy) puts
+  every message of his to an agent to the INTAKE judge (`recordWorkFromMessage`, `work-ledger/ledger.ts`): task,
+  question or chat. A task attached to a task in flight (addition, an unsettled route, `late`) gets the agent's
+  open item for the chat (`mirrorOpenItem`: the router's own 1.43 item when it made one, else a new one with the
+  same `[routed message=… steering=…]` mark), whatever decided the route, so the 1.33 rule continues the run for
+  it. `WORK_FALLBACK_OPEN_ITEM=0` keeps the work item without the open item.
+  (b) *Closed by any tool call.* `closeAddressedRoutedItems` (`runs/turn/run-open-work.ts`) now closes an
+  addition's open item only when the ENDING judge says that item was done (or withdrawn) at
+  `WORK_DONE_MIN_CONFIDENCE`; no answer = stays open, and the run is continued for it. Every open routed item of
+  the chat is put to the judge at each followed run's end (not only the ones that run claimed), so "the next run
+  in that chat" answers for it. `WORK_ITEM_CLOSE_JUDGE=0` = the 1.43 rule (claimed + any step).
+  (c) *Parked or expired items disappear.* The worker pass (W3) nudges an item nobody moves, then marks it
+  `stalled` and tells him once; an agent's own note (`scratchpad_items`) parked, or open with nothing running,
+  for `WORK_STALL_MINUTES` becomes a `stalled` work item (`sourceKind=scratchpad`) with the agent's reason.
+- **W2, `work_items`** (migration `20270203090000_work_ledger`, Prisma models `WorkItem`, `Workstream`,
+  `WorkLedgerState` WITHOUT relation fields: plain ids, FK only on `spaceId`; RLS tenant-by-`spaceId` + system
+  bypass, all three in `ROW_SECURITY_MODELS`): `sourceMessageId` (unique), `threadId`, `ownerBotId`, `title` (the
+  judge's one line; first line of the message when it did not answer), `state` (`open`, `working`,
+  `waiting_on_owner`, `waiting_on_agent`, `stalled`, `done_told`, `done_untold`, `dropped`) + `stateReason`,
+  `kind` (`new_task|addition|replace`), `judgeBasis` (`judge|route|unsure|unjudged`), `runId` (the run carrying
+  it), `delegations` JSON (`{botId, runId, kind: agent|helper, title, state, at}`), `lastProgressAt/Note`,
+  `resultMessageId`, `resultArtifactIds`, `workstreamId`, `nudges`, `stalledAt`, `stallToldAt`, and the shared
+  nullable links `decisionId`, `inboxItemId`, `briefId`.
+  *Created* by intake: `decideWorkIntake` (core `runs/work-ledger.ts`) tracks a `task`; keeps nothing only for a
+  `question`/`chat` at `WORK_INTAKE_MIN_CONFIDENCE` (0.6); the router's "adds a requirement" is enough by itself;
+  judge timeout/error/unreadable = kept as `unjudged` and asked again by the pass (3 times; chat is then deleted).
+  A certain answer (tap, listed option) is never put to the judge. An override carries the stopped/steered task's
+  items to the run that goes on (no second item).
+  *Moved* by run endings: `noteRunEnded` (seam: `continueOpenWork` in `run-open-work.ts`, after the open-work rule;
+  backstop: the pass) asks the ENDING judge per item (the item, his words, the run's step names and written files,
+  its final reply) and applies `decideWorkEnding`: `done_told` = done AND the reply reports it; done without the
+  report = `done_untold`; not done = `working` when a continuation carries it, `waiting_on_owner` (a card is open
+  / the judge says the run asked him), `waiting_on_agent` (helpers, requests, jobs out), else `open`; a failed or
+  stopped run = `stalled` with the reason unless a replacement carries it. A talk run and a helper never move an
+  item. `noteDelegation` records helper and `message_bot` parts (found through `delegatedFromRunId` or the
+  request's `returnToMessageId` echo) and counts a finished part as progress.
+
 ### 1.18 Merge commits
 - `c46498f22` merged upstream `7dbc01748` into `integrate/1124` (the rebuild). Nothing fork-specific in it.
 - `42d432574` merged upstream `7dbc01748..dbc0c9d46` (76 commits, v0.16.0+) into `sync/main-1125`; see §4.

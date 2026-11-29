@@ -56,6 +56,7 @@ import {
   shutdownPiTelemetry,
   startKnowledgeIndexer,
   startServerFoundation,
+  startWorkLedgerWatch,
   UserDevices,
   userDeviceForwardSecret,
   withHostComputerScreen,
@@ -300,6 +301,7 @@ async function main() {
   );
   let stopHealth: (() => Promise<void>) | undefined;
   let stopKnowledgeIndex: (() => Promise<void>) | undefined;
+  let stopWorkLedger: (() => Promise<void>) | undefined;
   let stopping = false;
   let stopped: Promise<void> | undefined;
   const stop = () =>
@@ -310,6 +312,7 @@ async function main() {
       try {
         await stopHealth?.();
         await stopKnowledgeIndex?.();
+        await stopWorkLedger?.();
         await reconciler.stop();
         await jobHost.stop();
         await email?.drain?.();
@@ -383,6 +386,8 @@ async function main() {
   reconciler.start();
   // Fork (1.44): the knowledge vault's index loop (off unless KNOWLEDGE_VAULT_PATH is set).
   stopKnowledgeIndex = startKnowledgeIndexer({ prisma, signal: shutdown.signal });
+  // Fork (1.45): the work ledger's stall watch (WORK_LEDGER, WORK_STALL_WATCH).
+  stopWorkLedger = startWorkLedgerWatch({ prisma, events, jobs, signal: shutdown.signal });
   stopHealth = startWorkerHealth(reconciler.lastCompletedAt);
 
   logger.info("worker ready", { degraded: secrets.describe().capabilities.degraded ?? false });
