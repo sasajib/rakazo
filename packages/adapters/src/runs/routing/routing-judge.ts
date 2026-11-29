@@ -77,7 +77,13 @@ export async function judgeMessageRoute(
   // Fork (FORK.md 1.52): the process's judge scheduler. The person's message waits for this
   // verdict (p0); the time limit starts when the call starts, the wait for a slot is bounded apart.
   return scheduleJudge(
-    { name: "routing", priority: "p0", signal: options.signal, env: options.env },
+    {
+      name: "routing",
+      priority: "p0",
+      personWaits: true,
+      signal: options.signal,
+      env: options.env,
+    },
     (slot) => inSlot(slot, endpoint),
     (why) => done(why === "aborted" ? "error" : "timeout", endpoint.model),
   );

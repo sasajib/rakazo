@@ -67,6 +67,14 @@ const questions = Math.min(8, Math.max(0, Number(flag("--questions") ?? 4)));
 const windowMs = Math.max(0, Number(flag("--window") ?? 2_000));
 const offset = Math.max(0, Number(flag("--offset")) || 0);
 const jsonOut = flag("--json");
+/**
+ * Which process's judges: `api` (routing, work intake), `worker` (brief gate, direction change,
+ * decision) or `both` in this one process. Two runs at once, one per side, are what production
+ * does: each process has its own scheduler and the endpoint sees the sum.
+ */
+const side = flag("--side") ?? "both";
+const onApi = side !== "worker";
+const onWorker = side !== "api";
 const say = (line: string) => process.stdout.write(`${line}\n`);
 const pick = <T>(list: T[], index: number): T => list[(offset + index) % list.length] as T;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -102,69 +110,78 @@ async function ownerMessage(index: number): Promise<void> {
   const pivotCtx = pivotSet.contexts[pivotCase.ctx];
   const intakeCase = pick(workSet.intake, index * 3);
   const ticket = judgeTicket();
+  const skip = Promise.resolve();
   await Promise.all([
-    timed("routing", () =>
-      judgeMessageRoute(
-        routingJudgeInput({
-          message: gateCase.text,
-          tasks: [
-            {
-              runId: "r1",
-              state: "working",
-              title: "Earlier task of this chat",
-              request: pick(workSet.intake, index * 3 + 1).text,
-              progress: "working on it",
-              createdAt: new Date(t0 - 60_000),
-            } as never,
-          ],
-          recentTurns: gateCtx?.recent ?? [],
-        }),
-        routing,
-        { fetchImpl: uncachedFetch },
-      ),
-    ),
-    timed("brief_gate", () =>
-      judgeBriefGate(
-        briefGateJudgeInput({
-          request: gateCase.text,
-          seam: "owner",
-          recent: gateCtx?.recent ?? [],
-          covers: gateCtx?.covers ?? [],
-          maxBytes: brief.judgeMaxInputBytes,
-        }),
-        brief,
-        { ticket, fetchImpl: uncachedFetch },
-      ),
-    ),
+    !onApi
+      ? skip
+      : timed("routing", () =>
+          judgeMessageRoute(
+            routingJudgeInput({
+              message: gateCase.text,
+              tasks: [
+                {
+                  runId: "r1",
+                  state: "working",
+                  title: "Earlier task of this chat",
+                  request: pick(workSet.intake, index * 3 + 1).text,
+                  progress: "working on it",
+                  createdAt: new Date(t0 - 60_000),
+                } as never,
+              ],
+              recentTurns: gateCtx?.recent ?? [],
+            }),
+            routing,
+            { fetchImpl: uncachedFetch },
+          ),
+        ),
+    !onWorker
+      ? skip
+      : timed("brief_gate", () =>
+          judgeBriefGate(
+            briefGateJudgeInput({
+              request: gateCase.text,
+              seam: "owner",
+              recent: gateCtx?.recent ?? [],
+              covers: gateCtx?.covers ?? [],
+              maxBytes: brief.judgeMaxInputBytes,
+            }),
+            brief,
+            { ticket, fetchImpl: uncachedFetch },
+          ),
+        ),
     // A second after the run started, its first producing tool call waits on the gate.
     pause(1_000).then(() => ticket.promote("p0")),
-    timed("work_intake", () =>
-      judgeWorkIntake(
-        workIntakeInput({
-          message: intakeCase.text,
-          workstreams: (intakeCase.streams ?? []).map((title, at) => ({
-            key: `W${at + 1}`,
-            title,
-            state: "now",
-          })),
-        } as never),
-        work,
-        { fetchImpl: uncachedFetch },
-      ),
-    ),
-    timed("direction_change", () =>
-      judgeDirectionChange(
-        pivotJudgeInput({
-          message: pivotCase.text,
-          recent: pivotCtx?.recent ?? [],
-          standing: pivotCtx?.standing ?? [],
-          work: pivotCtx?.work ?? [],
-          maxBytes: brief.pivotMaxInputBytes,
-        }),
-        brief,
-        { fetchImpl: uncachedFetch },
-      ),
-    ),
+    !onApi
+      ? skip
+      : timed("work_intake", () =>
+          judgeWorkIntake(
+            workIntakeInput({
+              message: intakeCase.text,
+              workstreams: (intakeCase.streams ?? []).map((title, at) => ({
+                key: `W${at + 1}`,
+                title,
+                state: "now",
+              })),
+            } as never),
+            work,
+            { fetchImpl: uncachedFetch },
+          ),
+        ),
+    !onWorker
+      ? skip
+      : timed("direction_change", () =>
+          judgeDirectionChange(
+            pivotJudgeInput({
+              message: pivotCase.text,
+              recent: pivotCtx?.recent ?? [],
+              standing: pivotCtx?.standing ?? [],
+              work: pivotCtx?.work ?? [],
+              maxBytes: brief.pivotMaxInputBytes,
+            }),
+            brief,
+            { fetchImpl: uncachedFetch },
+          ),
+        ),
   ]);
 }
 
@@ -189,7 +206,7 @@ async function agentQuestion(index: number): Promise<void> {
 const loadBefore = loadavg()[0] ?? 0;
 await Promise.all([
   ...Array.from({ length: messages }, (_, index) => ownerMessage(index)),
-  ...Array.from({ length: questions }, (_, index) => agentQuestion(index)),
+  ...Array.from({ length: onWorker ? questions : 0 }, (_, index) => agentQuestion(index)),
 ]);
 const wallMs = Date.now() - t0;
 
@@ -211,7 +228,7 @@ const line = (label: string, of: Row[], queue: number[]) =>
   );
 const scheduler = judgeSchedulerConfig();
 say(
-  `mixed load: ${messages} owner messages within ${windowMs} ms + ${questions} agent questions; JUDGE_MAX_CONCURRENT ${scheduler.maxConcurrent}, p2 max ${scheduler.p2MaxConcurrent}; wall ${wallMs} ms; load ${loadBefore.toFixed(1)}/${(loadavg()[0] ?? 0).toFixed(1)}`,
+  `mixed load (side ${side}): ${messages} owner messages within ${windowMs} ms + ${questions} agent questions; JUDGE_MAX_CONCURRENT ${scheduler.maxConcurrent}, p2 max ${scheduler.p2MaxConcurrent}; wall ${wallMs} ms; load ${loadBefore.toFixed(1)}/${(loadavg()[0] ?? 0).toFixed(1)}`,
 );
 say(
   `started ${started}, came back ${rows.length}, scheduler lines ${records.length}: ${started === rows.length ? "nothing dropped" : "DROPPED"}`,

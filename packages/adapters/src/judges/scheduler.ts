@@ -17,8 +17,9 @@
  *           work judge that ends a run, the queue's merge writer);
  *       p2  recording (work intake and workstream, endings, deliverable picking, direction
  *           change, "settled" judges, the standing review);
- *   - a free slot goes to the highest class waiting (first come within a class), so a p0 arriving
- *     under saturation passes every queued p1/p2 call. Running calls are never cut. p2 never holds
+ *   - a free slot goes to the highest class waiting (first come within a class; a call a person
+ *     waits for, the routing judge, before the ones a run waits for), so a p0 arriving under
+ *     saturation passes every queued p1/p2 call. Running calls are never cut. p2 never holds
  *     the last slot (`JUDGE_P2_MAX_CONCURRENT`, default one less than the limit);
  *   - a judge's own time limit starts when its call STARTS (`run` is invoked with the slot), and
  *     the wait for a slot is bounded apart, per class (`JUDGE_QUEUE_WAIT_P0_MS` ...). A call that
@@ -130,6 +131,11 @@ export interface JudgeCallSpec {
   name: string;
   priority: JudgePriority;
   ticket?: JudgeTicket | undefined;
+  /**
+   * A person waits for this verdict (the routing judge holds his message for it): it goes ahead
+   * of the waiting calls of its class that a run waits for.
+   */
+  personWaits?: boolean | undefined;
   /** The caller's cancellation: a queued call leaves the queue. */
   signal?: AbortSignal | undefined;
   /** Overrides the class's queue wait for this judge. */
@@ -273,7 +279,12 @@ export function createJudgeScheduler(
             priority = entry.priority;
             resolve(value);
           }
-          queues[priority].push(entry);
+          if (spec.personWaits) {
+            const queue = queues[priority];
+            let at = 0;
+            while (at < queue.length && queue[at]?.spec.personWaits) at += 1;
+            queue.splice(at, 0, entry);
+          } else queues[priority].push(entry);
           noteSaturated();
           timer = setTimeout(() => finish("queue_timeout"), waitMs);
           spec.signal?.addEventListener("abort", onAbort, { once: true });

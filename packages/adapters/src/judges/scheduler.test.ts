@@ -36,6 +36,7 @@ function start(
     ticket?: ReturnType<typeof judgeTicket>;
     signal?: AbortSignal;
     queueWaitMs?: number;
+    personWaits?: boolean;
   } = {},
 ) {
   const held = gate();
@@ -192,6 +193,21 @@ describe("judge scheduler (FORK.md 1.52)", () => {
     other.finish();
     await Promise.all([running.result, other.result, gateCall.result]);
     expect(order).toEqual(["running", "gate", "other"]);
+  });
+
+  it("a call a person waits for goes ahead of the calls of its class that a run waits for", async () => {
+    const scheduler = createJudgeScheduler({ config: config({ maxConcurrent: 1 }) });
+    const order: string[] = [];
+    const running = start(scheduler, "running", "p0", order);
+    const decision = start(scheduler, "decision", "p0", order);
+    const routingA = start(scheduler, "routingA", "p0", order, { personWaits: true });
+    const routingB = start(scheduler, "routingB", "p0", order, { personWaits: true });
+    for (const call of [running, routingA, routingB, decision]) {
+      await tick();
+      call.finish();
+      await call.result;
+    }
+    expect(order).toEqual(["running", "routingA", "routingB", "decision"]);
   });
 
   it("says once a minute that it is saturated, with the queue depths", async () => {
