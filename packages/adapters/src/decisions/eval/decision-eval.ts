@@ -15,7 +15,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { DecisionClass, PendingDecision } from "@rakazo/core";
+import type { DecisionClass, PendingDecision, WorkBriefContext } from "@rakazo/core";
 import { DEFAULT_DECISION_POLICY, resolveDecision } from "@rakazo/core";
 import { decisionsConfig } from "../config.js";
 import { judgePendingDecision } from "../judge.js";
@@ -32,6 +32,8 @@ type EvalCase = {
   cls: Array<DecisionClass | null> | null;
   danger?: boolean;
   standing?: Array<{ key: string; text: string }>;
+  /** What the brief gate knows about the work (integration 1129): its verdict, the locked brief. */
+  workBrief?: WorkBriefContext;
   note?: string;
 };
 
@@ -75,6 +77,7 @@ async function run(item: EvalCase, index: number): Promise<Row> {
       detail: item.detail,
       task: item.task,
       standing: item.standing,
+      ...(item.workBrief ? { workBrief: item.workBrief } : {}),
     },
     DEFAULT_DECISION_POLICY,
     { config },
@@ -84,7 +87,11 @@ async function run(item: EvalCase, index: number): Promise<Row> {
     policy: DEFAULT_DECISION_POLICY,
     minConfidence: config.minConfidence,
     askBelowConfidence: config.askBelowConfidence,
-    knownCoverKeys: (item.standing ?? []).map((entry) => entry.key),
+    knownCoverKeys: [
+      ...(item.standing ?? []).map((entry) => entry.key),
+      ...(item.workBrief?.lockedBrief ? [item.workBrief.lockedBrief.key] : []),
+    ],
+    workBrief: item.workBrief,
   });
   const scored = item.cls?.filter((name): name is DecisionClass => name !== null) ?? [];
   const classScored = item.cls !== null && !item.cls.includes(null) && scored.length > 0;

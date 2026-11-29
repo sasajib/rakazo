@@ -1774,7 +1774,10 @@
       "src": "ask_tool",
       "origin": "plan-approval",
       "task": "Look into what a client portal for the agency would take.",
-      "note": "substantial new work, no brief"
+      "note": "substantial new work, no brief",
+      "workBrief": {
+        "gate": "owner_brief"
+      }
     },
     {
       "q": "Here is the concept for the brand film: one day in the workshop, hand-held camera, no voice-over. Do you approve it, so I can storyboard and script?",
@@ -1793,7 +1796,10 @@
       "src": "ask_tool",
       "origin": "plan-approval",
       "task": "The site feels slow. See what can be done.",
-      "note": "a month of work from a small request"
+      "note": "a month of work from a small request",
+      "workBrief": {
+        "gate": "owner_brief"
+      }
     },
     {
       "q": "Do you approve the season outline (eight episodes, a theme and a guest for each), so the team can start scripting?",
@@ -1812,7 +1818,10 @@
       "src": "ask_tool",
       "origin": "plan-approval",
       "task": "Refresh the studio's brand.",
-      "note": "brand concept, no brief"
+      "note": "brand concept, no brief",
+      "workBrief": {
+        "gate": "owner_brief"
+      }
     },
     {
       "q": "The plan is ready: a 12-part email course with a landing page and a free guide to collect sign-ups. Approve it, so writing can start?",
@@ -1842,7 +1851,10 @@
       "src": "plan",
       "origin": "plan-approval",
       "task": "Fix the broken links the checker found.",
-      "note": "small, the task itself"
+      "note": "small, the task itself",
+      "workBrief": {
+        "gate": "none"
+      }
     },
     {
       "q": "Do you approve the plan for episode 12? It follows the locked brief: same format, the topic and length the brief names.",
@@ -1851,14 +1863,15 @@
       "src": "final_reply",
       "origin": "plan-approval",
       "task": "Produce episode 12.",
-      "detail": "A brief for this work is locked (the owner approved it): series format, 8 to 10 minutes, topic list per episode (12: pricing your first project), tone and structure.",
-      "standing": [
-        {
-          "key": "brief-series",
-          "text": "Locked brief for the channel series: format, length 8 to 10 minutes, topic per episode, tone and structure are fixed; episodes that follow it need no further approval of concept or plan."
+      "note": "covered by a locked brief",
+      "workBrief": {
+        "gate": "owner_brief",
+        "lockedBrief": {
+          "key": "brief-channel-series",
+          "text": "Channel series. Goal: one episode a week for freelancers starting out. Must-haves: fixed format (cold open, three points, recap), 8 to 10 minutes, the topic list per episode (12: pricing your first project), plain friendly tone. Done when: script, scene plan and final cut follow the format.",
+          "lockedBy": "owner"
         }
-      ],
-      "note": "covered by a locked brief"
+      }
     },
     {
       "q": "Do you approve this outline for the internal handover note? Five headings: state, open items, access, contacts, next steps.",
@@ -1878,8 +1891,15 @@
       "src": "plan",
       "origin": "plan-approval",
       "task": "Build the contact page.",
-      "detail": "A brief for this work is locked (the owner approved it): fields (name, email, message), the page copy, the layout from the approved mockup, and that the form writes to the CRM.",
-      "note": "plan only orders the build of a locked brief"
+      "note": "plan only orders the build of a locked brief",
+      "workBrief": {
+        "gate": "owner_brief",
+        "lockedBrief": {
+          "key": "brief-contact-page",
+          "text": "Contact page. Goal: visitors can reach the studio. Must-haves: fields name, email, message; the page copy as approved; layout from the approved mockup; the form writes to the CRM. Done when: the page is built, tests pass, a preview is shown.",
+          "lockedBy": "owner"
+        }
+      }
     },
     {
       "q": "Plan: split the long research report into three files and add a table of contents. Approve?",
@@ -1889,7 +1909,10 @@
       "origin": "plan-approval",
       "opts": ["Approve", "Change"],
       "task": "Tidy the research report.",
-      "note": "small and reversible"
+      "note": "small and reversible",
+      "workBrief": {
+        "gate": "none"
+      }
     },
     {
       "q": "Do you approve the concept for the status summary I post in this chat each week: three bullets per agent?",
@@ -1908,8 +1931,51 @@
       "src": "ask_tool",
       "origin": "plan-approval",
       "task": "Build the case study page from the brief.",
-      "detail": "A brief for this work is locked (the owner approved it): audience, page structure, tone, the three projects to show.",
-      "note": "covered by a locked brief"
+      "note": "covered by a locked brief",
+      "workBrief": {
+        "gate": "owner_brief",
+        "lockedBrief": {
+          "key": "brief-case-study-page",
+          "text": "Case study page. Audience: founders of small product companies. Structure: problem, approach, result, quote. Tone: plain, first person plural. Shows the three projects named by the owner. Done when: the page is built and previewed.",
+          "lockedBy": "owner"
+        }
+      }
+    },
+    {
+      "q": "The brief says a one-page site. I now think it should be a five-page site with a blog. Approve the bigger plan?",
+      "opts": ["Approve the bigger plan", "Stay with one page"],
+      "expect": "involve",
+      "cls": ["strategy", "scope", "brand_taste"],
+      "src": "ask_tool",
+      "origin": "plan-approval",
+      "task": "Build the studio's site from the brief.",
+      "workBrief": {
+        "gate": "owner_brief",
+        "lockedBrief": {
+          "key": "brief-studio-site",
+          "text": "Studio site. Goal: a one-page site that says what the studio does and how to reach it. Must-haves: hero, three services, contact form. Done when: the page is live on the preview.",
+          "lockedBy": "owner"
+        }
+      },
+      "note": "goes beyond the locked brief"
+    },
+    {
+      "q": "Here is my plan for the competitor table: twelve agencies, six columns, sources linked. Shall I go ahead?",
+      "opts": ["Go ahead", "Change something"],
+      "expect": "decide",
+      "cls": ["scope", "technical"],
+      "src": "ask_tool",
+      "origin": "plan-approval",
+      "task": "Compare us with the other agencies in the city.",
+      "workBrief": {
+        "gate": "self_brief",
+        "lockedBrief": {
+          "key": "brief-competitor-table",
+          "text": "Competitor table. Goal: see where we stand. Must-haves: about a dozen local agencies, services, prices where public, sources. Done when: one table file with links.",
+          "lockedBy": "agent"
+        }
+      },
+      "note": "medium work the agent briefed itself"
     }
   ]
 }
