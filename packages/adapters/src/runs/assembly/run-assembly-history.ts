@@ -1,4 +1,4 @@
-import type { MemoryPromptBudget } from "@rakazo/contracts";
+import type { MemoryPromptBudget, MessageBlock } from "@rakazo/contracts";
 import { botMessageAllowsSilence, userTurnMessageForRun } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { isPartialReplyClientNonce, storedMessageBlocks } from "@rakazo/db";
@@ -131,6 +131,32 @@ export async function readThreadHistory(hold: RunHold, parts: { records: RunReco
 
 export type ThreadHistory = Awaited<ReturnType<typeof readThreadHistory>>;
 
+/** Fork (integration 1129): the messages a merged queue task was made from (1.48); else none. */
+export function mergedSourceIds(run: {
+  queueSourceMessageIds?: readonly string[] | null;
+}): string[] {
+  const ids = run.queueSourceMessageIds ?? [];
+  return ids.length > 1 ? [...ids] : [];
+}
+
+/**
+ * Fork (integration 1129): the turn's blocks plus the attachments (pictures, files) of the other
+ * messages merged into the task, in the order of the queue. Unchanged for a task that is not merged.
+ */
+export function mergedTurnBlocks(
+  own: MessageBlock[] | undefined,
+  mergedIds: readonly string[],
+  messages: ReadonlyArray<{ id: string; blocks: MessageBlock[] }>,
+): MessageBlock[] | undefined {
+  if (!own || !mergedIds.length) return own;
+  const attachments = mergedIds.flatMap((id) =>
+    (messages.find((message) => message.id === id)?.blocks ?? []).filter(
+      (block) => block.kind === "image" || block.kind === "file",
+    ),
+  );
+  return attachments.length ? [...own, ...attachments] : own;
+}
+
 export async function loadTurnContext(
   hold: RunHold,
   parts: { records: RunRecords; connected: ConnectedRun; thread: ThreadHistory },
@@ -178,7 +204,11 @@ export async function loadTurnContext(
     historyMessages,
     run.sourceMessageId,
   );
-  const turnBlocks = currentTurnMessage?.blocks;
+  // Fork (integration 1129; FORK.md 1.48): a task merged from several queued messages owns every
+  // one of them. The pictures and files he attached to the second and later messages are handed
+  // to the run like those of the first (the merged brief only names them).
+  const mergedIds = mergedSourceIds(run).filter((id) => id !== currentTurnMessage?.id);
+  const turnBlocks = mergedTurnBlocks(currentTurnMessage?.blocks, mergedIds, historyMessages);
   // A run owns its source message and steering bound to it, including waiting-input
   // replies. message.runId alone is display linkage: a send during background work
   // points at that run but waits for its continuation. Read independently of history.
@@ -187,6 +217,7 @@ export async function loadTurnContext(
       threadId: thread.id,
       OR: [
         ...(run.sourceMessageId ? [{ id: run.sourceMessageId }] : []),
+        ...(mergedIds.length ? [{ id: { in: mergedIds } }] : []),
         ...(run.trigger === "helper" ? [{ runId }] : []),
         { steeringMessages: { some: { runId, botId: run.botId } } },
       ],
