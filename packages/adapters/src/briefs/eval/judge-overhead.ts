@@ -4,7 +4,7 @@
  * judge are asked TOGETHER, as a run does before its first model call; the wait is the slower one.
  *
  *   MEMORY_LEDGER_MODEL_URL=… MEMORY_LEDGER_MODEL_API_KEY=… MEMORY_LEDGER_MODEL=… \
- *     npx tsx packages/adapters/src/briefs/eval/judge-overhead.ts [--n 20] [--json out.json]
+ *     npx tsx packages/adapters/src/briefs/eval/judge-overhead.ts [--n 20] [--salt 1] [--json out.json]
  *   (or the routing judge's MESSAGE_ROUTING_JUDGE_URL / _API_KEY / _MODEL)
  *
  * Limits come from the environment like in production (BRIEF_GATE_JUDGE_TIMEOUT_MS,
@@ -26,6 +26,9 @@ const args = process.argv.slice(2);
 const arg = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const count = Number(arg("--n")) || 20;
 const jsonOut = arg("--json");
+// A gateway may answer a body it has seen from its cache (measured: 0.8 s instead of 3.5 s for
+// requests the eval had sent minutes before). Trailing spaces make each measurement's bodies new.
+const salt = " ".repeat(Math.max(0, Number(arg("--salt")) || 0));
 const config = briefConfig();
 
 const gateSet = JSON.parse(readFileSync(join(here, "gate-eval-set.json"), "utf8")) as {
@@ -71,7 +74,7 @@ for (const item of sample) {
         recent: ctx.recent,
         covers: ctx.covers,
         maxBytes: config.judgeMaxInputBytes,
-      }),
+      }) + salt,
       config,
     ),
     judgeDirectionChange(
@@ -81,7 +84,7 @@ for (const item of sample) {
         standing: space.standing,
         work: space.work,
         maxBytes: config.pivotMaxInputBytes,
-      }),
+      }) + salt,
       config,
     ),
   ]);
