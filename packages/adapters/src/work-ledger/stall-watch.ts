@@ -713,10 +713,10 @@ async function nudgeOrStall(
       spaceId,
       state: { in: WATCHED },
       lastProgressAt: { lt: before },
-      // Fork (FORK.md 1.54): never stalled at birth. An item made from old material (an agent's
-      // note, a backfilled message) carries that material's own last progress, and is still
-      // watched for one whole stall period before it can be marked stalled.
-      createdAt: { lt: before },
+      // Fork (FORK.md 1.54): never stalled at birth. An item made from an agent's old note carries
+      // the note's own last change as its last progress, and is still watched for one whole stall
+      // period before it can be marked stalled.
+      OR: [{ sourceKind: { not: "scratchpad" } }, { createdAt: { lt: before } }],
       judgeBasis: { not: "unjudged" },
     },
     orderBy: { lastProgressAt: "asc" },

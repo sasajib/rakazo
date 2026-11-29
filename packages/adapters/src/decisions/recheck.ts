@@ -93,6 +93,9 @@ export interface RecheckDeps extends InboxDeps {
   readStanding?: DecideDeps["readStanding"];
 }
 
+/** The decision bases that mean the judge was asked and gave no verdict (not `judge_off`). */
+const NO_VERDICT_BASES = new Set(["judge_timeout", "judge_error", "judge_invalid"]);
+
 /** A free p2 slot of this process's judge scheduler, with nobody waiting for one (1.52). */
 export function judgeP2SlotFree(env: Record<string, string | undefined> = process.env): boolean {
   const config = judgeSchedulerConfig(env);
@@ -114,7 +117,7 @@ export function filedOnJudgeTimeout(
   runTrigger: string | undefined,
 ): boolean {
   if (item.kind !== "ask" && item.kind !== "prose") return false;
-  if (item.decisionBasis) return item.decisionBasis.startsWith("judge_");
+  if (item.decisionBasis) return NO_VERDICT_BASES.has(item.decisionBasis);
   if (item.rule !== "must_ask" || item.class || !runTrigger) return false;
   if (runTrigger === "created" || runTrigger === TALK_RUN_TRIGGER) return false;
   return item.kind === "ask" || runIsFollowedForOpenWork(runTrigger);
@@ -236,7 +239,7 @@ async function reask(
   const judged = await (deps.decisionJudge ?? ((value) => judgeDecision(decideDeps, value)))(input);
   if (judged.action === "off") return undefined;
   const { verdict } = judged;
-  if (verdict.basis.startsWith("judge_"))
+  if (NO_VERDICT_BASES.has(verdict.basis) || verdict.basis === "judge_off")
     return {
       action: "keep",
       basis: "reask_no_verdict",
