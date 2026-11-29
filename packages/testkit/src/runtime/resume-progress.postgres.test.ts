@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
+import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { discardBotIntroRun } from "../discard-bot-intro.js";
 import { sessionCookieHeader } from "../index.js";
@@ -138,6 +139,9 @@ describe.skipIf(!databaseAvailable)("a resumed run knows what the chat did while
         encryptionKey: "resume-progress-fixture-encryption-key",
       });
       stop = handles.stop;
+      // The log of this process from here on (the block's delivery is proved from it below).
+      const sink = createTestSink();
+      installLogger(createLogger({ service: "test", sinks: [sink] }));
       const prisma = asSystem(handles.prisma);
       const signup = await handles.app.request("/api/auth/sign-up/email", {
         method: "POST",
@@ -226,7 +230,8 @@ describe.skipIf(!databaseAvailable)("a resumed run knows what the chat did while
       });
       const replyText = JSON.stringify(replies.map((row) => row.blocks));
       expect(replyText).toContain("your colour is blue");
-      expect(replyText).not.toContain("366");
+      // ("366 days", not "366": a steps block's `durationMs` of 1366 once matched the bare number.)
+      expect(replyText).not.toContain("366 days");
       expect(resumed).toHaveLength(1);
       // Without the block the resumed turn ends on the other task's question (its answer, a
       // trailing reply of this bot, is dropped before the model continues), as live.
@@ -237,6 +242,21 @@ describe.skipIf(!databaseAvailable)("a resumed run knows what the chat did while
       expect(contentText(last.content)).toContain(
         'asked "By the way, how many days does a leap year have?" -> answered "A leap year has 366 days."',
       );
+      // Live test 1129a N1: the delivery is in the log, with the block's size and counts only.
+      const sent = sink.events.filter(
+        (event) => event.message === "run.chat_progress_sent" && event["run.id"] === asking.runId,
+      );
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({
+        "chat_progress.when": "resume",
+        "chat_progress.tasks": 0,
+        "chat_progress.answers": 1,
+      });
+      // The block's own size (the model's last user message may hold more than the block).
+      const bytes = sent[0]?.["chat_progress.bytes"] as number;
+      expect(bytes).toBeGreaterThan(200);
+      expect(bytes).toBeLessThanOrEqual(Buffer.byteLength(contentText(last.content)));
+      expect(JSON.stringify(sent[0])).not.toContain("leap year");
     } finally {
       try {
         await stop?.();

@@ -237,6 +237,48 @@ export async function judgeOpenWorkPromise(
   }
 }
 
+/** How long past its own timeout the judge may run before the run is finished without it. */
+export const OPEN_WORK_JUDGE_GRACE_MS = 1_000;
+
+/**
+ * Fork (live test 1129a N3): the judge's answer, how long it took, and how it ended, with a hard
+ * wall-clock bound of `timeoutMs` (`OPEN_WORK_JUDGE_TIMEOUT_MS`) + the grace above. The model call
+ * has its own timeout; this bound holds whatever the call does (a client that ignores the abort,
+ * a body that never ends, an injected judge), so a slow model cannot keep a finished run
+ * "running". Late, failed or thrown = "none": an unclear closing is then not a promise.
+ */
+export async function judgeWithinBound(
+  judge: (reply: string) => Promise<"promise" | "none">,
+  reply: string,
+  timeoutMs: number,
+  now: () => number = Date.now,
+): Promise<{
+  verdict: "promise" | "none";
+  ms: number;
+  outcome: "answered" | "timeout" | "failed";
+}> {
+  const started = now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), Math.max(1, timeoutMs) + OPEN_WORK_JUDGE_GRACE_MS);
+  });
+  try {
+    const answer = await Promise.race([
+      // A rejection after the bound has passed is swallowed here too.
+      judge(reply).catch(() => "failed" as const),
+      late,
+    ]);
+    const verdict = answer === "promise" ? "promise" : "none";
+    return {
+      verdict,
+      ms: now() - started,
+      outcome: answer === "timeout" || answer === "failed" ? answer : "answered",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const SettledAnswer = z.object({ settled: z.boolean() });
 
 /**
@@ -528,12 +570,25 @@ export async function followOpenWork(
     // model ("I'll answer with that and nothing more"). A clear promise still counts.
     const replied =
       config.onePath && Boolean(input.replyText.trim()) && replyIsTheWork(input.request);
-    promise =
-      read === "unclear"
-        ? replied
-          ? "none"
-          : await (input.judge ?? ((reply) => judgeOpenWorkPromise(reply, config)))(input.replyText)
-        : read;
+    if (read === "unclear" && !replied) {
+      const judged = await judgeWithinBound(
+        input.judge ?? ((reply) => judgeOpenWorkPromise(reply, config)),
+        input.replyText,
+        config.judgeTimeoutMs,
+      );
+      promise = judged.verdict;
+      // The verdict and what it cost, never the reply (a live test times the end of a run by it).
+      getLogger().info("run.open_work_judged", {
+        "run.id": run.id,
+        "run.trigger": run.trigger,
+        "bot.id": run.botId,
+        "thread.id": run.threadId,
+        "open_work.verdict": judged.verdict,
+        "open_work.judge_ms": judged.ms,
+        "open_work.judge_outcome": judged.outcome,
+        "open_work.judge_timeout_ms": config.judgeTimeoutMs,
+      });
+    } else promise = read === "unclear" ? "none" : read;
   }
   // Fork (L5): the older rule's fact. Read only when it could decide: nothing will wake the
   // agent, and neither an item nor a promise already says work is open.

@@ -300,7 +300,39 @@ postgres("knowledge vault index (PostgreSQL, fork 1.44)", () => {
         ["release.md", "words"],
       ]);
       expect(blended.results[0]?.noteSimilarity).toBeGreaterThan(0.45);
-      expect(blended.results[1]?.score).toBeLessThan(0.48);
+      // Both hold all three words; the one found by meaning too stays first.
+      expect(blended.results[1]?.coverage).toBe(1);
+      expect(blended.results[1]?.score).toBeLessThan(blended.results[0]?.score ?? 0);
+      // Words (1.44 follow-up): a section sharing one common word of a longer question is scored
+      // by that share, a rare name by its rarity. "item" is in 12 sections, "harvest" in one.
+      const words = (query: string) =>
+        runAsTenant({ spaceId, userId }, () => store.keywordSearch(spaceId, query, 30));
+      const common = await words("which item should the gardener sharpen before winter");
+      expect(common.length).toBeGreaterThan(0);
+      expect(Math.max(...common.map((hit) => hit.coverage ?? 0))).toBeLessThan(0.2);
+      const rare = await words("harvest");
+      expect(rare.map((hit) => [hit.path, hit.coverage])).toEqual([["orchard.md", 1]]);
+      expect(rare[0]?.rarity).toBeGreaterThan(0.9);
+      const everywhere = await words("item");
+      expect(everywhere[0]?.coverage).toBe(1);
+      expect(everywhere[0]?.rarity).toBeLessThan(0.3);
+      // Stop words alone match nothing; a title close in spelling is found with its closeness.
+      expect(await words("how do the")).toEqual([]);
+      const misspelt = await words("orchrad");
+      expect(misspelt[0]).toMatchObject({ path: "orchard.md", rarity: 1 });
+      expect(misspelt[0]?.coverage).toBeGreaterThanOrEqual(0.5);
+      // The same through the search: the common word is not listed beside meaning results.
+      const noisy = await runAsTenant({ spaceId, userId }, () =>
+        searchKnowledge(
+          { store, embedder },
+          {
+            spaceId,
+            query: "which item should the gardener sharpen before winter",
+            timeoutMs: 5_000,
+          },
+        ),
+      );
+      expect(noisy.results.filter((result) => result.match === "words")).toEqual([]);
       // A note whose note-level vector is missing is ranked by its section alone, never dropped.
       await system(() =>
         prisma.$queryRawUnsafe(

@@ -41,27 +41,40 @@ async function ask<T>(
   const endpoint = routingJudgeEndpoint(routingConfig(env), env);
   if (!endpoint) return done("off");
   const deadline = AbortSignal.timeout(config.judgeTimeoutMs);
+  // A hard wall-clock bound beside the call's own timeout (live test 1129a N3: the model call's
+  // timeout alone let a judge run past its limit): the caller never waits longer than this.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), config.judgeTimeoutMs + 500);
+    timer.unref?.();
+  });
   try {
-    const got = await chatWithBudget({
-      fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
-      url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-      endpoint,
-      messages: [
-        { role: "system", content: instructions },
-        { role: "user", content: input },
-      ],
-      maxTokens: 1_500,
-      timeoutMs: config.judgeTimeoutMs,
-      budgetMs: config.judgeTimeoutMs,
-      retries: 0,
-      signal: options.signal ? AbortSignal.any([options.signal, deadline]) : deadline,
-      retryEvent: "work.judge_retry",
-    });
+    const got = await Promise.race([
+      chatWithBudget({
+        fetchImpl: options.fetchImpl ?? (fetch as unknown as FetchLike),
+        url: `${endpoint.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+        endpoint,
+        messages: [
+          { role: "system", content: instructions },
+          { role: "user", content: input },
+        ],
+        maxTokens: 1_500,
+        timeoutMs: config.judgeTimeoutMs,
+        budgetMs: config.judgeTimeoutMs,
+        retries: 0,
+        signal: options.signal ? AbortSignal.any([options.signal, deadline]) : deadline,
+        retryEvent: "work.judge_retry",
+      }),
+      late,
+    ]);
+    if (got === "late") return done("timeout");
     if (!got.ok) return done(deadline.aborted ? "timeout" : "error");
     const parsed = parse(got.content);
     return done(parsed ?? "invalid");
   } catch {
     return done(deadline.aborted ? "timeout" : "error");
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

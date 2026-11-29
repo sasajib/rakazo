@@ -189,6 +189,12 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("WORK_INTAKE_JUDGE_INSTRUCTIONS", 2), ("WORK_ENDING_JUDGE_INSTRUCTIONS", 2),
             ("workProcedures", 2), ("WorkPage", 2), ("work_update", 6), ("backfillWork(", 2),
             ('"WorkItem",', 1), ("WORK_ITEM_CLOSE_JUDGE", 2), ("workItemId", 3),
+            # a words-only hit is scored by the share of the query it covers (1.44 follow-up, live 1129b D1)
+            ("wordsOnlyScore(", 2), ("WORDS_MIN_COVERAGE", 1), ("WEAK_MEANING_MARGIN", 1),
+            # a refused vault call is logged with its class (live 1129b N1)
+            ("refusedKnowledgeCall(", 1), ("knowledge.refused", 2),
+            # index.md line in the vault's own link style + page count; one log.md entry per run/note/day
+            ("indexLinkStyle(", 1), ("bumpIndexCount(", 1), ("firstAppendOfRun(", 1),
             # routing follow-ups (1.43): a routed addition's item is closed by the run that took and did
             # it; one acknowledgement per addition; side/concurrent runs see the other tasks' progress
             # and the answers already given; the judge reads a bounded input, starts early, hedges
@@ -198,7 +204,11 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # resume and progress follow-ups (1.43b): a resumed turn gets the chat's state now; only
             # finished steps' files count; a result run's report restating its work is no promise
             ("chatProgressReader(", 2), ("request.chatProgress?.(", 1), ("chatProgressUpdate(", 1),
-            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1)]
+            ("being written now", 1), ("RESULT_REPORT_TRIGGERS", 2), ("resultReportPromise(", 1),
+            # the resume block's delivery is logged (live 1129a N1)
+            ("run.chat_progress_sent", 2), ("chatProgressCounts(", 1),
+            # the open-work judge's verdict and duration are logged; it has a wall-clock bound (1129a N3)
+            ("judgeWithinBound(", 2), ("run.open_work_judged", 2)]
 results = []
 
 

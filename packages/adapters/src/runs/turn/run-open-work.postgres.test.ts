@@ -3,6 +3,7 @@ import type { BackgroundJob } from "@rakazo/adapter-kit";
 import { ONCE_ROUTINE_CRON, OPEN_WORK_NONCE_PREFIX, routedItemNotes } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { appendEventInTransaction, createDb, createThreadMessage, runAsSystem } from "@rakazo/db";
+import { createLogger, createTestSink, getLogger, installLogger } from "@rakazo/logging";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startBackgroundHelper } from "../../tasks/background-helpers.js";
 import { continuityConfig } from "../../tasks/continuity-config.js";
@@ -233,6 +234,70 @@ describePostgres("open work continuation (PostgreSQL)", () => {
     expect(
       (await follow(done, await endedRun(done), { replyText: "All parts are written." })).decision,
     ).toEqual({ action: "none", reason: "no_open_work" });
+  });
+
+  // Fork (live test 1129a N3): the judge's verdict and duration are logged without the reply, and
+  // a judge that never answers cannot keep the finished run from being settled.
+  it("logs the judge's verdict and duration, and gives up on a judge that never answers", async () => {
+    const sink = createTestSink();
+    const previous = getLogger();
+    installLogger(createLogger({ service: "test", sinks: [sink] }));
+    try {
+      const w = await world();
+      await userRun(w);
+      const ended = await endedRun(w);
+      const reply = "The first part is ready. I'll have the rest in a while.";
+      const judged = () =>
+        sink.events.filter(
+          (event) => event.message === "run.open_work_judged" && event["run.id"] === ended.id,
+        );
+      const asked = await follow(w, ended, { replyText: reply, judge: async () => "none" });
+      expect(asked.decision).toEqual({ action: "none", reason: "no_open_work" });
+      expect(judged()).toHaveLength(1);
+      expect(judged()[0]).toMatchObject({
+        "run.trigger": ended.trigger,
+        "bot.id": w.botId,
+        "thread.id": w.threadId,
+        "open_work.verdict": "none",
+        "open_work.judge_outcome": "answered",
+      });
+      expect(typeof judged()[0]?.["open_work.judge_ms"]).toBe("number");
+      expect(JSON.stringify(judged()[0])).not.toMatch(/first part|in a while/);
+      // A clear reply asks nobody and logs no verdict.
+      const clear = await world();
+      await userRun(clear);
+      const clearRun = await endedRun(clear);
+      await follow(clear, clearRun, { replyText: "All parts are written." });
+      expect(
+        sink.events.filter(
+          (event) => event.message === "run.open_work_judged" && event["run.id"] === clearRun.id,
+        ),
+      ).toEqual([]);
+
+      const slow = await world();
+      await userRun(slow);
+      const slowRun = await endedRun(slow);
+      const started = Date.now();
+      const stuck = await follow(slow, slowRun, {
+        replyText: reply,
+        judge: () => new Promise<"promise">(() => undefined),
+        config: { ...continuityConfig({}), judgeTimeoutMs: 500 },
+      });
+      // 500 ms + the 1 s grace, then the safe default: not a promise, nothing started.
+      expect(Date.now() - started).toBeLessThan(6_000);
+      expect(stuck.decision).toEqual({ action: "none", reason: "no_open_work" });
+      expect(
+        sink.events.find(
+          (event) => event.message === "run.open_work_judged" && event["run.id"] === slowRun.id,
+        ),
+      ).toMatchObject({
+        "open_work.verdict": "none",
+        "open_work.judge_outcome": "timeout",
+        "open_work.judge_timeout_ms": 500,
+      });
+    } finally {
+      installLogger(previous);
+    }
   });
 
   // Fork (live test 1128f R4): after the last helper result the agent's final report restated

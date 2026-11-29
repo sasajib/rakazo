@@ -248,8 +248,28 @@ describePostgres("chat progress snapshot (PostgreSQL)", () => {
       chatProgressPromptLine(prisma, asking, asking.task),
     );
     expect(before).toBeUndefined();
-    const read = chatProgressReader(prisma, asking, asking.task, { instructionsLine: before })!;
+    const logged: Array<[string, Record<string, unknown>]> = [];
+    const read = chatProgressReader(prisma, asking, asking.task, {
+      instructionsLine: before,
+      log: (message, fields) => logged.push([message, fields]),
+    })!;
     expect(await runAsSystem("read", () => read("steering"))).toBeUndefined();
+    // Nothing owed after steering is not worth a line; a resume with nothing says so.
+    expect(logged).toEqual([]);
+    expect(await runAsSystem("read", () => read("resume"))).toBeUndefined();
+    expect(logged).toEqual([
+      [
+        "run.chat_progress_none",
+        {
+          "run.id": asking.id,
+          "thread.id": asking.threadId,
+          "bot.id": asking.botId,
+          "chat_progress.when": "resume",
+          "chat_progress.why": "nothing_else_in_chat",
+        },
+      ],
+    ]);
+    logged.length = 0;
     const leap = await say(w, "By the way, how many days does a leap year have?");
     const side = await run(w, "By the way, how many days does a leap year have?", {
       status: "completed",
@@ -263,6 +283,22 @@ describePostgres("chat progress snapshot (PostgreSQL)", () => {
     expect(resumed).toContain("do not answer it again or repeat it in your reply");
     expect(resumed).toContain('answered "A leap year has 366 days."');
     expect(resumed).toMatch(/<\/chat_progress>$/);
+    // The block's delivery is logged with its size and counts, and none of its text (1129a N1).
+    expect(logged).toEqual([
+      [
+        "run.chat_progress_sent",
+        {
+          "run.id": asking.id,
+          "thread.id": asking.threadId,
+          "bot.id": asking.botId,
+          "chat_progress.when": "resume",
+          "chat_progress.bytes": Buffer.byteLength(resumed ?? ""),
+          "chat_progress.tasks": 0,
+          "chat_progress.answers": 1,
+        },
+      ],
+    ]);
+    expect(JSON.stringify(logged)).not.toMatch(/leap|366/);
     // Unchanged since that block: nothing after steering; a resume always gets it.
     expect(await runAsSystem("read", () => read("steering"))).toBeUndefined();
     expect(await runAsSystem("read", () => read("resume"))).toBe(resumed);
