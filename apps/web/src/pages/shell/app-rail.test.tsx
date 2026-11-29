@@ -77,6 +77,7 @@ it("lists Files as a section and marks it while a file is open", async () => {
   const labels = [...host.querySelectorAll('[data-testid="app-rail"] a')].map((link) =>
     link.getAttribute("aria-label"),
   );
-  expect(labels).toEqual(["Chats", "Files"]);
+  // Work (FORK.md 1.45) is the third link; it opens outside the rail's frame and is never marked.
+  expect(labels).toEqual(["Chats", "Files", "Work"]);
   expect(current()).toBe("Chats");
 });

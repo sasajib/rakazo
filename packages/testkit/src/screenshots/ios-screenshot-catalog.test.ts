@@ -20,6 +20,9 @@ const UNCOVERED: Record<string, string> = {
   share: "Android only: iOS has no share extension yet",
   // Fork (FORK.md 1.45): the owner's open work; the catalog fixtures hold no work items.
   work: "fork screen: the catalog fixtures hold no tracked work",
+  // Fork (FORK.md 1.47): the file library and its preview; the catalog fixtures hold no agent files.
+  files: "fork screen: the catalog fixtures hold no agent files",
+  "file-preview": "fork screen: opens only for a file, and the catalog fixtures hold none",
 };
 
 /** Route names under app/, without route groups, layouts, or Expo Router hooks. */
