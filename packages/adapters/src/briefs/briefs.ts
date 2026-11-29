@@ -49,7 +49,7 @@ import {
 import { getLogger } from "@rakazo/logging";
 import { startPlatformContinuation } from "../decisions/continuation.js";
 import type { JudgeTicket } from "../judges/scheduler.js";
-import { judgeQueueWaitMs, judgeTicket } from "../judges/scheduler.js";
+import { judgeQueueWaitMs, judgeTicket, RUN_WAITS_QUEUE_WAIT_MS } from "../judges/scheduler.js";
 import { workLedgerConfig } from "../work-ledger/config.js";
 import {
   linkBriefToWork,
@@ -738,7 +738,7 @@ function registerLateGate(
  */
 function lateGateWaitMs(late: LateGate, config: BriefConfig): number {
   late.ticket?.promote("p0");
-  return config.judgeTimeoutMs + 2_000 + judgeQueueWaitMs("p0");
+  return config.judgeTimeoutMs + 2_000 + (judgeQueueWaitMs("p0") > 0 ? RUN_WAITS_QUEUE_WAIT_MS : 0);
 }
 
 /** Test seam: forget the verdicts still on their way. */

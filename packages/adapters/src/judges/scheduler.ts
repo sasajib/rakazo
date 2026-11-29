@@ -37,8 +37,19 @@ export type JudgePriority = "p0" | "p1" | "p2";
 
 const PRIORITIES: readonly JudgePriority[] = ["p0", "p1", "p2"];
 
-/** From the capacity curve (FORK.md 1.52): per process. */
-export const JUDGE_MAX_CONCURRENT_DEFAULT = 3;
+/**
+ * Per process, from the capacity curve (FORK.md 1.52): the endpoint keeps its latency up to about
+ * four new calls at once and slows above that; api and worker each run a scheduler, so two each.
+ * (With three each, six owner messages at once pushed the endpoint past that point and half of
+ * the routing calls ended without a verdict.)
+ */
+export const JUDGE_MAX_CONCURRENT_DEFAULT = 2;
+/**
+ * The wait for a slot of a p0/p1 judge that an agent's tool call waits for, not a person (the
+ * decision judge, the brief gate): longer than the class's, because the other outcome is a wrongly
+ * asked owner or a gate that goes soft.
+ */
+export const RUN_WAITS_QUEUE_WAIT_MS = 30_000;
 export const JUDGE_QUEUE_WAIT_DEFAULT_MS: Record<JudgePriority, number> = {
   p0: 8_000,
   p1: 20_000,

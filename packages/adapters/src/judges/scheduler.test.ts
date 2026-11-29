@@ -238,7 +238,7 @@ describe("judge scheduler (FORK.md 1.52)", () => {
   });
 
   it("reads its limits from the environment; 0 turns the limit off", async () => {
-    expect(judgeSchedulerConfig({})).toMatchObject({ maxConcurrent: 3, p2MaxConcurrent: 2 });
+    expect(judgeSchedulerConfig({})).toMatchObject({ maxConcurrent: 2, p2MaxConcurrent: 1 });
     expect(
       judgeSchedulerConfig({ JUDGE_MAX_CONCURRENT: "5", JUDGE_QUEUE_WAIT_P0_MS: "1500" }),
     ).toMatchObject({

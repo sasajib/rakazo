@@ -15,7 +15,7 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import type { JudgePriority, JudgeSlot, JudgeTicket } from "../judges/scheduler.js";
-import { judgeQueueWaitMs, scheduleJudge } from "../judges/scheduler.js";
+import { judgeQueueWaitMs, RUN_WAITS_QUEUE_WAIT_MS, scheduleJudge } from "../judges/scheduler.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
 import type { ModelEndpoint } from "../memory-ledger/model.js";
 import { chatWithBudget } from "../memory-ledger/model.js";
@@ -213,6 +213,8 @@ export async function judgeBriefGate(
     // through `options.ticket`.
     name: "brief_gate",
     priority: "p1",
+    // A run waits for it, not a person: past this the gate is soft (its safe default).
+    queueWaitMs: RUN_WAITS_QUEUE_WAIT_MS,
   });
 }
 

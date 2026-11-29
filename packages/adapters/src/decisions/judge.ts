@@ -35,7 +35,7 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import type { JudgePriority } from "../judges/scheduler.js";
-import { judgeQueueWaitMs, scheduleJudge } from "../judges/scheduler.js";
+import { judgeQueueWaitMs, RUN_WAITS_QUEUE_WAIT_MS, scheduleJudge } from "../judges/scheduler.js";
 import type { StandingEntry } from "../memory/standing-orders.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
@@ -61,7 +61,7 @@ export interface DecisionJudgeOptions {
 type Failure = "off" | "timeout" | "error" | "invalid";
 
 /** The longest the decision judge waits for a slot of the judge scheduler (FORK.md 1.52). */
-export const DECISION_JUDGE_QUEUE_WAIT_MS = 30_000;
+export const DECISION_JUDGE_QUEUE_WAIT_MS = RUN_WAITS_QUEUE_WAIT_MS;
 
 /** The judges' endpoint: their own when set, else the memory ledger's. Undefined = no model. */
 export function decisionJudgeEndpoint(
