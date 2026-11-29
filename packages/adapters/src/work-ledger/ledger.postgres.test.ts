@@ -329,6 +329,28 @@ describePostgres("work ledger (PostgreSQL)", () => {
     ).toMatchObject({ state: "done" });
   });
 
+  it("a quick task whose run ended before the intake judge answered is settled at once", async () => {
+    const w = await world();
+    const message = await say(w, "cancel the 3pm reminder");
+    const quick = await run(w, {
+      status: "completed",
+      trigger: "user",
+      sourceMessageId: message.id,
+      completedAt: new Date(),
+    });
+    await say(w, "Cancelled the 3pm reminder.", "bot", quick.id);
+    const outcome = await system(() =>
+      recordWorkFromMessage(deps(task("Cancel the 3pm reminder"), ended()), {
+        ...w,
+        messageId: message.id,
+        text: "cancel the 3pm reminder",
+        runIds: [quick.id],
+      }),
+    );
+    expect(outcome).toMatchObject({ tracked: true, created: true });
+    expect(await item(message.id)).toMatchObject({ state: "done_told", runId: quick.id });
+  });
+
   it("a talk run's 'noted' never moves an item", async () => {
     const w = await world();
     const { message } = await give(w, "add the Person markup", deps(task("Add Person markup")));

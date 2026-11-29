@@ -580,7 +580,43 @@ export async function recordWorkFromMessage(
     ).catch((error) =>
       getLogger().warn("work.workstream_failed", { "work.item_id": itemId, error }),
     );
+  // The run may have ended while the judge read the message (a quick task): its ending is put
+  // to the ending judge now instead of waiting for the worker pass.
+  if (runId && !message.backfill)
+    await settleIfRunEnded(deps, runId).catch((error) =>
+      getLogger().warn("work.late_ending_failed", { "work.item_id": itemId, error }),
+    );
   return { tracked: true, basis: decision.basis, itemId, created: true };
+}
+
+async function settleIfRunEnded(deps: WorkLedgerDeps, runId: string): Promise<void> {
+  const run = await deps.prisma.run.findUnique({
+    where: { id: runId },
+    select: {
+      id: true,
+      spaceId: true,
+      botId: true,
+      threadId: true,
+      trigger: true,
+      status: true,
+      sourceMessageId: true,
+      delegatedFromRunId: true,
+    },
+  });
+  if (!run || !["completed", "failed", "cancelled"].includes(run.status)) return;
+  // A completed run that was continued hands its items to the continuation at its own end; here
+  // only a run with nothing after it is settled (the pass handles the rest).
+  if (run.status !== "completed") return;
+  const after = await deps.prisma.run.count({
+    where: {
+      threadId: run.threadId,
+      botId: run.botId,
+      id: { not: run.id },
+      status: { in: [...ACTIVE_RUN_STATUSES] },
+    },
+  });
+  if (after > 0) return;
+  await noteRunEnded(deps, run, { status: "completed" });
 }
 
 /** The open-work item of an addition: the router's own when it made one, else a new one. */
