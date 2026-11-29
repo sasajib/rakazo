@@ -310,6 +310,34 @@ export function inferScript(
   if (report) {
     return [{ assistant: `Here's what ${report.from} found: ${report.gist}`, complete: true }];
   }
+  // Fork (1.47 journeys): the agent makes files with the shell and says where they are.
+  const makeFiles = /\bmake the (late )?files? ((?:[^\s,]+)(?:, ?[^\s,]+)*)/i.exec(prompt);
+  if (makeFiles) {
+    const paths = (makeFiles[2] ?? "").split(",").map((entry) => entry.trim());
+    const where = paths.map((entry) => `\`${entry}\``).join(" and ");
+    if (makeFiles[1]) {
+      // One step: the command is still writing when the reply is given.
+      return [
+        {
+          assistant: `on it, the result will be at ${where}.`,
+          toolCalls: paths.map((entry) => ({
+            name: "shell",
+            args: { command: `sleep 1 && printf late > ${entry} &` },
+          })),
+          complete: true,
+        },
+      ];
+    }
+    return [
+      {
+        toolCalls: paths.map((entry) => ({
+          name: "shell",
+          args: { command: `printf content > ${entry}` },
+        })),
+      },
+      { assistant: `all set, the result is at ${where}.`, complete: true },
+    ];
+  }
   // Before every content-based intent so payload text cannot steal the branch.
   const shellCommand = /run the shell command\s+([\s\S]+)$/i.exec(prompt)?.[1]?.trim();
   if (shellCommand) {

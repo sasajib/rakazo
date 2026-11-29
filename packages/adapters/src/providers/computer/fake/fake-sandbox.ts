@@ -113,6 +113,23 @@ export class FakeSandboxProvider implements SandboxProvider {
     const wrapped =
       request.argv[3] === "rakazo-background-launch" ? request.argv.at(-1) : undefined;
     const cmd = wrapped ?? request.argv.join(" ");
+    // Fork (1.47 journeys): `printf text > file` writes the file, in the command's folder;
+    // `sleep N && printf text > file &` writes it N seconds after the command returned.
+    const redirect = /^(?:sleep ([\d.]+) && )?printf (\S+) > (\S+)( &)?$/.exec(wrapped ?? "");
+    if (redirect) {
+      const target = normalizeWorkspacePath(
+        `${request.cwd ? `${request.cwd}/` : ""}${redirect[3]}`,
+      );
+      const write = () =>
+        box.files.set(target, {
+          content: new TextEncoder().encode(redirect[2] ?? ""),
+          executable: false,
+        });
+      if (redirect[1] && redirect[4]) setTimeout(write, Number(redirect[1]) * 1000);
+      else write();
+      yield { type: "exit", code: 0 };
+      return;
+    }
     if (wrapped?.startsWith("echo ")) {
       yield { type: "stdout", data: `${wrapped.slice(5)}\n` };
     } else if (request.argv[0] === "echo") {

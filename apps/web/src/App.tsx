@@ -74,6 +74,10 @@ const OnboardingPage = lazyComponent(() =>
 const NotFoundPage = lazyComponent(() =>
   import("./pages/NotFound").then((module) => module.NotFoundPage),
 );
+// Fork (FORK.md 1.47): Files, in the main navigation.
+const FilesPage = lazyComponent(() =>
+  import("./pages/space/Files").then((module) => module.FilesPage),
+);
 const ArtifactsPage = lazyComponent(() =>
   import("./pages/space/Artifacts").then((module) => module.ArtifactsPage),
 );
@@ -406,7 +410,7 @@ function SessionApp() {
                   )
                 }
               >
-                <Route element={<AppRailLayout enabled={boardEnabled} />}>
+                <Route element={<AppRailLayout enabled board={boardEnabled} />}>
                   <Route path="/app" element={<ShellPage />} />
                   <Route path="/app/g/:groupId" element={<ShellPage />} />
                   <Route path="/app/:botId" element={<ShellPage />} />
@@ -419,6 +423,10 @@ function SessionApp() {
                       <Route path="/app/board" element={<BoardPage />} />
                     </Route>
                   ) : null}
+                  <Route element={<CallLayout />}>
+                    <Route path="/app/files" element={<FilesPage />} />
+                    <Route path="/app/files/:fileId" element={<FilesPage />} />
+                  </Route>
                 </Route>
                 <Route element={<CallLayout />}>
                   <Route path="/onboarding/:step?" element={<OnboardingPage />} />

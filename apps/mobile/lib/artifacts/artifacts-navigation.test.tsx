@@ -118,11 +118,13 @@ it.each(["android", "ios"])("omits Artifacts from the %s fallback header", (plat
     Array.from(container.querySelectorAll("[aria-label]"), (node) =>
       node.getAttribute("aria-label"),
     ),
-  ).toEqual(["Account", "Activity", "Search", "Create"]);
+  ).toEqual(["Account", "Activity", "Files", "Search", "Create"]);
   act(() => control("Account").click());
   act(() => control("Search").click());
   act(() => control("Activity").click());
-  expect(header.push.mock.calls).toEqual([["/account"], ["/search"]]);
+  // Fork (FORK.md 1.47): Files is on the home header, one tap away; Artifacts stays in Settings.
+  act(() => control("Files").click());
+  expect(header.push.mock.calls).toEqual([["/account"], ["/search"], ["/files"]]);
   expect(toggleActivityMode).toHaveBeenCalledOnce();
 });
 

@@ -19,6 +19,7 @@ import {
   COMPUTER_USE_INSTRUCTION,
   dockerComputerToolInstruction,
   hostComputerInstruction,
+  namedFilesInstruction,
   PRIVATE_WORKSPACE_INSTRUCTION,
   persistentComputerInstruction,
   runIdentityInstruction,
@@ -54,6 +55,8 @@ export function promptVersionParts() {
       tool.inputSchema,
     ]),
     computerUse: COMPUTER_USE_INSTRUCTION,
+    // Fork (FORK.md 1.47): the named-files sentence is part of what a run is told.
+    namedFiles: namedFilesInstruction({ heldForTakeover: false }),
     computers: toolSets.flatMap((disabled) =>
       [true, false].flatMap((heldForTakeover) =>
         [true, false].flatMap((graphicalToolsAllowed) =>

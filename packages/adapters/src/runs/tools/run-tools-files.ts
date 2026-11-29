@@ -13,6 +13,7 @@ import {
   resolveBotWorkspacePath,
   shellPathsEnabled,
 } from "../../computers/screens/computer-support.js";
+import { noteRunWrotePath } from "../../files/run-produced-files.js";
 import {
   generateMediaFromTool,
   MEDIA_JOB_KIND,
@@ -247,6 +248,8 @@ export const fileTools: ToolHandlers = {
       throw error;
     }
     await recordComputerAction(ctx, call, "write_file", filePath, { bytes: content.byteLength });
+    // Fork (1.47): a file this run wrote is a candidate for the reply's attachments.
+    noteRunWrotePath(ctx.run.id, filePath);
     return call.finish({ ok: true, path: filePath });
   },
   generate_image: generateMedia,

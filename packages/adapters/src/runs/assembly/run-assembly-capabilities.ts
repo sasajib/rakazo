@@ -101,6 +101,7 @@ import {
   COMPUTER_USE_INSTRUCTION,
   dockerComputerToolInstruction,
   hostComputerInstruction,
+  namedFilesInstruction,
   PRIVATE_WORKSPACE_INSTRUCTION,
   persistentComputerInstruction,
 } from "./run-instructions.prompt.js";
@@ -953,12 +954,13 @@ export async function loadComputerInstructions(
   const { computerKind, computerMode, graphical, runComputer, storedComputer } = parts.computer;
   const { disabledBuiltinTools, graphicalToolsAllowed } = parts.capabilities;
   const { tools } = parts.tools;
-  const baseComputerInstruction = persistentComputerInstruction({
+  // Fork (FORK.md 1.47): plus the one sentence about files named in the final reply.
+  const baseComputerInstruction = `${persistentComputerInstruction({
     heldForTakeover,
     graphicalToolsAllowed,
     graphical,
     disabled: disabledBuiltinTools,
-  });
+  })}${namedFilesInstruction({ heldForTakeover, disabled: disabledBuiltinTools })}`;
   const offeredToolNames = new Set(tools.map((tool) => tool.name));
   const dockerToolInstruction = dockerComputerToolInstruction(
     computerKind,

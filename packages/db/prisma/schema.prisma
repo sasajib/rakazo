@@ -2228,11 +2228,27 @@ model Artifact {
   meetingSessionId String? @unique
   meetingSession MeetingSession? @relation(fields: [meetingSessionId], references: [id], onDelete: Cascade)
   clientNonce    String?
+  // Fork (FORK.md 1.47): the Files library.
+  /// The chat message that carries this file (no foreign key: a cleared chat keeps the file).
+  messageId      String?
+  /// The work item (FORK.md 1.45) this file belongs to; plain text, no constraint.
+  workItemId     String?
+  /// Where the file sits on the agent's computer (the stored path the server resolved).
+  sourcePath     String?
+  /// "auto" (attached by the platform when a run ended), "backfill", or null.
+  origin         String?
+  /// Over the copy cap: no bytes are stored, a download streams from `sourcePath`.
+  linkOnly       Boolean @default(false)
+  /// Artifact-store key of the PDF an office file was converted to, once.
+  previewKey     String?
 
   @@unique([spaceId, userId, clientNonce])
   @@index([spaceId, botId])
   @@index([groupId])
   @@index([rootArtifactId])
+  @@index([spaceId, createdAt])
+  @@index([messageId])
+  @@index([spaceId, workItemId])
   // artifacts_family_version_key is raw SQL: Prisma cannot express COALESCE indexes.
   @@map("artifacts")
 }

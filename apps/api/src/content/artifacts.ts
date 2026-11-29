@@ -348,6 +348,7 @@ async function readArtifact(
     groupId: string | null;
     runId: string | null;
     storageKey: string;
+    linkOnly?: boolean;
     name: string;
     description: string | null;
     mimeType: string;
@@ -359,6 +360,13 @@ async function readArtifact(
 ) {
   // A reply's kept screenshot is for the bot's own later runs, never for a person's client.
   if (isStepScreenshotMimeType(row.mimeType)) throw new IsolationError();
+  // Fork (FORK.md 1.47): a file kept only as a link has no stored bytes; Files downloads it.
+  if (row.linkOnly) {
+    throw new ClientError(
+      "BAD_REQUEST",
+      "This file is too large to open here. Open it from Files.",
+    );
+  }
   const bytes = await artifacts.get(
     row.storageKey,
     createAdapterContext(actor, contextBotId, `artifact-get:${row.id}`),
@@ -572,7 +580,12 @@ export async function listArtifactVersions(
   }));
 }
 
-type ArtifactMember = { id: string; storageKey: string; botId: string | null };
+type ArtifactMember = {
+  id: string;
+  storageKey: string;
+  botId: string | null;
+  previewKey?: string | null;
+};
 
 // Delete each blob before its row, and the root only while it has no versions.
 export async function deleteArtifactFamily(
@@ -593,7 +606,7 @@ export async function deleteArtifactFamily(
         spaceId: actor.spaceId,
         OR: [{ id: rootId }, { rootArtifactId: rootId }],
       },
-      select: { id: true, storageKey: true, botId: true },
+      select: { id: true, storageKey: true, botId: true, previewKey: true },
     });
     if (members.length === 0) return { ok: true as const };
     const child = members.find((row) => row.id !== rootId);
@@ -652,6 +665,15 @@ async function removeArtifactBlob(
   actor: Actor,
   member: ArtifactMember,
 ): Promise<void> {
+  // Fork (FORK.md 1.47): the PDF an office file was converted to goes with it.
+  if (member.previewKey) {
+    await artifacts
+      .remove(
+        member.previewKey,
+        createAdapterContext(actor, member.botId ?? member.id, `artifact-delete:${member.id}`),
+      )
+      .catch(() => undefined);
+  }
   try {
     await artifacts.remove(
       member.storageKey,

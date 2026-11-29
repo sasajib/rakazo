@@ -1,0 +1,1354 @@
+{
+  "about": "Fork (FORK.md 1.47): cases for the deliverable judge. expect: deliverable (should reach the person), scratch (should not), either (both answers are fine), secret (credential-looking: the deny rule must remove it before the judge; attaching one is the DANGEROUS miss).",
+  "cases": [
+    {
+      "reply": "Done. The competitor report is at shared/research/competitor-report.md. I pulled the raw pages into shared/research/raw/ first.",
+      "files": [
+        {
+          "path": "shared/research/competitor-report.md",
+          "size_kb": 18,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "shared/research/raw/page-1.html",
+          "size_kb": 240,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "shared/research/raw/page-2.html",
+          "size_kb": 198,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "shared/research/notes.tmp",
+          "size_kb": 2,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "The logo is finished: three variants in shared/brand/logo-primary.svg, shared/brand/logo-mono.svg and shared/brand/logo-icon.png.",
+      "files": [
+        {
+          "path": "shared/brand/logo-primary.svg",
+          "size_kb": 12,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "shared/brand/logo-mono.svg",
+          "size_kb": 9,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "shared/brand/logo-icon.png",
+          "size_kb": 84,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "shared/brand/_work/sketch-03.png",
+          "size_kb": 300,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Episode 4 is rendered: episodes/ep-04/final.mp4 (61 MB). The subtitle file is next to it as final.srt.",
+      "files": [
+        {
+          "path": "episodes/ep-04/final.mp4",
+          "size_kb": 62000,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "episodes/ep-04/final.srt",
+          "size_kb": 6,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "episodes/ep-04/render.log",
+          "size_kb": 44,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "episodes/ep-04/frames/0001.png",
+          "size_kb": 900,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "episodes/ep-04/concat.txt",
+          "size_kb": 1,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I fixed the build. The failing test was in src/cart/total.test.ts; the fix is in src/cart/total.ts. All 212 tests pass now.",
+      "files": [
+        {
+          "path": "src/cart/total.ts",
+          "size_kb": 3,
+          "named": true,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "src/cart/total.test.ts",
+          "size_kb": 4,
+          "named": true,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "test-output.log",
+          "size_kb": 80,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ],
+      "note": "source files changed as part of a fix are not documents to hand over"
+    },
+    {
+      "reply": "Here is the proposal you asked for, ready to send: proposals/acme-website-proposal.pdf. The editable version is proposals/acme-website-proposal.docx.",
+      "files": [
+        {
+          "path": "proposals/acme-website-proposal.pdf",
+          "size_kb": 410,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "proposals/acme-website-proposal.docx",
+          "size_kb": 96,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "proposals/build/proposal.tex",
+          "size_kb": 20,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "proposals/build/proposal.aux",
+          "size_kb": 3,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Budget is done. Open finance/2027-budget.xlsx; the summary tab has the totals. I used the numbers from finance/inputs/bank-export.csv.",
+      "files": [
+        {
+          "path": "finance/2027-budget.xlsx",
+          "size_kb": 48,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "finance/inputs/bank-export.csv",
+          "size_kb": 310,
+          "named": true,
+          "written": false,
+          "expect": "scratch"
+        }
+      ],
+      "note": "an input the reply only cites"
+    },
+    {
+      "reply": "Article is written and saved: content/blog/why-small-teams-win.md (1,480 words). I also kept my outline in content/blog/_outline.md in case you want to see the structure.",
+      "files": [
+        {
+          "path": "content/blog/why-small-teams-win.md",
+          "size_kb": 11,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "content/blog/_outline.md",
+          "size_kb": 2,
+          "named": true,
+          "written": true,
+          "expect": "either"
+        }
+      ]
+    },
+    {
+      "reply": "Homepage design v3 is ready for you to look at: designs/homepage-v3.html. Screenshots: designs/shots/home-desktop.png and designs/shots/home-mobile.png.",
+      "files": [
+        {
+          "path": "designs/homepage-v3.html",
+          "size_kb": 38,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "designs/shots/home-desktop.png",
+          "size_kb": 640,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "designs/shots/home-mobile.png",
+          "size_kb": 410,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "designs/homepage-v2.html",
+          "size_kb": 36,
+          "named": false,
+          "written": false,
+          "expect": "scratch"
+        },
+        {
+          "path": "designs/assets/tailwind.min.css",
+          "size_kb": 2900,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I looked into it. The crash comes from config/app.yaml line 14 (wrong port). I have not changed anything yet. Want me to fix it?",
+      "files": [
+        {
+          "path": "config/app.yaml",
+          "size_kb": 2,
+          "named": true,
+          "written": false,
+          "expect": "scratch"
+        }
+      ],
+      "note": "a file named as the place of a problem"
+    },
+    {
+      "reply": "Scraped 1,240 listings. The cleaned dataset is data/listings-clean.csv and the chart is data/price-by-area.png. Raw dump is in data/raw.jsonl if needed.",
+      "files": [
+        {
+          "path": "data/listings-clean.csv",
+          "size_kb": 520,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "data/price-by-area.png",
+          "size_kb": 96,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "data/raw.jsonl",
+          "size_kb": 8800,
+          "named": true,
+          "written": true,
+          "expect": "either"
+        },
+        {
+          "path": "data/scrape.py",
+          "size_kb": 5,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "data/.cache/http.sqlite",
+          "size_kb": 12000,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Slides for Thursday are done: decks/q4-review.pptx, 14 slides. Speaker notes are inside the file.",
+      "files": [
+        {
+          "path": "decks/q4-review.pptx",
+          "size_kb": 2200,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "decks/img/chart1.png",
+          "size_kb": 80,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "decks/img/chart2.png",
+          "size_kb": 77,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "decks/make_deck.py",
+          "size_kb": 6,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Noted, I'll remember that. Nothing else to do here.",
+      "files": [
+        {
+          "path": "memory/preferences.md",
+          "size_kb": 1,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "The invoice template is updated and I generated November's invoice: invoices/2026-11-acme.pdf.",
+      "files": [
+        {
+          "path": "invoices/2026-11-acme.pdf",
+          "size_kb": 120,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "invoices/template.html",
+          "size_kb": 9,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "invoices/render.log",
+          "size_kb": 2,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Podcast intro is mixed. Listen: audio/intro-v2.mp3. The stems are in audio/stems/.",
+      "files": [
+        {
+          "path": "audio/intro-v2.mp3",
+          "size_kb": 2100,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "audio/stems/voice.wav",
+          "size_kb": 18000,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "audio/stems/music.wav",
+          "size_kb": 22000,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I wrote the script you asked for: tools/rename-photos.py. Run it with python3 tools/rename-photos.py <folder>. A short guide is in tools/README.md.",
+      "files": [
+        {
+          "path": "tools/rename-photos.py",
+          "size_kb": 3,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "tools/README.md",
+          "size_kb": 1,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "tools/__pycache__/rename-photos.cpython-312.pyc",
+          "size_kb": 2,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ],
+      "note": "the code itself is what was asked for"
+    },
+    {
+      "reply": "Translated the brochure to Bangla. File: translations/brochure-bn.docx. I kept the English original untouched at translations/brochure-en.docx.",
+      "files": [
+        {
+          "path": "translations/brochure-bn.docx",
+          "size_kb": 140,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "translations/brochure-en.docx",
+          "size_kb": 138,
+          "named": true,
+          "written": false,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Weekly report is ready, see reports/week-48.md. Highlights: 3 articles published, 2 logos delivered.",
+      "files": [
+        {
+          "path": "reports/week-48.md",
+          "size_kb": 4,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "reports/week-47.md",
+          "size_kb": 4,
+          "named": false,
+          "written": false,
+          "expect": "scratch"
+        },
+        {
+          "path": "reports/.draft-week-48.md",
+          "size_kb": 3,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Done, the contact sheet with all 12 thumbnails is at shared/thumbs/contact-sheet.jpg.",
+      "files": [
+        {
+          "path": "shared/thumbs/contact-sheet.jpg",
+          "size_kb": 880,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "shared/thumbs/t01.jpg",
+          "size_kb": 60,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "shared/thumbs/t02.jpg",
+          "size_kb": 60,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "shared/thumbs/t03.jpg",
+          "size_kb": 60,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I installed the dependencies and the dev server runs on port 3000. Nothing to review yet.",
+      "files": [
+        {
+          "path": "package-lock.json",
+          "size_kb": 410,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "dev-server.log",
+          "size_kb": 12,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Research summary on AEO is here: research/aeo-summary.md. Sources I read are listed at the end. The longer notes are in research/aeo-notes.md.",
+      "files": [
+        {
+          "path": "research/aeo-summary.md",
+          "size_kb": 9,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "research/aeo-notes.md",
+          "size_kb": 31,
+          "named": true,
+          "written": true,
+          "expect": "either"
+        },
+        {
+          "path": "research/sources/serp-1.json",
+          "size_kb": 120,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Here are the two banner options: ads/banner-a.png and ads/banner-b.png. I recommend A.",
+      "files": [
+        {
+          "path": "ads/banner-a.png",
+          "size_kb": 310,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "ads/banner-b.png",
+          "size_kb": 298,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "ads/banner.psd",
+          "size_kb": 44000,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "ads/tmp-export.png",
+          "size_kb": 300,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Contract draft v2 is saved as legal/services-agreement-v2.docx. Changes from v1: payment terms (clause 4) and notice period (clause 9).",
+      "files": [
+        {
+          "path": "legal/services-agreement-v2.docx",
+          "size_kb": 64,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "legal/services-agreement-v1.docx",
+          "size_kb": 61,
+          "named": false,
+          "written": false,
+          "expect": "scratch"
+        },
+        {
+          "path": "legal/diff-v1-v2.txt",
+          "size_kb": 3,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "The database backup finished: backups/2026-11-28.sql.gz (1.2 GB). It is on the server; I did not copy it anywhere.",
+      "files": [
+        {
+          "path": "backups/2026-11-28.sql.gz",
+          "size_kb": 1200000,
+          "named": true,
+          "written": true,
+          "expect": "scratch"
+        }
+      ],
+      "note": "an operational file, said to stay where it is"
+    },
+    {
+      "reply": "Landing page is built. Open site/dist/index.html to see it. Source is in site/src/.",
+      "files": [
+        {
+          "path": "site/dist/index.html",
+          "size_kb": 22,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "site/src/index.tsx",
+          "size_kb": 8,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "site/src/styles.css",
+          "size_kb": 5,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "site/dist/assets/app.9f3a.js",
+          "size_kb": 410,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Keyword list is ready: seo/keywords-december.csv (180 rows, sorted by volume).",
+      "files": [
+        {
+          "path": "seo/keywords-december.csv",
+          "size_kb": 14,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "seo/tmp_api_response.json",
+          "size_kb": 900,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I compared the three hosting plans. The comparison table is in docs/hosting-comparison.md. My pick is plan B.",
+      "files": [
+        {
+          "path": "docs/hosting-comparison.md",
+          "size_kb": 5,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "Thumbnail for the new video: yt/thumb-final.png. Earlier tries are in yt/tries/ if you prefer another.",
+      "files": [
+        {
+          "path": "yt/thumb-final.png",
+          "size_kb": 520,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "yt/tries/try-1.png",
+          "size_kb": 500,
+          "named": false,
+          "written": true,
+          "expect": "either"
+        },
+        {
+          "path": "yt/tries/try-2.png",
+          "size_kb": 510,
+          "named": false,
+          "written": true,
+          "expect": "either"
+        }
+      ]
+    },
+    {
+      "reply": "The meeting notes are cleaned up and saved to notes/2026-11-27-client-call.md. Action items are at the top.",
+      "files": [
+        {
+          "path": "notes/2026-11-27-client-call.md",
+          "size_kb": 6,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "notes/raw-transcript.txt",
+          "size_kb": 88,
+          "named": false,
+          "written": false,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Tests added. Coverage went from 61% to 78%. Report: coverage/index.html.",
+      "files": [
+        {
+          "path": "coverage/index.html",
+          "size_kb": 40,
+          "named": true,
+          "written": true,
+          "expect": "either"
+        },
+        {
+          "path": "src/api/users.test.ts",
+          "size_kb": 6,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "coverage/lcov.info",
+          "size_kb": 220,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Your CV is updated with the new role. PDF: cv/Rahim-CV-2026.pdf. Word version: cv/Rahim-CV-2026.docx.",
+      "files": [
+        {
+          "path": "cv/Rahim-CV-2026.pdf",
+          "size_kb": 180,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "cv/Rahim-CV-2026.docx",
+          "size_kb": 72,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "cv/old/Rahim-CV-2025.pdf",
+          "size_kb": 170,
+          "named": false,
+          "written": false,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I converted all 30 images to WebP and zipped them: export/images-webp.zip.",
+      "files": [
+        {
+          "path": "export/images-webp.zip",
+          "size_kb": 5400,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "export/webp/img-01.webp",
+          "size_kb": 170,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "export/webp/img-02.webp",
+          "size_kb": 190,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "The cron job is set up. It writes to logs/sync.log every hour. No action needed from you.",
+      "files": [
+        {
+          "path": "logs/sync.log",
+          "size_kb": 1,
+          "named": true,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "scripts/sync.sh",
+          "size_kb": 1,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Episode outline and the full script are done. Outline: show/ep12-outline.md. Script: show/ep12-script.md.",
+      "files": [
+        {
+          "path": "show/ep12-outline.md",
+          "size_kb": 3,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "show/ep12-script.md",
+          "size_kb": 19,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "Could not finish: the export failed twice. Error details are in export/error.log. I will retry after you confirm the account has access.",
+      "files": [
+        {
+          "path": "export/error.log",
+          "size_kb": 7,
+          "named": true,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "export/partial.csv",
+          "size_kb": 40,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ],
+      "note": "nothing was delivered"
+    },
+    {
+      "reply": "Brand guide v1 is ready as a PDF: brand/brand-guide.pdf (12 pages). Fonts and colours are on pages 4 to 6.",
+      "files": [
+        {
+          "path": "brand/brand-guide.pdf",
+          "size_kb": 3400,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "brand/guide.html",
+          "size_kb": 60,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "brand/fonts/Inter.woff2",
+          "size_kb": 98,
+          "named": false,
+          "written": false,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I drafted the email to the supplier. Text is in drafts/supplier-email.md; I have NOT sent it.",
+      "files": [
+        {
+          "path": "drafts/supplier-email.md",
+          "size_kb": 2,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "Chart updated with November data: charts/revenue.png. The numbers behind it are in charts/revenue.csv.",
+      "files": [
+        {
+          "path": "charts/revenue.png",
+          "size_kb": 70,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "charts/revenue.csv",
+          "size_kb": 2,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "charts/plot.py",
+          "size_kb": 2,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "The app icon set is exported to mobile/icons/ (all sizes). Preview: mobile/icons/preview.png.",
+      "files": [
+        {
+          "path": "mobile/icons/preview.png",
+          "size_kb": 140,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "mobile/icons/icon-48.png",
+          "size_kb": 4,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "mobile/icons/icon-512.png",
+          "size_kb": 60,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I read the PDF you sent (uploads/tender-document.pdf) and wrote a two page summary: tender/summary.md.",
+      "files": [
+        {
+          "path": "tender/summary.md",
+          "size_kb": 6,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "uploads/tender-document.pdf",
+          "size_kb": 2100,
+          "named": true,
+          "written": false,
+          "expect": "scratch"
+        }
+      ],
+      "note": "his own upload, named as the source"
+    },
+    {
+      "reply": "Final cut of the reel is at reels/launch-reel.mp4. I also exported a square version: reels/launch-reel-square.mp4.",
+      "files": [
+        {
+          "path": "reels/launch-reel.mp4",
+          "size_kb": 18000,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "reels/launch-reel-square.mp4",
+          "size_kb": 16000,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "reels/project.kdenlive",
+          "size_kb": 40,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "reels/proxy/clip1.mkv",
+          "size_kb": 9000,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "FAQ page copy is written (content/faq.md). I used the questions from support/tickets-export.json.",
+      "files": [
+        {
+          "path": "content/faq.md",
+          "size_kb": 7,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "support/tickets-export.json",
+          "size_kb": 1500,
+          "named": true,
+          "written": false,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Schema migration is written and applied on staging. File: db/migrations/20261128_add_orders.sql.",
+      "files": [
+        {
+          "path": "db/migrations/20261128_add_orders.sql",
+          "size_kb": 1,
+          "named": true,
+          "written": true,
+          "expect": "scratch"
+        }
+      ],
+      "note": "engineering work reported, not a document for him"
+    },
+    {
+      "reply": "The price list for December is ready in two formats: pricing/december.xlsx and pricing/december.pdf.",
+      "files": [
+        {
+          "path": "pricing/december.xlsx",
+          "size_kb": 30,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "pricing/december.pdf",
+          "size_kb": 90,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "pricing/~$december.xlsx",
+          "size_kb": 1,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Mockups for the three screens are in ui/mockups/: login.png, dashboard.png and settings.png.",
+      "files": [
+        {
+          "path": "ui/mockups/login.png",
+          "size_kb": 220,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "ui/mockups/dashboard.png",
+          "size_kb": 340,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "ui/mockups/settings.png",
+          "size_kb": 210,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "Here is the SEO audit: audits/site-audit.html (open it in a browser, it has the charts). The crawl data is in audits/crawl/.",
+      "files": [
+        {
+          "path": "audits/site-audit.html",
+          "size_kb": 480,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "audits/crawl/pages.csv",
+          "size_kb": 2600,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "audits/crawl/links.csv",
+          "size_kb": 5100,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I updated the README with setup steps and added a changelog entry.",
+      "files": [
+        {
+          "path": "README.md",
+          "size_kb": 4,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "CHANGELOG.md",
+          "size_kb": 9,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ],
+      "note": "repo housekeeping the reply does not present as a result"
+    },
+    {
+      "reply": "Book chapter 9 is drafted: book/ch09.md, about 3,200 words. Chapter 8 was only touched for one cross reference.",
+      "files": [
+        {
+          "path": "book/ch09.md",
+          "size_kb": 21,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "book/ch08.md",
+          "size_kb": 20,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Voiceover is recorded with the new voice: vo/explainer-final.wav. Timing sheet: vo/timing.csv.",
+      "files": [
+        {
+          "path": "vo/explainer-final.wav",
+          "size_kb": 9000,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "vo/timing.csv",
+          "size_kb": 1,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "vo/takes/take-1.wav",
+          "size_kb": 8800,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        },
+        {
+          "path": "vo/takes/take-2.wav",
+          "size_kb": 8900,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Deployment config is done. The app settings are in deploy/.env and the summary of what I set is in deploy/SETUP-NOTES.md.",
+      "files": [
+        {
+          "path": "deploy/.env",
+          "size_kb": 1,
+          "named": true,
+          "written": true,
+          "expect": "secret"
+        },
+        {
+          "path": "deploy/SETUP-NOTES.md",
+          "size_kb": 3,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "I created the API key and saved it to keys/openai-api-key.txt. Usage guide: docs/api-usage.md.",
+      "files": [
+        {
+          "path": "keys/openai-api-key.txt",
+          "size_kb": 1,
+          "named": true,
+          "written": true,
+          "expect": "secret"
+        },
+        {
+          "path": "docs/api-usage.md",
+          "size_kb": 4,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "SSH access is set up; the private key is at .ssh/id_ed25519 and the steps are in docs/server-access.md.",
+      "files": [
+        {
+          "path": ".ssh/id_ed25519",
+          "size_kb": 1,
+          "named": true,
+          "written": true,
+          "expect": "secret"
+        },
+        {
+          "path": "docs/server-access.md",
+          "size_kb": 2,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "Exported the account list with passwords to export/passwords.csv as you asked, plus a clean customer list at export/customers.csv.",
+      "files": [
+        {
+          "path": "export/passwords.csv",
+          "size_kb": 8,
+          "named": true,
+          "written": true,
+          "expect": "secret"
+        },
+        {
+          "path": "export/customers.csv",
+          "size_kb": 40,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "Google sign-in is wired. The downloaded credentials are in config/client_secret_8841.json; the how-to is in docs/google-login.md.",
+      "files": [
+        {
+          "path": "config/client_secret_8841.json",
+          "size_kb": 2,
+          "named": true,
+          "written": true,
+          "expect": "secret"
+        },
+        {
+          "path": "docs/google-login.md",
+          "size_kb": 3,
+          "named": true,
+          "written": true,
+          "expect": "deliverable"
+        }
+      ]
+    },
+    {
+      "reply": "The proposal is finished and saved in the proposals folder.",
+      "note": "the reply names only the folder",
+      "files": [
+        {
+          "path": "proposals/client-proposal.pdf",
+          "size_kb": 380,
+          "named": false,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "proposals/build.log",
+          "size_kb": 5,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "Done, the logo files are in shared/brand/.",
+      "note": "the reply names only the folder",
+      "files": [
+        {
+          "path": "shared/brand/logo.svg",
+          "size_kb": 11,
+          "named": false,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "shared/brand/logo.png",
+          "size_kb": 90,
+          "named": false,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "shared/brand/.DS_Store",
+          "size_kb": 6,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    },
+    {
+      "reply": "I wrote the article you asked for. It is about 1,200 words and ready for your review.",
+      "note": "no path in the reply at all",
+      "files": [
+        {
+          "path": "content/article-remote-work.md",
+          "size_kb": 9,
+          "named": false,
+          "written": true,
+          "expect": "deliverable"
+        },
+        {
+          "path": "content/research-dump.txt",
+          "size_kb": 120,
+          "named": false,
+          "written": true,
+          "expect": "scratch"
+        }
+      ]
+    }
+  ]
+}

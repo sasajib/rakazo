@@ -325,6 +325,24 @@ x-app-environment: &app-environment # Runtime
   PUSH_DIGEST_TIMES: ${PUSH_DIGEST_TIMES:-}
   MEMORY_CHECK_MODE: ${MEMORY_CHECK_MODE:-}
   STANDING_CURATOR_JUDGE: ${STANDING_CURATOR_JUDGE:-}
+  # Fork 1.47: files an agent produced are attached to its reply, previewed and listed (Files).
+  # Defaults: on, 6 files a reply, 25 MB copied (larger is linked and streamed), judge on (12 s).
+  ARTIFACT_AUTO_ATTACH:
+  ARTIFACT_AUTO_ATTACH_MAX_FILES:
+  ARTIFACT_AUTO_ATTACH_MAX_MB:
+  ARTIFACT_AUTO_ATTACH_RETRY_MS:
+  ARTIFACT_JUDGE:
+  ARTIFACT_JUDGE_TIMEOUT_MS:
+  ARTIFACT_JUDGE_MIN_CONFIDENCE:
+  ARTIFACT_STREAM_CHUNK_KB:
+  ARTIFACT_LINK_MAX_MB:
+  ARTIFACT_LINK_TTL_SECONDS:
+  ARTIFACT_LINK_SECRET:
+  ARTIFACT_PREVIEW_ORIGIN:
+  ARTIFACT_PREVIEW_MAX_MB:
+  # Unset: office files show their text only. Set to the converter service (profile "converter").
+  ARTIFACT_CONVERTER_URL:
+  ARTIFACT_CONVERTER_TIMEOUT_MS:
   # Fork 1.44: the owner's knowledge vault (markdown notes) for agents; off unless KNOWLEDGE_VAULT_PATH is set
   # (inside the container: /knowledge-vault, mounted from KNOWLEDGE_VAULT_HOST_PATH below).
   KNOWLEDGE_VAULT_PATH: ${KNOWLEDGE_VAULT_PATH:-}
@@ -893,6 +911,25 @@ services:
   # Opt-in (COMPOSE_PROFILES=tailscale-ingress with INGRESS_PROVIDER=tailscale): a tailnet node of
   # its own that publishes only the API's inbound listener through Funnel. The app keeps its
   # private name; this node's name is public (docs/self-host-webhooks.md).
+  # Fork 1.47: turns office files (docx, xlsx, pptx, odt) into PDF for the file preview. OPTIONAL:
+  # it starts only with `--profile converter`, and the app uses it only when
+  # ARTIFACT_CONVERTER_URL=http://artifact-converter:3000 is set. Without it office files show
+  # their text. No published port; on the internal data network, so a document it opens cannot reach the internet.
+  artifact-converter:
+    image: ${ARTIFACT_CONVERTER_IMAGE:-gotenberg/gotenberg:8}
+    profiles: [converter]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - gotenberg
+      - --chromium-disable-routes=true
+      - --api-timeout=120s
+      - --libreoffice-restart-after=10
+    mem_limit: ${ARTIFACT_CONVERTER_MEMORY:-1g}
+    networks:
+      - data
+
   tailscale-ingress:
     image: ${TAILSCALE_IMAGE:-tailscale/tailscale:v1.94.2@sha256:95e528798bebe75f39b10e74e7051cf51188ee615934f232ba7ad06a3390ffa1}
     profiles: [tailscale-ingress]

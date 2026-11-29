@@ -63,6 +63,9 @@ export const ATTACHMENT_FILE_MIME_TYPES = [
   "video/3gpp",
   "image/heic",
   "image/heif",
+  // Fork (FORK.md 1.47): a file, never an inline image: it is shown only through the sandboxed
+  // preview route, which serves it with scripts off.
+  "image/svg+xml",
   "application/pdf",
   "text/plain",
   "text/markdown",

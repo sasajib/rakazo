@@ -570,6 +570,8 @@ function LayoutContent() {
                         }}
                       />
                       <Stack.Screen name="artifacts" options={glassHeaderOptions(t`Artifacts`)} />
+                      <Stack.Screen name="files" options={glassHeaderOptions(t`Files`)} />
+                      <Stack.Screen name="file-preview" options={{ title: t`File` }} />
                       <Stack.Screen name="artifact" options={{ title: t`Artifact` }} />
                       <Stack.Screen name="pages" options={glassHeaderOptions(t`Pages`)} />
                       <Stack.Screen name="shared-pages" />

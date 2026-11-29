@@ -27,6 +27,18 @@ vi.mock("@lingui/core/macro", () => ({
     `«${strings.reduce((text, part, index) => text + part + (values[index] ?? ""), "")}»`,
 }));
 vi.mock("./PdfViewer", () => ({ PdfViewer: () => null }));
+// Fork (1.47): PDFs and files the card cannot draw open the server preview dialog.
+vi.mock("../files/FilePreviewPane", () => ({
+  ArtifactPreviewDialog: ({
+    open,
+    name,
+    artifactId,
+  }: {
+    open: boolean;
+    name: string;
+    artifactId: string;
+  }) => (open ? <div role="dialog" aria-label={name} data-artifact={artifactId} /> : null),
+}));
 vi.mock("@rakazo/chat-ui/web", () => ({
   ChatMarkdown: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
@@ -443,3 +455,33 @@ it.each(["input", "textarea", "contenteditable"])(
     expect(event.defaultPrevented).toBe(false);
   },
 );
+
+// Fork (FORK.md 1.47): the chip opens the same server preview the Files page shows.
+it.each([
+  ["Proposal.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  ["budget.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ["logo.svg", "image/svg+xml"],
+  ["report.pdf", "application/pdf"],
+  ["bundle.zip", "application/zip"],
+])("opens the server preview for %s instead of only downloading it", async (name, mimeType) => {
+  await act(async () =>
+    root?.render(
+      <ArtifactFileCard
+        target={{ botId: "bot-1" }}
+        artifactId="file-9"
+        name={name}
+        mimeType={mimeType}
+        size={2048}
+      />,
+    ),
+  );
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>(`button[aria-label="Preview ${name}"]`)!.click(),
+  );
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+  expect(dialog?.dataset.artifact).toBe("file-9");
+  // Nothing was fetched through the old whole-file read.
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(container.querySelector(`button[aria-label="Download ${name}"]`)).not.toBeNull();
+});

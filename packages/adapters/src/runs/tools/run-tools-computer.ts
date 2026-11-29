@@ -41,6 +41,7 @@ import {
   unchangedVisualLoopToolResult,
   unchangedVisualStreakAfterPageBrowser,
 } from "../../computers/screens/computer-tools.js";
+import { noteRunShellCommand } from "../../files/run-produced-files.js";
 import { purchaseApprovalOf } from "../../payments/purchase-gate.js";
 import {
   resolvePurchaseCardFill,
@@ -576,6 +577,8 @@ export const computerTools: ToolHandlers = {
       keyOutage: "unset",
     });
     ctx.computer.checkpoint.markDirty();
+    // Fork (1.47): file names in a command are candidates for the reply's attachments.
+    noteRunShellCommand(run.id, command, args.cwd ? String(args.cwd) : undefined);
     const commandEvent = {
       executionId,
       kind: "shell" as const,

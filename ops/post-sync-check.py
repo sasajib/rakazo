@@ -241,7 +241,14 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("ownerAttentionItems(", 3), ("onOwnerAttention", 3), ("judgeBudgetMs(", 4),
             ("run.judge_overhead_ms", 1), ("settleBriefGateAtTurnEnd(", 2),
             ("brief.gate_bypassed", 1), ("builtBeforeLock", 4), ("CHAT_TASK_WAITS_ON_PERSON", 2),
-            ("mergedTurnBlocks(", 2), ("JUDGE_BUDGET_BLOCKING_MS", 1)]
+            ("mergedTurnBlocks(", 2), ("JUDGE_BUDGET_BLOCKING_MS", 1),
+            # files (1.47): a reply that names a file carries it (run-end hook, the two recorders,
+            # the prompt sentence, the deny rule), signed preview/download routes, the Files RPC,
+            # streaming a large file from a computer
+            ("autoAttachRunFiles(", 2), ("noteRunShellCommand(", 2), ("noteRunWrotePath(", 2),
+            ("NAMED_FILES_INSTRUCTION", 1), ("secretLookingPath(", 3), ("mountFileRoutes(", 2),
+            ("filesRoutes(", 2), ("readComputerFileChunks(", 2), ("artifact.auto_attached", 1),
+            ("backfillReplyFiles(", 2)]
 results = []
 
 
@@ -300,6 +307,8 @@ def migrations():
     check("briefs migration on disk (1.49)", os.path.isdir(mdir + "/20270207090000_briefs"))
     check("briefs carry the built-before-lock mark (1.50)", psql("select count(*) from information_schema.columns where table_name = 'briefs' and column_name = 'draftBuiltAt'") == "1")
     check("brief tables exist with row security (1.49)", psql("select count(*) from pg_class where relname in ('briefs','brief_gates','direction_changes') and relrowsecurity") == "3")
+    check("artifacts library migration on disk (1.47)", os.path.isdir(mdir + "/20270205090000_artifacts_library"))
+    check("artifacts carry the library columns (1.47)", psql("select count(*) from information_schema.columns where table_name = 'artifacts' and column_name in ('messageId','workItemId','sourcePath','origin','linkOnly','previewKey')") == "6")
     check("knowledge vault migration on disk (1.44)", os.path.isdir(mdir + "/20270201090000_knowledge_vault"))
     check("work ledger migration on disk (1.45)", os.path.isdir(mdir + "/20270203090000_work_ledger"))
     check("work ledger tables exist with row security (1.45)", psql("select count(*) from pg_class where relname in ('work_items','workstreams','work_ledger_state') and relrowsecurity") == "3")
