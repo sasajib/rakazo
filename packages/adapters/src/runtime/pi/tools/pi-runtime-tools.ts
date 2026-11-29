@@ -603,6 +603,22 @@ function toAgentTool(
                     `ask_user requires a question for the person. To finish without a message where staying silent is allowed, reply exactly ${NO_RESPONSE} instead.`,
                   );
                 }
+                // Fork (FORK.md 1.46): a decision that is the agent's own to make is taken by the
+                // platform; its result is the answer and the turn goes on, with no card.
+                const decided = await host.request
+                  .decideAsk?.({
+                    question: args.question.trim(),
+                    options,
+                    ...(typeof args.detail === "string" && args.detail
+                      ? { detail: args.detail }
+                      : {}),
+                  })
+                  .catch(() => undefined);
+                if (decided)
+                  return {
+                    content: [{ type: "text", text: decided.text }],
+                    details: { decidedForOwner: true },
+                  };
                 host.pausePending = true;
                 host.queue.push({
                   type: "ask",

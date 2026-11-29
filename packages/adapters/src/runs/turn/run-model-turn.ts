@@ -8,6 +8,7 @@ import {
 } from "@rakazo/core";
 import { isDatabaseUnavailable, recordUsage } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { decideAskForOwner } from "../../decisions/run-hooks.js";
 import { knowledgeConfig } from "../../knowledge-vault/config.js";
 import { splitStandingOrders } from "../../memory/standing-orders.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
@@ -452,6 +453,8 @@ function modelTurnRequest(
       ? undefined
       : (name, args, executionId, route, observer) =>
           applyTool(ctx, name, args, executionId, route, observer),
+    // Fork (FORK.md 1.46): a question that is the agent's own call is answered by the platform.
+    decideAsk: (ask) => decideAskForOwner(ctx, ask),
     searchTools: scripted ? undefined : (request) => searchRunTools(ctx, request),
     resolveModel: scripted
       ? undefined

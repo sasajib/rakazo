@@ -33,6 +33,7 @@ import { cliModelRuntime } from "../../cli-models/runtime.js";
 import { reconcileCloudAgents } from "../../cloud-agents/cloud-agent-service.js";
 import { createIdleComputerSweeper } from "../../computers/computer-idle.js";
 import { reconcileComputerUpdates } from "../../computers/computer-update.js";
+import { createOwnerInboxReconciler } from "../../decisions/reconcile.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
 import type { RemoteConnectorDependencies } from "../../integrations/installed-connectors.js";
 import { InstalledConnectorProvider } from "../../integrations/installed-connectors.js";
@@ -431,6 +432,13 @@ export function createRunReconciler(
             await teamChat.sweepStalled();
           }
         : undefined,
+    // Fork (FORK.md 1.46): the owners' inboxes (new cards, stale items, defaults) and the digest.
+    reconcileOwnerInbox: createOwnerInboxReconciler({
+      prisma,
+      jobs,
+      events: deps.events,
+      notifications: deps.notifications,
+    }),
     reconcileModelCredits: createModelCreditReconciler({
       prisma,
       lookup: deploymentModelUsageLookup(),

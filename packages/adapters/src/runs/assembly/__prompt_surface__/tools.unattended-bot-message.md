@@ -1,5 +1,5 @@
 # Tool surface: unattended-bot-message
-62 tools, 84501 bytes of definitions
+62 tools, 84366 bytes of definitions
 
 ## add_mcp_server
 Connect a remote MCP tool server to this Space when the user asks you to add one and provides the details (URL, optional token/headers). The server is created immediately and an approval card appears in the chat; its tools reach you once the user approves it there. Do not invent endpoints; only use details the user provided. Local (stdio) servers can only be added by an admin in Settings.
@@ -10,7 +10,7 @@ Archive a bot in this space, yourself included. Archiving stops its work and rou
 schema 46b1a82a67f6 (283 bytes)
 
 ## ask_user
-Ask the user one short multiple-choice question with tappable options, then wait for their selection. Use this instead of listing two to four choices in text; they can still type their own. Put the content the user is deciding about, such as a draft email, in `detail`.
+Ask the user one multiple-choice question, recommended first, then wait; they can type their own. Put what they decide on in `detail`.
 schema 83d75c04a577 (282 bytes)
 
 ## attach_file

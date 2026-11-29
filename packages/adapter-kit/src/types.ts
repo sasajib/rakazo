@@ -820,6 +820,16 @@ export interface AgentRunRequest {
     observer?: AgentToolExecutionObserver,
   ) => Promise<unknown>;
   /**
+   * Fork (FORK.md 1.46): asked before a question to the person is posted. A returned text means
+   * the decision was the agent's own to make and the platform took it: the text is the tool's
+   * result and the turn goes on. Undefined (or a failure) asks the person, as before.
+   */
+  decideAsk?: (ask: {
+    question: string;
+    options: string[];
+    detail?: string | undefined;
+  }) => Promise<{ text: string } | undefined>;
+  /**
    * Finds tools, apps and services this run does not list, for find_tool: by words, or by the
    * exact names. A search answers the final ranked list, at most
    * `limit` hits, so what it marks as read from outside is only what the model is shown.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseAnswers, renderCard } from "./card.js";
 import type { Embedder } from "./embeddings.js";
 import type { ExtractionInput, MemoryModel } from "./model.js";
@@ -78,6 +78,17 @@ const city = (text: string, quote: string, extra: Partial<FactCandidate> = {}): 
   confidence: 0.85,
   entities: [],
   ...extra,
+});
+
+// Fork (FORK.md 1.46): these tests cover the card in the chat (`MEMORY_CHECK_MODE=chat`); the
+// default asks through the owner's inbox instead (decisions/memory-check.ts).
+const savedMode = process.env.MEMORY_CHECK_MODE;
+beforeAll(() => {
+  process.env.MEMORY_CHECK_MODE = "chat";
+});
+afterAll(() => {
+  if (savedMode === undefined) delete process.env.MEMORY_CHECK_MODE;
+  else process.env.MEMORY_CHECK_MODE = savedMode;
 });
 
 describe("writer", () => {
@@ -267,6 +278,55 @@ describe("writer", () => {
     expect(cards[0]?.text).toContain('I noted: "Owner works at Acme"');
     await learnFromMessages(svc, input([owner("m2", "no")]));
     expect([...store.facts.values()][0]?.status).toBe("retracted");
+  });
+
+  it("in inbox mode posts no line in the chat and marks the question for the daily batch (fork 1.46)", async () => {
+    const { model } = scriptedModel([
+      [
+        city("Owner works at Acme", "work at Acme", {
+          subject: "owner.employer",
+          confidence: 0.4,
+          origin: "inferred",
+          area: "work",
+        }),
+      ],
+      [],
+    ]);
+    const { store, cards, services: svc } = services({ model });
+    process.env.MEMORY_CHECK_MODE = "inbox";
+    try {
+      const first = await learnFromMessages(svc, input([owner("m1", "I sometimes work at Acme")]));
+      expect(first.asked).toBe(1);
+      expect(cards).toHaveLength(0);
+      const fact = [...store.facts.values()][0];
+      expect(fact).toMatchObject({ status: "tentative", askedMessageId: null });
+      expect(fact?.askedAt).toBeInstanceOf(Date);
+      // A plain "no" in the chat settles nothing: there is no card there to answer.
+      await learnFromMessages(svc, input([owner("m2", "no")]));
+      expect([...store.facts.values()][0]?.status).toBe("tentative");
+      process.env.MEMORY_CHECK_MODE = "off";
+      const {
+        store: quiet,
+        cards: none,
+        services: off,
+      } = services({
+        model: scriptedModel([
+          [
+            city("Owner works at Acme", "work at Acme", {
+              subject: "owner.employer",
+              confidence: 0.4,
+              origin: "inferred",
+              area: "work",
+            }),
+          ],
+        ]).model,
+      });
+      await learnFromMessages(off, input([owner("m1", "I sometimes work at Acme")]));
+      expect(none).toHaveLength(0);
+      expect([...quiet.facts.values()][0]?.askedAt).toBeNull();
+    } finally {
+      process.env.MEMORY_CHECK_MODE = "chat";
+    }
   });
 
   it("links facts that share a person, and nearest neighbours by embedding", async () => {

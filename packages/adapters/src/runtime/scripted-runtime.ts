@@ -134,6 +134,16 @@ export class ScriptedAgentRuntime implements AgentRuntime {
           };
         }
         if (turn.ask) {
+          // Fork (FORK.md 1.46): as the real runtime's ask tool, the platform may take a decision
+          // that is the agent's own; the script then goes on with its next turn.
+          const decided = await request
+            .decideAsk?.({
+              question: turn.ask.text,
+              options: (turn.ask.actions ?? []).map((action) => action.label),
+              ...(turn.ask.detail ? { detail: turn.ask.detail } : {}),
+            })
+            .catch(() => undefined);
+          if (decided) continue;
           yield {
             type: "ask",
             text: turn.ask.text,

@@ -1,0 +1,179 @@
+/**
+ * Fork (FORK.md 1.46): one pending decision, from the question to what happens with it.
+ *
+ * `decidePending` loads the Space's policy, fetches what may already cover the question (the
+ * standing decisions closest in meaning, and earlier decisions on similar questions with their
+ * reversals: by retrieval, only now, never as a block in every prompt), asks the judge and
+ * resolves the rule. When the rule is one of the two "decide" rules, the decision is written to
+ * the log and the caller answers the agent in the owner's place; otherwise the caller asks the
+ * owner as it always did, and the verdict rides along to the inbox item.
+ */
+import type { PendingDecision, ResolvedDecision } from "@rakazo/core";
+import { decidedForOwnerText, resolveDecision } from "@rakazo/core";
+import type { PrismaClient } from "@rakazo/db";
+import { getLogger } from "@rakazo/logging";
+import { nearestEntries } from "../memory/standing-embeddings.js";
+import { parseStandingOrders } from "../memory/standing-orders.js";
+import type { DecisionsConfig } from "./config.js";
+import { decisionsConfig } from "./config.js";
+import { embedForInbox } from "./inbox.js";
+import type { JudgeOptions } from "./judge.js";
+import { judgePendingDecision } from "./judge.js";
+import type { DecisionRow } from "./store.js";
+import { createDecisionStore } from "./store.js";
+
+/** Keys of standing decisions a reversal wrote: always offered to the judge, newest first. */
+export const DECISION_RIGHTS_KEY_PREFIX = "decided-";
+const STANDING_MIN_SIMILARITY = 0.5;
+
+export interface DecideDeps {
+  prisma: PrismaClient;
+  /** The Space's STANDING.md, or "" when it cannot be read. */
+  readStanding?: (() => Promise<string>) | undefined;
+  embedder?: Parameters<typeof embedForInbox>[0]["embedder"];
+  judge?: JudgeOptions | undefined;
+  config?: DecisionsConfig | undefined;
+  now?: (() => Date) | undefined;
+}
+
+export interface DecideInput {
+  spaceId: string;
+  userId: string;
+  botId: string;
+  threadId: string;
+  runId: string;
+  messageId?: string | null | undefined;
+  pending: Omit<PendingDecision, "standing" | "earlier">;
+  /** The platform's own classes already say this is the owner's (see resolveDecision). */
+  structuralOwnerOnly?: boolean | undefined;
+  workItemId?: string | null | undefined;
+}
+
+export type DecideOutcome =
+  | { action: "off" }
+  | { action: "ask"; verdict: ResolvedDecision }
+  | { action: "decided"; verdict: ResolvedDecision; decision: DecisionRow; text: string };
+
+/** Standing decisions and earlier decisions that may cover a question: a handful, by meaning. */
+export async function relevantPrecedents(
+  deps: DecideDeps,
+  input: { spaceId: string; question: string },
+): Promise<{
+  vector: number[] | undefined;
+  standing: Array<{ key: string; text: string }>;
+  earlier: Array<{ id: string; question: string; choice: string; by: string; reversed: boolean }>;
+}> {
+  const vector = await embedForInbox(deps, input.question);
+  const store = createDecisionStore(deps.prisma);
+  const [content, near, earlier] = await Promise.all([
+    deps.readStanding ? deps.readStanding().catch(() => "") : Promise.resolve(""),
+    vector
+      ? nearestEntries(deps.prisma, { spaceId: input.spaceId, key: "", vector, limit: 6 }).catch(
+          () => [],
+        )
+      : Promise.resolve([]),
+    store.similarDecisions(input.spaceId, vector, { limit: 4, minSimilarity: 0.6 }),
+  ]);
+  const entries = parseStandingOrders(content);
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+  const picked = new Map<string, string>();
+  for (const hit of near) {
+    const entry = byKey.get(hit.key);
+    if (entry && hit.similarity >= STANDING_MIN_SIMILARITY) picked.set(entry.key, entry.text);
+  }
+  // What the owner said when he reversed a decision is never left to similarity alone.
+  for (const entry of [...entries].reverse()) {
+    if (picked.size >= 8) break;
+    if (entry.key.startsWith(DECISION_RIGHTS_KEY_PREFIX)) picked.set(entry.key, entry.text);
+  }
+  return {
+    vector,
+    standing: [...picked].map(([key, text]) => ({ key, text })),
+    earlier: earlier.map((row) => ({
+      id: row.id,
+      question: row.question,
+      choice: row.choice,
+      by: row.decidedBy,
+      reversed: row.status === "reversed",
+    })),
+  };
+}
+
+export async function decidePending(deps: DecideDeps, input: DecideInput): Promise<DecideOutcome> {
+  const config = deps.config ?? decisionsConfig();
+  if (!config.policy) return { action: "off" };
+  const started = Date.now();
+  const store = createDecisionStore(deps.prisma);
+  const now = deps.now?.() ?? new Date();
+  const [policy, precedents, recent] = await Promise.all([
+    store.policy(input.spaceId),
+    relevantPrecedents(deps, { spaceId: input.spaceId, question: input.pending.question }),
+    store.autoDecisionsSince(input.threadId, new Date(now.getTime() - 3_600_000)),
+  ]);
+  const judged = await judgePendingDecision(
+    { ...input.pending, standing: precedents.standing, earlier: precedents.earlier },
+    policy,
+    { ...deps.judge, config },
+  );
+  const verdict = resolveDecision({
+    judged: judged.answer,
+    policy,
+    structuralOwnerOnly: input.structuralOwnerOnly,
+    minConfidence: config.minConfidence,
+    askBelowConfidence: config.askBelowConfidence,
+    knownCoverKeys: [
+      ...precedents.standing.map((entry) => entry.key),
+      ...precedents.earlier.filter((entry) => !entry.reversed).map((entry) => entry.id),
+    ],
+    overLimit: recent >= config.maxAutoPerHour,
+  });
+  getLogger().info("decision.judged", {
+    "decision.source": input.pending.source,
+    "decision.rule": verdict.rule,
+    "decision.basis": verdict.basis,
+    "decision.class": verdict.class ?? undefined,
+    "decision.decided": verdict.decided,
+    "decision.confidence": verdict.confidence,
+    "decision.precedents": precedents.standing.length + precedents.earlier.length,
+    "decision.judge_ms": judged.ms,
+    "decision.ms": Date.now() - started,
+    "run.id": input.runId,
+    "bot.id": input.botId,
+    "thread.id": input.threadId,
+  });
+  if (!verdict.decided) return { action: "ask", verdict };
+  const decision = await store.insertDecision({
+    spaceId: input.spaceId,
+    userId: input.userId,
+    botId: input.botId,
+    threadId: input.threadId,
+    runId: input.runId,
+    messageId: input.messageId,
+    decidedBy: "agent",
+    class: verdict.class,
+    rule: verdict.rule,
+    source: input.pending.source,
+    question: input.pending.question,
+    choice: verdict.choice,
+    reason: verdict.reason,
+    alternatives: (input.pending.options ?? []).filter(
+      (option) => option.trim().toLowerCase() !== verdict.choice.trim().toLowerCase(),
+    ),
+    reversible: verdict.reversible,
+    workItemId: input.workItemId,
+    embedding: precedents.vector,
+  });
+  if (verdict.rule === "decide_notify")
+    await store
+      .addDigestEntry({
+        spaceId: input.spaceId,
+        userId: input.userId,
+        kind: "decided",
+        botId: input.botId,
+        threadId: input.threadId,
+        runId: input.runId,
+        title: "decided",
+      })
+      .catch((error) => getLogger().error("decision.digest_entry", error));
+  return { action: "decided", verdict, decision, text: decidedForOwnerText(verdict) };
+}

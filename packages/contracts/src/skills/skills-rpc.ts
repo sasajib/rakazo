@@ -1,6 +1,11 @@
 import { oc } from "@orpc/contract";
 import * as z from "zod";
 import { SpaceAvailabilitySchema } from "../account/space-availability.js";
+import {
+  decisionPolicyProcedures,
+  decisionProcedures,
+  inboxProcedures,
+} from "../decisions/decisions.js";
 import { Id } from "../ids.js";
 import { knowledgeVaultProcedures } from "../knowledge/knowledge-vault.js";
 import { planProcedures } from "../plans/plans.js";
@@ -80,6 +85,10 @@ export const skillsRpc = {
   knowledgeVault: knowledgeVaultProcedures,
   // Fork: plan confirmation cards, workflow trust (plans.ts).
   plans: planProcedures,
+  // Fork (1.46): decision rights, the decision log, the owner's inbox (decisions.ts).
+  decisionPolicy: decisionPolicyProcedures,
+  decisions: decisionProcedures,
+  inbox: inboxProcedures,
   availability: {
     set: oc
       .input(z.object({ kind: AvailabilityKindSchema, id: Id }).and(SpaceAvailabilitySchema))

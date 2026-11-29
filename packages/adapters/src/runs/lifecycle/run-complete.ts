@@ -13,6 +13,7 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { resolveBotWorkspacePath } from "../../computers/screens/computer-support.js";
+import { settleFinalReply } from "../../decisions/run-hooks.js";
 import {
   answeredSteeringMessageIds,
   retainsConversationTurn,
@@ -201,12 +202,17 @@ export async function completeRun(
   }
   const notifyBody = completionNotificationPreview(text);
   let heldFinishNotice: (() => Promise<void>) | undefined;
+  // Fork (FORK.md 1.46): the reply is read once. A question it ends on is decided for the owner
+  // (the agent is started again with the decision) or tracked in his inbox, and the phone hears
+  // only of a reply that carries a result or needs him.
+  const settled = completed.continuationRunId ? undefined : await settleFinalReply(ctx, text);
   // Agent-to-agent work the chat stays read for is not news to the user either.
   if (
     runSendsFinishNotification(run.trigger) &&
     marksUnread &&
     notifyBody &&
-    !completed.continuationRunId
+    !completed.continuationRunId &&
+    settled?.push !== false
   ) {
     const sendFinishNotice = () =>
       notifyRun(deps, run, {

@@ -43,6 +43,8 @@ export * from "./clients/server-updates.js";
 export * from "./computers/computer.js";
 export * from "./computers/computer-command.js";
 export * from "./computers/terminal.js";
+// Fork (1.46): decision rights, the decision log, the owner's inbox (decisions.ts).
+export * from "./decisions/decisions.js";
 export * from "./experiments.js";
 export * from "./ids.js";
 export * from "./integrations/agent-import.js";

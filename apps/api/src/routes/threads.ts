@@ -33,8 +33,10 @@ import {
   withTransactionRetry,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { createDecisionsService } from "../bots/decisions.js";
 import { HANG_UP_PROMPT } from "../bots/hidden-turns.prompt.js";
 import { createPlansService } from "../bots/plans.js";
+import { createSkillLearningService } from "../bots/skill-learning.js";
 import { assertTeachingSendAllowed } from "../bots/taught-skills.js";
 import {
   createRoutineTestRun,
@@ -119,7 +121,54 @@ export function threadsRoutes(ctx: RouterContext) {
   const plans = createPlansService({ prisma: deps.prisma, events: deps.events }, (actor, input) =>
     send(actor, { botId: input.botId, text: input.text, clientNonce: input.clientNonce }),
   );
+  // Fork (FORK.md 1.46): decision rights, the decision log, the owner's inbox (bots/decisions.ts).
+  const skillLearning = createSkillLearningService({
+    prisma: deps.prisma,
+    secretStore: deps.secrets,
+    events: deps.events,
+  });
+  const decisions = createDecisionsService(
+    { prisma: deps.prisma, events: deps.events, jobs: deps.jobs, memory: deps.memory },
+    (actor, input) =>
+      send(actor, { botId: input.botId, text: input.text, clientNonce: input.clientNonce }),
+    {
+      decidePlan: (actor, input) => plans.decide(actor, input),
+      decideSkill: (actor, input) => skillLearning.decide(actor, input),
+    },
+  );
   return {
+    decisionPolicy: {
+      get: authed.decisionPolicy.get.handler(({ context }) => decisions.policy.get(context.actor)),
+      set: authed.decisionPolicy.set.handler(({ context, input }) =>
+        decisions.policy.set(context.actor, input),
+      ),
+    },
+    decisions: {
+      list: authed.decisions.list.handler(({ context, input }) =>
+        decisions.decisions.list(context.actor, input ?? {}),
+      ),
+      get: authed.decisions.get.handler(({ context, input }) =>
+        decisions.decisions.get(context.actor, input.id),
+      ),
+      reverse: authed.decisions.reverse.handler(({ context, input }) =>
+        decisions.decisions.reverse(context.actor, input),
+      ),
+    },
+    inbox: {
+      list: authed.inbox.list.handler(({ context, input }) =>
+        decisions.inbox.list(context.actor, input ?? {}),
+      ),
+      count: authed.inbox.count.handler(({ context }) => decisions.inbox.count(context.actor)),
+      answer: authed.inbox.answer.handler(({ context, input }) =>
+        decisions.inbox.answer(context.actor, input),
+      ),
+      snooze: authed.inbox.snooze.handler(({ context, input }) =>
+        decisions.inbox.snooze(context.actor, input),
+      ),
+      retire: authed.inbox.retire.handler(({ context, input }) =>
+        decisions.inbox.retire(context.actor, input),
+      ),
+    },
     plans: {
       settings: authed.plans.settings.handler(({ context, input }) =>
         plans.settings(context.actor, input),

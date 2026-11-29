@@ -177,6 +177,11 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     dismissed: z.literal(true).optional(),
     /** An approval nobody answered before an unattended run's card expired; it was not done. */
     expired: z.literal(true).optional(),
+    /**
+     * Fork (1.46): the question no longer needs the person: it was settled another way, its run
+     * ended, or they closed it in "Waiting on you". `answer` then holds the reason.
+     */
+    retired: z.literal(true).optional(),
     /** A login the user used for this run only instead of saving it. */
     remembered: z.literal(false).optional(),
     actions: z
