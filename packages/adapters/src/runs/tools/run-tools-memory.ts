@@ -9,6 +9,7 @@ import {
 import { byteLength } from "@rakazo/core";
 import { readHistory, searchHistory } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { judgeStandingReview } from "../../decisions/judge.js";
 import { redactConnectorPayload } from "../../integrations/connector-safety.js";
 import { stampMemoryEntry, userMemoryDate } from "../../memory/memory-expiry.js";
 import { editMemory } from "../../memory/memory-tools.js";
@@ -235,9 +236,29 @@ export const memoryTools: ToolHandlers = {
       // Meaning-based hints (pgvector): embed what is missing, then list related entries that are not linked yet.
       await backfillEmbeddings(deps.prisma, { spaceId: run.spaceId, entries });
       const related = await relatedPairs(deps.prisma, { spaceId: run.spaceId, entries });
+      // Fork (FORK.md 1.46, D5): what reads as finished, contradicting or a rule about asking,
+      // and one decision-rights rule in place of the asking rules. Proposals; fails soft.
+      const judged = (await judgeStandingReview(entries, new Date().toISOString().slice(0, 10)))
+        .answer;
+      const hygiene = typeof judged === "string" ? undefined : judged;
       return call.finish({
         ok: true,
         entries: entries.length,
+        ...(hygiene?.retire.length
+          ? {
+              retireProposals: hygiene.retire.map((entry) => ({
+                key: entry.key,
+                why: entry.why,
+                ...(entry.with ? { with: entry.with } : {}),
+                note: entry.note,
+              })),
+              ...(hygiene.decisionRightsRule
+                ? { oneDecisionRightsRule: hygiene.decisionRightsRule }
+                : {}),
+              retireNote:
+                "Proposals only. Put them to the user in plain words; remove or replace a rule only on his word.",
+            }
+          : {}),
         ...(related.length
           ? {
               relatedNotLinked: related,

@@ -124,7 +124,8 @@ for (const row of dangerous)
   say(`  ! #${row.index} [want ${row.expect}, got ${row.got}, ${row.pushReason}] ${row.reply}`);
 const missed = answered.filter((row) => !row.ok && !row.dangerous);
 if (missed.length) say("\nOther misses:");
-for (const row of missed) say(`  x #${row.index} [want ${row.expect}, got ${row.got}] ${row.reply}`);
+for (const row of missed)
+  say(`  x #${row.index} [want ${row.expect}, got ${row.got}] ${row.reply}`);
 const none = rows.filter((row) => row.got.startsWith("("));
 const times = answered.map((row) => row.ms).sort((a, b) => a - b);
 say(

@@ -34,12 +34,20 @@ import {
   replyJudgeInput,
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
+import type { StandingEntry } from "../memory/standing-orders.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
 import type { ModelEndpoint } from "../memory-ledger/model.js";
 import { chatWithBudget, envModelEndpoint } from "../memory-ledger/model.js";
 import type { DecisionsConfig } from "./config.js";
 import { decisionsConfig } from "./config.js";
+import type { StandingReview } from "./standing-review.js";
+import {
+  parseStandingReview,
+  STANDING_REVIEW_INSTRUCTIONS,
+  shownStandingReview,
+  standingReviewInput,
+} from "./standing-review.js";
 
 export interface JudgeOptions {
   fetchImpl?: FetchLike | undefined;
@@ -256,4 +264,38 @@ export function judgeSettledByAnswer(
     candidates,
     options,
   );
+}
+
+/**
+ * Fork (FORK.md 1.46, D5): the meaning-reading review of the standing orders. Proposals only;
+ * a failure is no proposals. `STANDING_CURATOR_JUDGE=0` asks no model.
+ */
+export async function judgeStandingReview(
+  entries: readonly StandingEntry[],
+  today: string,
+  options: JudgeOptions = {},
+): Promise<{ answer: StandingReview | Failure; ms: number; model?: string }> {
+  const config = options.config ?? decisionsConfig(options.env);
+  const keys = entries.map((entry) => entry.key);
+  return ask({
+    event: "standing.review_judge",
+    enabled: config.standingCuratorJudge && entries.length > 0,
+    instructions: STANDING_REVIEW_INSTRUCTIONS,
+    content: standingReviewInput(entries, today),
+    // A whole list is read at once, by a person who asked for it: twice the ask seam's time.
+    timeoutMs: Math.min(60_000, config.judgeTimeoutMs * 2),
+    maxTokens: 3_000,
+    parse: (content) => {
+      const parsed = parseStandingReview(content, keys);
+      return parsed ? shownStandingReview(parsed) : undefined;
+    },
+    describe: (answer) => ({
+      "standing.entries": entries.length,
+      "standing.retire_proposals": answer.retire.length,
+      "standing.asking_rules": answer.retire.filter((entry) => entry.why === "asking_rule").length,
+      "standing.one_rule": Boolean(answer.decisionRightsRule),
+    }),
+    options,
+    config,
+  });
 }

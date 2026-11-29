@@ -11,6 +11,9 @@ import {
   decisionsConfig,
   InboxError,
   inboxProseAnswerText,
+  judgeStandingReview,
+  parseStandingOrders,
+  readStandingOrders,
   reconcileSpaceInbox,
   recordReversalStanding,
   retireInboxItem,
@@ -202,6 +205,29 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
   return {
     policy: {
       get: (actor: Actor) => policyView(actor.spaceId),
+      /** D5: proposals for the standing orders. Reads only; nothing is changed. */
+      async standingReview(actor: Actor) {
+        const entries = parseStandingOrders(
+          await readStandingOrders(deps.memory, adapterContext(actor, "decisions.standingReview")),
+        );
+        const judged = (await judgeStandingReview(entries, new Date().toISOString().slice(0, 10)))
+          .answer;
+        const review = typeof judged === "string" ? undefined : judged;
+        const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+        return {
+          entries: entries.length,
+          judged: Boolean(review),
+          retire: (review?.retire ?? []).map((entry) => ({
+            key: entry.key,
+            why: entry.why,
+            with: entry.with,
+            note: entry.note,
+            text: byKey.get(entry.key)?.text ?? "",
+            set: byKey.get(entry.key)?.date ?? "",
+          })),
+          decisionRightsRule: review?.decisionRightsRule ?? "",
+        };
+      },
       async set(
         actor: Actor,
         input: {

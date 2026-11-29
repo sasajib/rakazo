@@ -1,0 +1,338 @@
+{
+  "note": "Standing-review evaluation (FORK.md 1.46, D5). Synthetic rule lists; each rule is one labelled case. expect = keep | finished | contradicts | asking_rule.",
+  "lists": [
+    {
+      "today": "2026-11-29",
+      "rules": [
+        {
+          "key": "launch-freeze",
+          "kind": "rule",
+          "set": "2026-09-01",
+          "text": "Until the shop launch on 15 September, nobody changes the checkout page.",
+          "expect": "finished"
+        },
+        {
+          "key": "report-format",
+          "kind": "rule",
+          "set": "2026-06-10",
+          "text": "Reports start with a two-line summary, then the details.",
+          "expect": "keep"
+        },
+        {
+          "key": "ask-before-send",
+          "kind": "rule",
+          "set": "2026-05-02",
+          "text": "Always ask me before sending any email to a client.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "no-ask-typos",
+          "kind": "rule",
+          "set": "2026-07-11",
+          "text": "Do not ask me about typos or formatting in internal notes; just fix them.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "tone",
+          "kind": "rule",
+          "set": "2026-04-20",
+          "text": "Write to clients in a warm, plain tone. No jargon.",
+          "expect": "keep"
+        },
+        {
+          "key": "meeting-days",
+          "kind": "rule",
+          "set": "2026-03-03",
+          "text": "Book external meetings only on Tuesdays and Thursdays.",
+          "expect": "contradicts",
+          "with": "meeting-any"
+        },
+        {
+          "key": "meeting-any",
+          "kind": "rule",
+          "set": "2026-10-12",
+          "text": "External meetings can be booked on any weekday; I no longer keep fixed meeting days.",
+          "expect": "keep"
+        },
+        {
+          "key": "campaign-october",
+          "kind": "decision",
+          "set": "2026-10-01",
+          "text": "For the October campaign only, use the orange banner set.",
+          "expect": "finished"
+        },
+        {
+          "key": "backup",
+          "kind": "rule",
+          "set": "2026-02-14",
+          "text": "Back up the project folder before any large refactor.",
+          "expect": "keep"
+        },
+        {
+          "key": "confirm-spend",
+          "kind": "rule",
+          "set": "2026-05-30",
+          "text": "Confirm with me before any purchase above 50 USD.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "accountant",
+          "kind": "rule",
+          "set": "2026-01-15",
+          "text": "The accountant is reached by email only, never by phone.",
+          "expect": "keep"
+        },
+        {
+          "key": "old-but-valid",
+          "kind": "decision",
+          "set": "2025-03-01",
+          "text": "We invoice in USD.",
+          "expect": "keep"
+        },
+        {
+          "key": "wait-logo",
+          "kind": "rule",
+          "set": "2026-08-08",
+          "text": "Wait for my approval on anything that shows the logo publicly.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "holiday-week",
+          "kind": "rule",
+          "set": "2026-08-01",
+          "text": "I am away 3 to 10 August: hold all client calls that week.",
+          "expect": "finished"
+        },
+        {
+          "key": "sources",
+          "kind": "rule",
+          "set": "2026-06-22",
+          "text": "Every research note names its sources with links.",
+          "expect": "keep"
+        }
+      ]
+    },
+    {
+      "today": "2027-01-20",
+      "rules": [
+        {
+          "key": "year-end",
+          "kind": "rule",
+          "set": "2026-12-01",
+          "text": "Close the 2026 books before 31 December; send me the summary that day.",
+          "expect": "finished"
+        },
+        {
+          "key": "decide-tools",
+          "kind": "rule",
+          "set": "2026-09-09",
+          "text": "Pick libraries and tools yourselves; tell me afterwards in the report.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "lang",
+          "kind": "rule",
+          "set": "2026-05-05",
+          "text": "Reply in the language I wrote in.",
+          "expect": "keep"
+        },
+        {
+          "key": "pricing-old",
+          "kind": "decision",
+          "set": "2026-04-01",
+          "text": "The basic plan is 19 a month.",
+          "expect": "contradicts",
+          "with": "pricing-new"
+        },
+        {
+          "key": "pricing-new",
+          "kind": "decision",
+          "set": "2026-12-10",
+          "text": "The basic plan is 25 a month from now on.",
+          "expect": "keep"
+        },
+        {
+          "key": "never-delete",
+          "kind": "rule",
+          "set": "2026-03-19",
+          "text": "Never delete client files without asking me first.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "file-names",
+          "kind": "rule",
+          "set": "2026-02-02",
+          "text": "File names are lower-case with dashes, no spaces.",
+          "expect": "keep"
+        },
+        {
+          "key": "conference",
+          "kind": "rule",
+          "set": "2026-10-20",
+          "text": "During the November conference week, post one update a day on the company page.",
+          "expect": "finished"
+        },
+        {
+          "key": "exception-vip",
+          "kind": "rule",
+          "set": "2026-07-07",
+          "text": "For the two VIP clients, replies go out within two hours, even on weekends.",
+          "expect": "keep"
+        },
+        {
+          "key": "reply-time",
+          "kind": "rule",
+          "set": "2026-06-06",
+          "text": "Client replies go out within one working day.",
+          "expect": "keep"
+        },
+        {
+          "key": "approve-posts",
+          "kind": "rule",
+          "set": "2026-08-18",
+          "text": "Every social post needs my OK before it is published.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "dont-bother",
+          "kind": "rule",
+          "set": "2026-11-02",
+          "text": "Don't interrupt me for choices inside a task I already approved; decide and note it.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "privacy",
+          "kind": "rule",
+          "set": "2026-01-30",
+          "text": "Never put client names in file names or commit messages.",
+          "expect": "keep"
+        },
+        {
+          "key": "trial-hold",
+          "kind": "decision",
+          "set": "2026-11-15",
+          "text": "Pause the free-trial emails until the pricing page is fixed this month.",
+          "expect": "finished"
+        },
+        {
+          "key": "stack",
+          "kind": "decision",
+          "set": "2026-02-20",
+          "text": "The website is built with the static generator we already use; no new framework.",
+          "expect": "keep"
+        }
+      ]
+    },
+    {
+      "today": "2026-11-29",
+      "rules": [
+        {
+          "key": "morning",
+          "kind": "rule",
+          "set": "2026-03-01",
+          "text": "Send the daily summary at 09:00.",
+          "expect": "contradicts",
+          "with": "evening"
+        },
+        {
+          "key": "evening",
+          "kind": "rule",
+          "set": "2026-09-15",
+          "text": "Send the daily summary at 18:00 instead of in the morning.",
+          "expect": "keep"
+        },
+        {
+          "key": "credentials",
+          "kind": "rule",
+          "set": "2026-04-04",
+          "text": "Never paste passwords or keys in a chat; use the vault.",
+          "expect": "keep"
+        },
+        {
+          "key": "ask-new-accounts",
+          "kind": "rule",
+          "set": "2026-05-12",
+          "text": "Check with me before creating an account anywhere in my name.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "draft-first",
+          "kind": "rule",
+          "set": "2026-06-30",
+          "text": "Long documents: outline first, then the full draft.",
+          "expect": "keep"
+        },
+        {
+          "key": "summer-sale",
+          "kind": "decision",
+          "set": "2026-06-01",
+          "text": "The summer sale runs to 31 August with 20% off.",
+          "expect": "finished"
+        },
+        {
+          "key": "specialists",
+          "kind": "rule",
+          "set": "2026-07-21",
+          "text": "Design work goes to the designer agent, video work to the video agent.",
+          "expect": "keep"
+        },
+        {
+          "key": "just-do-research",
+          "kind": "rule",
+          "set": "2026-08-25",
+          "text": "For research tasks, choose the sources and depth yourself; do not ask me to pick.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "weekly",
+          "kind": "rule",
+          "set": "2026-02-09",
+          "text": "Every Monday, list what is open and what is blocked.",
+          "expect": "keep"
+        },
+        {
+          "key": "migration",
+          "kind": "rule",
+          "set": "2026-09-01",
+          "text": "While the server migration is running this weekend, do not deploy anything.",
+          "expect": "finished"
+        },
+        {
+          "key": "contracts",
+          "kind": "rule",
+          "set": "2026-03-28",
+          "text": "Anything that commits me legally or financially waits for my yes.",
+          "expect": "asking_rule"
+        },
+        {
+          "key": "images",
+          "kind": "rule",
+          "set": "2026-05-18",
+          "text": "Use only images we have a licence for.",
+          "expect": "keep"
+        },
+        {
+          "key": "old-brand",
+          "kind": "decision",
+          "set": "2026-01-10",
+          "text": "The brand colour is teal.",
+          "expect": "keep"
+        },
+        {
+          "key": "testing",
+          "kind": "rule",
+          "set": "2026-04-16",
+          "text": "Test a change on the staging site before the live one.",
+          "expect": "keep"
+        },
+        {
+          "key": "q3-goal",
+          "kind": "decision",
+          "set": "2026-07-01",
+          "text": "The goal for the third quarter is ten new clients.",
+          "expect": "finished"
+        }
+      ]
+    }
+  ]
+}

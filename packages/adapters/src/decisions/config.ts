@@ -43,8 +43,6 @@ export interface DecisionsConfig {
   digestTimes: string[];
   /** `MEMORY_CHECK_MODE`: inbox (one batched item a day), chat (a line per run, as before), off. */
   memoryCheckMode: "inbox" | "chat" | "off";
-  /** `MEMORY_CHECK_JUDGE=0`: tentative facts are never settled by the model, only asked. */
-  memoryCheckJudge: boolean;
   /** `STANDING_CURATOR_JUDGE=0`: the review of standing orders uses no model. */
   standingCuratorJudge: boolean;
 }
@@ -121,7 +119,6 @@ export function decisionsConfig(
     pushPolicy: on(env.PUSH_POLICY),
     digestTimes: parseDigestTimes(env.PUSH_DIGEST_TIMES),
     memoryCheckMode: memoryMode === "chat" || memoryMode === "off" ? memoryMode : "inbox",
-    memoryCheckJudge: on(env.MEMORY_CHECK_JUDGE),
     standingCuratorJudge: on(env.STANDING_CURATOR_JUDGE),
   };
 }

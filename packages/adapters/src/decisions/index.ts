@@ -7,4 +7,5 @@ export * from "./judge.js";
 export * from "./memory-check.js";
 export * from "./reconcile.js";
 export * from "./reversal.js";
+export * from "./standing-review.js";
 export * from "./store.js";

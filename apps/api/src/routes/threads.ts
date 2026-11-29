@@ -142,6 +142,9 @@ export function threadsRoutes(ctx: RouterContext) {
       set: authed.decisionPolicy.set.handler(({ context, input }) =>
         decisions.policy.set(context.actor, input),
       ),
+      standingReview: authed.decisionPolicy.standingReview.handler(({ context }) =>
+        decisions.policy.standingReview(context.actor),
+      ),
     },
     decisions: {
       list: authed.decisions.list.handler(({ context, input }) =>

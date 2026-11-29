@@ -132,8 +132,14 @@ export function inboxCardOf(block: MessageBlock): InboxCard | undefined {
     case "learned_skill":
       return {
         kind: "skill",
-        blockKind: "learned_skill",
-        question: short(`Keep the learned skill "${block.name}"?`, 400),
+        // A change to an existing skill is told apart: Auto mode still asks before those.
+        blockKind: block.action === "patch" ? "learned_skill_patch" : "learned_skill",
+        question: short(
+          block.action === "patch"
+            ? `Keep the change to the skill "${block.name}"?`
+            : `Keep the learned skill "${block.name}"?`,
+          400,
+        ),
         detail: short(block.summary, 600) || undefined,
         options: [
           { id: "keep", label: "Keep" },

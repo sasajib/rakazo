@@ -314,7 +314,6 @@ x-app-environment: &app-environment # Runtime
   PUSH_POLICY:
   PUSH_DIGEST_TIMES:
   MEMORY_CHECK_MODE:
-  MEMORY_CHECK_JUDGE:
   STANDING_CURATOR_JUDGE:
   # Fork 1.44: the owner's knowledge vault (markdown notes) for agents; off unless KNOWLEDGE_VAULT_PATH is set
   # (inside the container: /knowledge-vault, mounted from KNOWLEDGE_VAULT_HOST_PATH below).

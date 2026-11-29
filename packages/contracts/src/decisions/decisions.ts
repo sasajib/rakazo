@@ -143,6 +143,28 @@ export const decisionPolicyProcedures = {
       }),
     )
     .output(DecisionPolicySchema),
+  /**
+   * A review of the Space's standing orders (read-only): rules that read as finished or
+   * contradicting, rules about when to ask, and ONE decision-rights rule proposed in their place.
+   */
+  standingReview: oc.output(
+    z.object({
+      entries: z.number().int(),
+      /** False when no model answered: there are then no proposals. */
+      judged: z.boolean(),
+      retire: z.array(
+        z.object({
+          key: z.string(),
+          why: z.enum(["finished", "contradicts", "asking_rule"]),
+          with: z.string().nullable(),
+          note: z.string(),
+          text: z.string(),
+          set: z.string(),
+        }),
+      ),
+      decisionRightsRule: z.string(),
+    }),
+  ),
 };
 
 export const decisionProcedures = {

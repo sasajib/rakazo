@@ -557,6 +557,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       // Fork (1.46): decision rights, the decision log, the owner's inbox.
       ["decisionPolicy/get"],
       ["decisionPolicy/set", { class: "technical", rule: "decide_log" }],
+      ["decisionPolicy/standingReview"],
       ["decisions/list", {}],
       ["decisions/get", { id: "missing-decision" }],
       ["decisions/reverse", { id: "missing-decision" }],
