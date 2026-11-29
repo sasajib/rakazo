@@ -2123,8 +2123,9 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Why:** 24-29 Nov: 364 of 1,090 replies to the owner named a file or folder path, 342 of them with nothing to tap;
   he is often on the phone only. `attach_file` worked (3% errors) but agents used it in 6% of those runs; office
   files and `.svg` had no preview; a 61 MB video could not be attached; the file-browser API had no screen.
-- **F1 auto-attach (`runs/turn/run-auto-attach.ts`, called in `run-model-turn.ts` after `completeRun` and the
-  continuation checks, so it never delays a continuation or the "finished" notice):** for a
+- **F1 auto-attach (`runs/turn/run-auto-attach.ts`, started in `run-model-turn.ts` right after `completeRun` and
+  NOT waited for, so a continuation, the "finished" notice and the chat's next run never wait for it; a worker
+  that stops in those seconds loses that one attach, which the backfill picks up):** for a
   run that replies to a person (not a background trigger, not `bot_message`) the platform gathers (i) paths the
   run's own tool calls wrote (`files/run-produced-files.ts`: `write_file` paths and the file-shaped words of `shell`
   commands, kept in memory per run) and (ii) paths the reply names (`extractFilePaths`, by shape only), resolves them
