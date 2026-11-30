@@ -114,6 +114,54 @@ const clip = (value: unknown, max: number) =>
     .trim()
     .slice(0, max);
 
+/**
+ * Fork (FORK.md 1.57, live 1129f N13): the acceptance results a `brief_write {results}` call
+ * gives. A point is its number (1-based), a numbered text ("1.", "point 2", "#3") or the point's
+ * own words; `met` true or "true"; a results list sent as JSON text is read as the list. Points
+ * that name none of the brief's points are left out.
+ */
+export function briefResultsOf(
+  raw: unknown,
+  acceptance: readonly string[],
+): Array<{ point: number; met: boolean; note?: string }> {
+  let list: unknown = raw;
+  if (typeof list === "string") {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  const flat = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const max = Math.max(1, acceptance.length);
+  const pointOf = (value: unknown): number | undefined => {
+    if (typeof value === "number") return Number.isInteger(value) ? value : undefined;
+    if (typeof value !== "string") return undefined;
+    const numbered = /^\s*(?:point\s*)?#?\s*(\d{1,2})\s*[.):]?\s*$/i.exec(value);
+    if (numbered) return Number(numbered[1]);
+    const words = flat(value);
+    if (!words) return undefined;
+    const index = acceptance.findIndex((text) => flat(text) === words);
+    return index >= 0 ? index + 1 : undefined;
+  };
+  return list
+    .flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const entry = item as Record<string, unknown>;
+      const point = pointOf(entry.point);
+      if (point === undefined || point < 1 || point > max) return [];
+      const note = clip(entry.note, 400);
+      const met = entry.met === true || entry.met === "true";
+      return [{ point, met, ...(note ? { note } : {}) }];
+    })
+    .slice(0, 8);
+}
+
 export function messageText(blocks: readonly unknown[]): string {
   return (blocks as Array<Record<string, unknown>>)
     .filter((block) => block.kind === "text" && typeof block.text === "string")
@@ -1594,19 +1642,14 @@ export async function writeBrief(
   if (args.results !== undefined) {
     const row = await ownBrief(store, run, args.id, config);
     if (!row) return { error: "no brief of yours with that id in this chat" };
-    const results = (Array.isArray(args.results) ? args.results : [])
-      .flatMap((item) => {
-        if (!item || typeof item !== "object") return [];
-        const entry = item as Record<string, unknown>;
-        const point = Math.floor(Number(entry.point));
-        if (!Number.isFinite(point) || point < 1 || point > Math.max(1, row.acceptance.length))
-          return [];
-        const note = clip(entry.note, 400);
-        return [{ point, met: entry.met === true, ...(note ? { note } : {}) }];
-      })
-      .slice(0, 8);
+    const results = briefResultsOf(args.results, row.acceptance);
     if (!results.length)
-      return { error: 'results: one entry per "done means" point: {point, met, note}' };
+      return {
+        error: `results: one entry per "done means" point: {point, met, note}, point = its number (${row.acceptance
+          .slice(0, 8)
+          .map((text, index) => `${index + 1} "${clip(text, 60)}"`)
+          .join(", ")})`,
+      };
     await store.update(row.id, { results, stage: "done" });
     await brandKitDone(row, results, options.onBrandKitLocked);
     await refreshBriefCard(

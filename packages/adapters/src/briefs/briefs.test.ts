@@ -6,6 +6,7 @@ import {
   BRIEF_REPORTING_TOOLS,
   briefCap,
   briefInstruction,
+  briefResultsOf,
   budgetOver,
   budgetSince,
   continuedExtra,
@@ -328,5 +329,38 @@ describe("live 1129d D3: the budget of a brief", () => {
     expect(budgetSince({ ...base, lockedAt: at, state: "locked_by_owner" }, now)).toBe(at);
     expect(budgetSince(base, now)).toBe(now);
     expect(budgetSince({ ...base, skipped: true }, now)).toBeNull();
+  });
+});
+
+// FORK.md 1.57 (live 1129f N13): results were refused on the first try in 4 of 5 production
+// runs; a point named by its text, as "1." / "point 2", or a results list sent as JSON text is
+// the same answer.
+describe("brief results (live 1129f N13)", () => {
+  const acceptance = [
+    "Logo exists",
+    "Landing page reads well on a phone",
+    "Uses the picked direction",
+  ];
+  it("reads a point by number, by numbered text, or by the point's own words", () => {
+    expect(
+      briefResultsOf(
+        [
+          { point: 1, met: true },
+          { point: "point 2", met: true, note: "checked" },
+          { point: "Uses the picked direction", met: false },
+        ],
+        acceptance,
+      ),
+    ).toEqual([
+      { point: 1, met: true },
+      { point: 2, met: true, note: "checked" },
+      { point: 3, met: false },
+    ]);
+    expect(briefResultsOf(JSON.stringify([{ point: "1.", met: "true" }]), acceptance)).toEqual([
+      { point: 1, met: true },
+    ]);
+    expect(
+      briefResultsOf([{ point: 9, met: true }, { point: "something else" }], acceptance),
+    ).toEqual([]);
   });
 });
