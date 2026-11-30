@@ -66,7 +66,7 @@ describe("brief gate rule (fork 1.49)", () => {
     );
     expect(
       decideBriefGate({
-        judged: read({ effort: "large", taste: "low", confidence: 0.7 }),
+        judged: read({ effort: "large", taste: "some", confidence: 0.7 }),
         thresholds: { minConfidence: 0.8 },
       }),
     ).toMatchObject({ verdict: "self_brief", basis: "judge_low_confidence" });
@@ -88,14 +88,14 @@ describe("brief gate rule (fork 1.49)", () => {
     expect(
       decideBriefGate({ judged: read({ effort: "large", taste: "high", confidence: 0.45 }) }),
     ).toMatchObject({ verdict: "self_brief", basis: "judge_low_confidence" });
-    // D2 kept: a mechanical job (no taste) never gets his card, at any confidence; low taste or
+    // D2 kept: a mechanical job (no taste) never gets his card, at any confidence; some taste or
     // outward-only work keeps the full bar.
     expect(
       decideBriefGate({ judged: read({ effort: "large", taste: "none", confidence: 0.95 }) })
         .verdict,
     ).toBe("self_brief");
     expect(
-      decideBriefGate({ judged: read({ effort: "large", taste: "low", confidence: 0.6 }) }),
+      decideBriefGate({ judged: read({ effort: "large", taste: "some", confidence: 0.6 }) }),
     ).toMatchObject({ verdict: "self_brief", basis: "judge_low_confidence" });
     expect(
       decideBriefGate({
