@@ -3910,6 +3910,18 @@ Tell him: stale web tabs keep the old bundle until reloaded.
 
 ## 4. Sync log
 
+### 2026-11-30 (h) — upstream `f2cebf3bf..8ca99d0b4` (4 commits, 14 files) + FORK 1.65 → `fix/brief-owner-words-1130`, tag `main-1130h-src` (no image yet)
+- **Base:** fork `main` `5dec9c476` (tag `main-1130g-src`, FORK 1.64). FORK 1.65 (his own words settle a brief card)
+  first, then `git merge upstream/main` = `97cd9bfea`.
+- **Conflict (1):** `adapters/src/tools/builtin-tool-bridge.test.ts`, the listed-tools byte cap: upstream #7235 adds
+  "read another bot's with list_fleet" to `update_bot` (+36; upstream cap 38_343 -> 38_379); the fork's cap stays
+  51_230 (measured 51_181: 1.64's brief_write -36 and this +36). `builtin-fleet.tool-definition.ts` auto-merged.
+- **Upstream added:** a chat is marked read for the person who writes in it (#7247, `db/threads/{messages,
+  thread-reads}.ts`); update_bot points to list_fleet for another bot's settings (#7235); the Exact alpha is named
+  "Rakazo Exact" (#7249, docs + app.json + release workflow); feature-map gaps are reported, not failed (#7246).
+- **Migrations:** none (upstream or fork). **New env keys:** none.
+- **Gates, numbers:** stack `WORKER-BW-brief-words-1130.md`.
+
 ### 2026-11-30 (g) — upstream `327ce9ba6..f2cebf3bf` (9 commits, 40 files) + FORK 1.64 → `fix/rule-scope-2-1130`, tag `main-1130g-src` (no image yet)
 - **Base:** fork `main` `f3d3f9999` (tag `main-1130f-src`, FORK 1.63; live image `main-1130f`). FORK 1.64 (live 1130f
   D1-D6) first, then `git merge upstream/main` = `f8f3cc617`. **No content conflict.**
