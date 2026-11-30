@@ -34,7 +34,7 @@ import type { RunContext } from "../runs/assembly/run-context.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { notifyRun } from "../runs/lifecycle/run-notifications.js";
 import { messageText } from "../work-ledger/ledger.js";
-import { workItemIdOfRun } from "../work-ledger/links.js";
+import { briefAwaitingOwnerIn, workItemIdOfRun } from "../work-ledger/links.js";
 import { decisionsConfig } from "./config.js";
 import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.js";
 import { decidePending } from "./decide.js";
@@ -168,6 +168,35 @@ async function ownerMessagesOf(ctx: RunContext): Promise<string[]> {
   }
 }
 
+/**
+ * Fork (FORK.md 1.57, live D19): a question that asks him to approve the plan or concept of work
+ * whose brief is his (decision basis `owner_brief`) while that brief's own card already waits on
+ * him in this chat is the same step: it is merged into the brief card, not a second card. Any
+ * other question (or no verdict) is filed as before, so nothing is dropped.
+ */
+async function briefStepCard(
+  ctx: RunContext,
+  verdict: ResolvedDecision | undefined,
+): Promise<{ id: string } | undefined> {
+  if (verdict?.basis !== "owner_brief") return undefined;
+  const brief = await briefAwaitingOwnerIn(ctx.deps.prisma, {
+    spaceId: ctx.run.spaceId,
+    threadId: ctx.thread.id,
+    botId: ctx.bot.id,
+  });
+  if (brief)
+    getLogger().info("inbox.merged_into_brief", {
+      "run.id": ctx.runId,
+      "brief.id": brief.id,
+      "inbox.item": brief.inboxItemId ?? "",
+    });
+  return brief;
+}
+
+/** The ask tool's answer when its question is the brief card's own step (D19). */
+export const BRIEF_STEP_ASK_TEXT =
+  "This question is already in front of the owner on the brief's own card (Approve / Edit / skip the brief, or the directions to pick), so it was not put to him a second time. Do not ask it again: end your turn now with one short line, and go on when he answers on the card.";
+
 export async function decideAskForOwner(
   ctx: RunContext,
   ask: { question: string; options: string[]; detail?: string | undefined },
@@ -200,6 +229,8 @@ export async function decideAskForOwner(
       },
     );
     if (outcome.action === "decided") return { text: outcome.text };
+    if (outcome.action === "ask" && (await briefStepCard(ctx, outcome.verdict)))
+      return { text: BRIEF_STEP_ASK_TEXT };
     if (outcome.action === "ask") {
       if (pendingVerdicts.size >= PENDING_VERDICTS_MAX) pendingVerdicts.clear();
       pendingVerdicts.set(ctx.runId, outcome.verdict);
@@ -436,7 +467,11 @@ export async function settleFinalReply(
             note: "Not applied: the chat moved on before it could be delivered.",
           });
         }
-        if (config.inbox && outcome.action !== "decided") {
+        if (
+          config.inbox &&
+          outcome.action !== "decided" &&
+          !(outcome.action === "ask" && (await briefStepCard(ctx, outcome.verdict)))
+        ) {
           tracked = await trackInboxCard(inboxDeps(ctx), {
             spaceId: run.spaceId,
             userId: run.userId,

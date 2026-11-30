@@ -291,6 +291,30 @@ const BRIEF_AWAITS_SQL = `b."state" <> 'superseded' AND b."stage" <> 'done' AND 
         AND b."pickedDirection" IS NULL AND b."ownerReference" IS NULL)
     OR (b."state" <> 'draft' AND b."budgetAskedAt" IS NOT NULL AND b."budgetStoppedAt" IS NULL))`;
 
+/**
+ * Fork (FORK.md 1.57, live D19): the brief of this agent's chat that waits on the owner now (his
+ * approval, his pick of a direction, or his budget answer), if any. Its card is the one place
+ * he answers that step; a question of the same step from the agent is merged into it.
+ */
+export async function briefAwaitingOwnerIn(
+  db: Db,
+  input: { spaceId: string; threadId: string; botId: string },
+): Promise<{ id: string; inboxItemId: string | null } | undefined> {
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ id: string; inboxItemId: string | null }>>(
+      `SELECT b."id", b."inboxItemId" FROM "briefs" b
+       WHERE b."spaceId" = $1 AND b."threadId" = $2 AND b."botId" = $3 AND ${BRIEF_AWAITS_SQL}
+       ORDER BY b."updatedAt" DESC LIMIT 1`,
+      input.spaceId,
+      input.threadId,
+      input.botId,
+    );
+    return rows[0];
+  } catch {
+    return undefined;
+  }
+}
+
 type BriefLinkRow = BriefWaitFacts & {
   id: string;
   spaceId: string;

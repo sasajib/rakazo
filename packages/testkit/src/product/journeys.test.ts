@@ -4139,7 +4139,7 @@ describeJourneys("required product journeys", () => {
                         ).map((entry) => entry.id),
                         confidence: 0.95,
                       }
-                    : input.reply.includes("zz-prose")
+                    : `${input.reply} ${request}`.includes("zz-prose")
                       ? {
                           kind: "asks",
                           carries_result: false,
@@ -4559,6 +4559,60 @@ describeJourneys("required product journeys", () => {
             (await rpc<Shown[]>(app, cookie, "inbox/list", { state: "open" })).filter(
               (item) => item.blockKind === "brief_approval",
             ).length === 0,
+        );
+        await rpc(app, cookie, "threads/stop", { botId: bot.id }).catch(() => undefined);
+      } finally {
+        for (const [key, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    });
+
+    // FORK.md 1.57 (live 1129f D19): the agent's closing "do you approve the brief?" while the
+    // brief's own card waits is the same step: one card, and his skip leaves nothing open.
+    it("46l: a question of the brief's own step is merged into the brief card; skip retires it", async () => {
+      const { port } = judgeServer!.address() as AddressInfo;
+      const keys = {
+        BRIEF_GATE_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
+        BRIEF_GATE_JUDGE_MODEL: "fixture",
+        BRIEF_GATE_JUDGE_TIMEOUT_MS: "5000",
+        DIRECTION_CHANGE_JUDGE_TIMEOUT_MS: "5000",
+      };
+      const before = Object.fromEntries(Object.keys(keys).map((key) => [key, process.env[key]]));
+      Object.assign(process.env, keys);
+      try {
+        const { cookie, bot, chat } = await newChief("Brief One Card");
+        await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+        const judgedBefore = workBriefs.length;
+        await sendAndWait(
+          app,
+          cookie,
+          bot.id,
+          "zz-large zz-mine zz-approve zz-prose zz-brief the agency site",
+        );
+        // The closing question was read by the decision judge (approval of his brief's work).
+        await waitForDatabase(async () => workBriefs.length > judgedBefore);
+        let open: Array<Item & { blockKind: string }> = [];
+        await waitForDatabase(async () => {
+          open = await rpc(app, cookie, "inbox/list", { state: "open" });
+          return open.some((item) => item.kind === "brief");
+        });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        open = await rpc(app, cookie, "inbox/list", { state: "open" });
+        expect(open.map((item) => item.kind)).toEqual(["brief"]);
+        const briefId = (
+          await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT "id" FROM "briefs" WHERE "threadId" = $1`,
+            chat.id,
+          )
+        )[0]!.id;
+        await rpc(app, cookie, "briefs/decide", { briefId, decision: "skip" });
+        // His skip retires the one card; no question of that brief step is left open.
+        await waitForDatabase(async () =>
+          (await rpc<Item[]>(app, cookie, "inbox/list", { state: "open" })).every(
+            (item) => item.kind !== "brief" && !open.some((was) => was.id === item.id),
+          ),
         );
         await rpc(app, cookie, "threads/stop", { botId: bot.id }).catch(() => undefined);
       } finally {
