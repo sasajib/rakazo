@@ -2617,7 +2617,11 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
           config,
         });
         expect(drafted).toMatchObject({ ok: true, status: "pending" });
-        expect(await briefContextForDecision(w.deps, big, config)).toEqual({ gate: "owner_brief" });
+        // Fork (FORK.md 1.66, live 1130h N2): its approval card waits for him.
+        expect(await briefContextForDecision(w.deps, big, config)).toEqual({
+          gate: "owner_brief",
+          cardWaiting: "approval",
+        });
         const draft = (await store.get(String(drafted.briefId)))!;
         // While his brief waits, nothing is built (D8: the landing page written before approval).
         expect(

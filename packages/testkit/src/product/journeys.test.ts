@@ -4579,7 +4579,11 @@ describeJourneys("required product journeys", () => {
 
     // FORK.md 1.57 (live 1129f D19): the agent's closing "do you approve the brief?" while the
     // brief's own card waits is the same step: one card, and his skip leaves nothing open.
-    it("46l: a question of the brief's own step is merged into the brief card; skip retires it", async () => {
+    // FORK.md 1.66 (live 1130h N2): while his brief's approval card waits, the decision judge is
+    // not asked at all (it once decided "Will you approve brief ...?" itself). The same step
+    // folds into the brief card through the same-question reading (1.58 D23); a question that is
+    // not the same (this fixture's "Use the blue header?") waits for him as its own card.
+    it("46l: a question while his brief card waits is never decided; skip retires the brief card", async () => {
       const { port } = judgeServer!.address() as AddressInfo;
       const keys = {
         BRIEF_GATE_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
@@ -4599,16 +4603,20 @@ describeJourneys("required product journeys", () => {
           bot.id,
           "zz-large zz-mine zz-approve zz-prose zz-brief the agency site",
         );
-        // The closing question was read by the decision judge (approval of his brief's work).
-        await waitForDatabase(async () => workBriefs.length > judgedBefore);
-        let open: Array<Item & { blockKind: string }> = [];
+        let open: Array<Item & { blockKind: string; rule: string }> = [];
         await waitForDatabase(async () => {
           open = await rpc(app, cookie, "inbox/list", { state: "open" });
-          return open.some((item) => item.kind === "brief");
+          return open.some((item) => item.kind === "brief") && open.length === 2;
         });
         await new Promise((resolve) => setTimeout(resolve, 500));
         open = await rpc(app, cookie, "inbox/list", { state: "open" });
-        expect(open.map((item) => item.kind)).toEqual(["brief"]);
+        // The closing question was not put to the decision judge, and nothing was decided.
+        expect(workBriefs.length).toBe(judgedBefore);
+        expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual(
+          [],
+        );
+        expect(open.map((item) => item.kind).sort()).toEqual(["brief", "prose"]);
+        expect(open.find((item) => item.kind === "prose")).toMatchObject({ rule: "must_ask" });
         const briefId = (
           await prisma.$queryRawUnsafe<Array<{ id: string }>>(
             `SELECT "id" FROM "briefs" WHERE "threadId" = $1`,
@@ -4616,10 +4624,11 @@ describeJourneys("required product journeys", () => {
           )
         )[0]!.id;
         await rpc(app, cookie, "briefs/decide", { briefId, decision: "skip" });
-        // His skip retires the one card; no question of that brief step is left open.
+        // His skip retires the brief card; nothing of the brief step is left open.
+        const briefItems = open.filter((item) => item.kind === "brief").map((item) => item.id);
         await waitForDatabase(async () =>
           (await rpc<Item[]>(app, cookie, "inbox/list", { state: "open" })).every(
-            (item) => item.kind !== "brief" && !open.some((was) => was.id === item.id),
+            (item) => item.kind !== "brief" && !briefItems.includes(item.id),
           ),
         );
         await rpc(app, cookie, "threads/stop", { botId: bot.id }).catch(() => undefined);

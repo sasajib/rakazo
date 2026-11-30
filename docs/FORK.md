@@ -3758,6 +3758,78 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   on a brief card -> approved (not "change").
 - **Likely upstream conflicts:** none (fork files only).
 
+### 1.66 Live fixes 2026-11-30 (h): an exact brief answer needs no judge and a failed reading is never a change; direction letters once; his brief card's question is his; one inbox item per card (live 1130h D1, N1, N2 + journey 46g flake; no new env key, no migration)
+- **Why (live `LIVE-TEST-1130h.md`):**
+  - **D1:** under load the brief-words judge timed out (12 s) on his typed "approve" in Waiting on you; 1.65 then
+    fell back to 1.60 (every brief text = "change"): the brief got "Change the brief ...: approve" and the decision
+    row said choice `approve` with no reason.
+  - **N1:** the agent's direction titles already start "A: ", the cards add the letter: "A: A: Forest Vein"
+    (inbox options, decision choice `B: B: Tea Garden Split`).
+  - **N2:** the decision judge read the agent's "Will you approve brief ... by tapping its card?" as the agent's own
+    scope call (`decide_notify`), wrote an agent decision and a follow-up run re-posted the brief.
+  - **46g:** the run's own filing of a question card (worker `afterAskPosted`) and a reconcile pass (the API's inbox
+    list) both found no item yet and both inserted: the card was in Waiting on you twice (journey 46g ~2/8 red).
+- **What:**
+  1. **Exact answers** (`core/src/runs/brief-words.ts exactBriefWords`, `exactBriefInboxOption`): his WHOLE message,
+     case/spacing/punctuation aside, is one of a card's own answers: approve / skip (and the card labels "Approve",
+     "Skip the brief, just build"), continue / stop ("Stop here"), a direction letter on the card ("B", "b."), its
+     label ("B: Monogram") or title. That settles the card with no judge (`basis exact`), in the chat, on a call
+     and in Waiting on you. A question mark, any other word, a letter not on the card, or a word that fits two cards
+     is not exact: the judge reads it as in 1.65.
+  2. **A failed reading is never a change.** Judge timeout / error / unreadable answer:
+     - Waiting on you (`decisions/inbox.ts answerInboxItem`): nothing is applied, the item stays open, he gets
+       `INBOX_UNREAD_ANSWER` ("Your answer could not be read just now, so nothing was changed: tap one of the
+       options, or type it again."); log `inbox.answer_unread`. `briefWordsInboxOption` returns `{ unread }`.
+     - Chat / call (`briefs/owner-words.ts settleBriefByOwnerWords` -> `briefPromptState.wordsUnread`): nothing is
+       settled and the run gets `BRIEF_WORDS_UNREAD_NOTE` (do not take his words as a change, do not rewrite or
+       re-post the brief, tell him in one line it could not be read and ask him to tap or say it again); log
+       `brief.words_unread`.
+     - No judge configured (`off`) keeps the 1.65 behaviour (his words are a change / normal message).
+  3. **The decision row names what was applied** (`briefTextChoice`): a typed brief answer that chose no option is
+     logged as "Change the brief" / "None of them: his own reference" / "His words to the agent", reason
+     `His words: "<text>"`; never his raw words as if they were the choice.
+  4. **Direction letters once** (`core stripDirectionMarker`): a leading marker of the direction's own letter ("A:",
+     "A.", "(A)", "Direction A -", "Option A:") is dropped when directions are stored (`cleanDirections`), when rows
+     are read (`briefs/store.ts toBrief`, so rows stored before 1.66 too), in the inbox options
+     (`attention.ts`) and on the web / mobile `BriefCard`. "A-Frame", "A.I. tools", "A Team" are kept.
+  5. **His brief card's question is his** (`WorkBriefContext.cardWaiting`, `briefContextForDecision`): when a card
+     of his brief waits for HIM in the run's chat (a posted draft he has not approved or skipped, or a spent budget
+     he has not answered; bound to the run or live in its chat), `resolveDecision` rule 0b gives `must_ask` basis
+     `owner_card` with no judge call (`judgeDecision` skips it, like 1.64's `directionsWaiting`). The state decides,
+     not the wording; the same step folds into the brief card (1.58 D23 `ownerCardForQuestion`), any other question
+     waits for him as its own card. Nothing is decided for him, no follow-up run.
+  6. **One item per card** (`decisions/inbox.ts insertItemOnce`, store `setItemEmbedding`): the insert of a tracked
+     card runs in a transaction holding `pg_advisory_xact_lock(hashtextextended('inbox-card:<space>:<ref|message>'))`
+     and checks `findByAsker` again under the lock (the vector is set after the transaction); the merge path checks
+     again before merging. A second tracker of the same card gets `known`.
+- **Files/seams:** core `runs/brief-words{,.test}.ts`, `decisions/decision-policy.ts` (rule 0b, basis); adapters
+  `briefs/{owner-words,briefs,store}.ts`, `briefs/eval/brief-words-eval{.ts,-set.json}`,
+  `decisions/{inbox,decide,run-hooks,attention,store}.ts`; web/mobile `BriefCard.tsx`; `ops/post-sync-check.py`.
+- **Migration / env:** none. No tool, schema or prompt-surface change (the new prompt line appears only when a judge
+  failed).
+- **Eval (real endpoint `glm/glm-5.3-flash-low`, uncached, concurrency 3):** the set grows to 86 (+14: 9 exact
+  answers incl. the live "Approve", "B: Tea Garden Split", "b.", and 5 near-misses that must stay none or go to the
+  judge: "approve it if you like it", "don't approve", "B or C", "D", "approve?"). Platform path (exact first):
+  **86/86, DANGEROUS 0, misses 0**, 17 settled exactly, 0 no-verdicts, p50 2.5 s. Judge only (`--judge-only`):
+  **86/86, DANGEROUS 0**, p50 2.7 s, p90 4.0 s.
+- **Guarding tests (each fails with its fix disabled, checked once):** core `brief-words.test.ts` "1.66" (4: exact
+  answers, near-misses, inbox option ids, letter strip); `decide-owner-pick.test.ts` "1.66 N2" (approval / budget
+  card waiting = must_ask owner_card, judge not called; resolver holds on a timeout); `briefs.postgres` "1.66"
+  (cardWaiting for a run not bound to the draft; timeout / error = `wordsUnread` + note, brief still draft, "off" =
+  as before; exact "Approve." approves with a failing judge never called; titles "A: Forest Vein" stored, carded and
+  read once, incl. an old row; exact "b" picks B, decision "B: Tea Garden Split"); `decisions-inbox-text` "1.65"
+  (change logged as "Change the brief" + his words) and "1.66" (exact "Approve" with a timing-out judge never called;
+  timeout / error on "approve it please" = refused, item open, no procedure called; directions likewise, "b" picks
+  d2; options show the letter once; judge off = change as before); `inbox-retire.postgres` "1.66" (4 concurrent
+  trackers of one ask / prose card = one item, one asker). Mutations: exact off, unread ignored (inbox / chat),
+  applied choice = label, strip off, rule 0b off, cardWaiting off, insert without the lock: each turns its tests red.
+- **Live verify:** a throwaway agent with a pending owner brief: in Waiting on you type "Approve" -> approved with no
+  `brief.words_judge` line; type a non-exact answer while the judge is slow -> "could not be read just now", card
+  open, brief still draft; directions show "A: Forest Vein" (one letter); the agent's "Will you approve brief ...?"
+  -> `decision.judged basis owner_card`, no agent decision, no follow-up run.
+- **Likely upstream conflicts:** none in upstream files beyond 1.64's seams (`decision-policy.ts` rule order,
+  `decide.ts`).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

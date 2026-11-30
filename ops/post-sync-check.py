@@ -337,7 +337,12 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # Waiting on you) against an open brief card; only a clear choice settles it
             ("settleBriefByOwnerWords(", 2), ("briefWordsInboxOption", 3), ("judgeBriefWords(", 2),
             ("decideBriefWords(", 3), ("isOwnWordsNonce(", 1), ("brief.words_settled", 1),
-            ("WORDS_NOT_CLEAR", 1)]
+            ("WORDS_NOT_CLEAR", 1),
+            # live 1130h (1.66): an exact answer settles a brief card with no judge; a failed reading
+            # is never a change; letters once; his brief card's question is his; one item per card
+            ("exactBriefWords(", 3), ("exactBriefInboxOption(", 2), ("INBOX_UNREAD_ANSWER", 1),
+            ("BRIEF_WORDS_UNREAD_NOTE", 2), ("briefTextChoice(", 1), ("stripDirectionMarker(", 7),
+            ("cardWaiting", 3), ("\"owner_card\"", 1), ("insertItemOnce(", 1)]
 results = []
 
 
