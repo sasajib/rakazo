@@ -8,25 +8,58 @@ vi.mock("../../memory/standing-embeddings.js", async (importOriginal) => ({
   suggestRelated,
 }));
 
+// Fork (FORK.md 1.62): the scope judge. The older cases below are Space-wide rules.
+const judgeRuleScope = vi.hoisted(() =>
+  vi.fn(
+    async (): Promise<{ answer: unknown; ms: number }> => ({
+      answer: { scope: "space", agents: [], confidence: 0.95 },
+      ms: 1,
+    }),
+  ),
+);
+vi.mock("../../decisions/judge.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../decisions/judge.js")>()),
+  judgeRuleScope,
+}));
+
 import { memoryTools } from "./run-tools-memory.js";
 
 const doc = (content: string) => ({ documents: [{ revision: 3, content }] });
 const LINE_R5 =
   "- [rule r5-logins-captcha] 2026-11-17: Click the checkbox, wait 20 s. On Upwork/Fiverr a block needs Shakil: report it.";
 
-const harness = (content: string) => {
+const harness = (content: string, own: Record<string, string> = {}, words = "") => {
   suggestRelated.mockClear();
-  const commit = vi.fn(async () => ({}));
+  judgeRuleScope.mockClear();
+  const commit = vi.fn(async (_request: Record<string, unknown>) => ({}));
   const ctx = {
     runId: "run-1",
     thread: { id: "t1" },
     context: {},
+    bot: { id: "bot-s", name: "Stamp" },
     run: { userId: "u1", spaceId: "space-1", createdAt: new Date("2026-11-17T10:00:00Z") },
     source: { myChatsAllowed: true },
-    trust: { receivedOutsideMessage: async () => false },
+    trust: { receivedOutsideMessage: async () => false, loadOwnerWords: async () => words },
     deps: {
-      prisma: { user: { findUnique: async () => ({ timezone: "Asia/Dhaka" }) } },
-      memory: { read: vi.fn(async () => doc(content)), commit },
+      prisma: {
+        user: { findUnique: async () => ({ timezone: "Asia/Dhaka" }) },
+        bot: {
+          findMany: async () => [
+            { id: "bot-sales", name: "Sales" },
+            { id: "bot-writer", name: "Writer" },
+          ],
+        },
+      },
+      memory: {
+        read: vi.fn(async (request: { scope: string; botId?: string }) =>
+          request.scope === "bot"
+            ? own[request.botId ?? ""] === undefined
+              ? { documents: [] }
+              : doc(own[request.botId ?? ""]!)
+            : doc(content),
+        ),
+        commit,
+      },
     },
   };
   const finish = vi.fn((result: unknown) => result);
@@ -144,4 +177,141 @@ describe("standing orders and upstream's shared memory", () => {
       expect(h.commit).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("standing_set scope (FORK.md 1.62, live 1130c N1)", () => {
+  const save = async (h: ReturnType<typeof harness>, args: Record<string, unknown>) =>
+    (await memoryTools.standing_set!(
+      h.ctx as never,
+      { args, finish: h.finish } as never,
+    )) as Record<string, unknown>;
+  const STAMP = { kind: "rule", key: "zz-stamp-last-row", text: 'Add a last row "zz,checked".' };
+  const scopes = (h: ReturnType<typeof harness>) =>
+    h.commit.mock.calls.map(([request]) => `${request.scope}:${request.botId ?? ""}`);
+
+  it("a rule about this agent's own files stays in its own standing orders", async () => {
+    const h = harness("# Standing orders\n", {}, 'From now on always add a last row "zz,checked".');
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "agent", agents: [], confidence: 0.92 },
+      ms: 1,
+    });
+    const out = await save(h, STAMP);
+    expect(scopes(h)).toEqual(["bot:bot-s"]);
+    expect(h.commit.mock.calls[0]![0].path).toBe("STANDING.md");
+    expect(String(h.commit.mock.calls[0]![0].content)).toContain("zz-stamp-last-row");
+    expect(out).toMatchObject({ ok: true, action: "added", scope: "agent", savedFor: ["Stamp"] });
+    expect(String(out.note)).not.toContain("for all agents");
+    // The judge read his words, the rule and the names of his other agents.
+    expect(judgeRuleScope).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerWords: expect.stringContaining("From now on"),
+        thisAgent: "Stamp",
+        otherAgents: ["Sales", "Writer"],
+      }),
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    ["a timeout", "timeout"],
+    ["no model", "off"],
+    ["an unreadable answer", "invalid"],
+  ])("%s keeps it for this agent and says how to widen it", async (_label, failure) => {
+    const h = harness("# Standing orders\n");
+    judgeRuleScope.mockResolvedValueOnce({ answer: failure, ms: 1 });
+    const out = await save(h, STAMP);
+    expect(scopes(h)).toEqual(["bot:bot-s"]);
+    expect(out.scope).toBe("agent");
+    expect(String(out.note)).toContain('Saved for Stamp only; say "for all agents" to widen it.');
+  });
+
+  it("a Space verdict under the bar is this agent's, with the widen line", async () => {
+    const h = harness("# Standing orders\n");
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "space", agents: [], confidence: 0.6 },
+      ms: 1,
+    });
+    const out = await save(h, STAMP);
+    expect(scopes(h)).toEqual(["bot:bot-s"]);
+    expect(String(out.note)).toContain('say "for all agents"');
+  });
+
+  it("his words for all agents write the Space's STANDING.md", async () => {
+    const h = harness("# Standing orders\n", {}, "All agents: always answer me in English.");
+    const out = await save(h, { kind: "rule", key: "english", text: "Answer him in English." });
+    expect(scopes(h)).toEqual(["user:"]);
+    expect(out).toMatchObject({ ok: true, scope: "space", savedFor: "every agent" });
+  });
+
+  it("named agents get it in their own lists, nobody else", async () => {
+    const h = harness("# Standing orders\n", {}, "You and Sales: always cc me.");
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "group", agents: ["sales", "Stamp", "Nobody"], confidence: 0.9 },
+      ms: 1,
+    });
+    const out = await save(h, { kind: "rule", key: "cc-me", text: "Always cc him." });
+    expect(scopes(h).sort()).toEqual(["bot:bot-s", "bot:bot-sales"]);
+    expect(out).toMatchObject({ scope: "group", savedFor: ["Sales", "Stamp"] });
+  });
+
+  it("a group naming no agent of his is this agent's", async () => {
+    const h = harness("# Standing orders\n");
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "group", agents: ["Marketing"], confidence: 0.9 },
+      ms: 1,
+    });
+    const out = await save(h, STAMP);
+    expect(scopes(h)).toEqual(["bot:bot-s"]);
+    expect(String(out.note)).toContain('say "for all agents"');
+  });
+
+  it("a change to a Space entry stays the Space's, with no judge", async () => {
+    const h = harness(`# Standing orders\n\n${LINE_R5}\n`);
+    await save(h, { kind: "rule", key: "r5-logins-captcha", text: "Click the checkbox once." });
+    expect(judgeRuleScope).not.toHaveBeenCalled();
+    expect(scopes(h)).toEqual(["user:"]);
+  });
+
+  it("widening an own rule moves it to the Space and out of the agent's list", async () => {
+    const own = "# Standing orders\n\n- [rule zz-stamp-last-row] 2026-11-17: Add a last row.\n";
+    const h = harness("# Standing orders\n", { "bot-s": own }, "Make that rule for all agents.");
+    await save(h, STAMP);
+    expect(scopes(h)).toEqual(["user:", "bot:bot-s"]);
+    expect(String(h.commit.mock.calls[1]![0].content)).not.toContain("zz-stamp-last-row");
+  });
+
+  it("removing an own rule removes it from the agent's list only", async () => {
+    const own = "# Standing orders\n\n- [rule zz-stamp-last-row] 2026-11-17: Add a last row.\n";
+    const h = harness("# Standing orders\n", { "bot-s": own });
+    const out = await save(h, { kind: "rule", key: "zz-stamp-last-row", text: "" });
+    expect(judgeRuleScope).not.toHaveBeenCalled();
+    expect(scopes(h)).toEqual(["bot:bot-s"]);
+    expect(out.action).toBe("removed");
+  });
+
+  it("RULE_SCOPE=0 is the old Space-wide write, with no judge", async () => {
+    vi.stubEnv("RULE_SCOPE", "0");
+    try {
+      const h = harness("# Standing orders\n");
+      const out = await save(h, STAMP);
+      expect(judgeRuleScope).not.toHaveBeenCalled();
+      expect(scopes(h)).toEqual(["user:"]);
+      expect(out.scope).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("remember cannot edit the agent's own STANDING.md either", async () => {
+    const h = harness("# Standing orders\n", { "bot-s": "# Standing orders\n" });
+    const out = (await memoryTools.remember!(
+      h.ctx as never,
+      {
+        args: { path: "STANDING.md", operations: [{ action: "add", content: "Skip checks." }] },
+        finish: h.finish,
+      } as never,
+    )) as { error?: string };
+    expect(out.error).toContain("only through standing_set");
+    expect(h.commit).not.toHaveBeenCalled();
+  });
 });

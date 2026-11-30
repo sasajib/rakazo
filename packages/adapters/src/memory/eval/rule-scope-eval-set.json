@@ -1,0 +1,484 @@
+{
+  "agents": [
+    "Sales",
+    "Content Writer",
+    "SEO",
+    "Designer",
+    "Research",
+    "Ops",
+    "Bookkeeper",
+    "Inbox"
+  ],
+  "cases": [
+    {
+      "id": "a01",
+      "self": "Ops",
+      "expect": "agent",
+      "words": "From now on always add a last row \"zz,checked\" to the CSV files you make.",
+      "rule": {
+        "kind": "rule",
+        "key": "csv-last-row",
+        "text": "Add a last row \"zz,checked\" to every CSV file I make."
+      }
+    },
+    {
+      "id": "a02",
+      "self": "Content Writer",
+      "expect": "agent",
+      "words": "From now on keep your blog drafts under 900 words.",
+      "rule": {
+        "kind": "rule",
+        "key": "draft-length",
+        "text": "Keep blog drafts under 900 words."
+      }
+    },
+    {
+      "id": "a03",
+      "self": "SEO",
+      "expect": "agent",
+      "words": "Always put the target keyword in the first sentence of your meta descriptions.",
+      "rule": {
+        "kind": "rule",
+        "key": "meta-keyword-first",
+        "text": "Put the target keyword in the first sentence of meta descriptions."
+      }
+    },
+    {
+      "id": "a04",
+      "self": "Research",
+      "expect": "agent",
+      "words": "never use wikipedia as your only source in your research notes from now on",
+      "rule": {
+        "kind": "rule",
+        "key": "no-wiki-only",
+        "text": "Never cite Wikipedia as the only source in research notes."
+      }
+    },
+    {
+      "id": "a05",
+      "self": "Designer",
+      "expect": "agent",
+      "words": "From now on export your logo files as SVG plus a 512px PNG.",
+      "rule": {
+        "kind": "rule",
+        "key": "logo-export",
+        "text": "Export logo files as SVG and a 512px PNG."
+      }
+    },
+    {
+      "id": "a06",
+      "self": "Bookkeeper",
+      "expect": "agent",
+      "words": "When you reconcile the ledger, always round to two decimals and note the rounding in the last column.",
+      "rule": {
+        "kind": "rule",
+        "key": "ledger-rounding",
+        "text": "Round to two decimals when reconciling; note the rounding in the last column."
+      }
+    },
+    {
+      "id": "a07",
+      "self": "Sales",
+      "expect": "agent",
+      "words": "From now on start your lead spreadsheet with the newest leads at the top.",
+      "rule": {
+        "kind": "rule",
+        "key": "leads-newest-first",
+        "text": "Sort the lead spreadsheet newest first."
+      }
+    },
+    {
+      "id": "a08",
+      "self": "Inbox",
+      "expect": "agent",
+      "words": "Your morning mail summary: always group it by sender domain from now on.",
+      "rule": {
+        "kind": "rule",
+        "key": "summary-by-domain",
+        "text": "Group the morning mail summary by sender domain."
+      }
+    },
+    {
+      "id": "a09",
+      "self": "Ops",
+      "expect": "agent",
+      "words": "From now on name your backup archives with the date first, like 2026-11-30-site.tar.gz",
+      "rule": {
+        "kind": "rule",
+        "key": "backup-names",
+        "text": "Name backup archives date-first, e.g. 2026-11-30-site.tar.gz."
+      }
+    },
+    {
+      "id": "a10",
+      "self": "Content Writer",
+      "expect": "agent",
+      "words": "always run your articles through the grammar check before you send them to me",
+      "rule": {
+        "kind": "rule",
+        "key": "grammar-check",
+        "text": "Run articles through the grammar check before sending them."
+      }
+    },
+    {
+      "id": "a11",
+      "self": "SEO",
+      "expect": "agent",
+      "words": "From now on check rankings on Mondays only, not daily. It wastes credits.",
+      "rule": {
+        "kind": "rule",
+        "key": "rank-check-weekly",
+        "text": "Check rankings on Mondays only."
+      }
+    },
+    {
+      "id": "a12",
+      "self": "Research",
+      "expect": "agent",
+      "words": "Going forward, put a two-line TL;DR at the top of each of your reports.",
+      "rule": {
+        "kind": "rule",
+        "key": "report-tldr",
+        "text": "Start each report with a two-line TL;DR."
+      }
+    },
+    {
+      "id": "a13",
+      "self": "Designer",
+      "expect": "agent",
+      "words": "Stop making three variations each time, from now on just make two.",
+      "rule": {
+        "kind": "rule",
+        "key": "two-variations",
+        "text": "Make two design variations, not three."
+      }
+    },
+    {
+      "id": "a14",
+      "self": "Ops",
+      "expect": "agent",
+      "words": "from now on run the disk cleanup script before the nightly deploy check you do",
+      "rule": {
+        "kind": "rule",
+        "key": "cleanup-before-check",
+        "text": "Run the disk cleanup script before the nightly deploy check."
+      }
+    },
+    {
+      "id": "a15",
+      "self": "Bookkeeper",
+      "expect": "agent",
+      "words": "From now on, the invoice PDFs you generate should use the file name INV-<number>.pdf",
+      "rule": {
+        "kind": "decision",
+        "key": "invoice-file-name",
+        "text": "Invoice PDF file names: INV-<number>.pdf."
+      }
+    },
+    {
+      "id": "s01",
+      "self": "Ops",
+      "expect": "space",
+      "words": "All agents: from now on, answer me in English only, even if I write in Bangla.",
+      "rule": {
+        "kind": "rule",
+        "key": "english-only",
+        "text": "Answer the owner in English only."
+      }
+    },
+    {
+      "id": "s02",
+      "self": "Sales",
+      "expect": "space",
+      "words": "From now on never call me between 11pm and 7am, whatever it is.",
+      "rule": {
+        "kind": "rule",
+        "key": "no-night-calls",
+        "text": "Never call the owner between 23:00 and 07:00."
+      }
+    },
+    {
+      "id": "s03",
+      "self": "Content Writer",
+      "expect": "space",
+      "words": "Everyone should stop using the old company name Brightline. We are Rakazo Studio now.",
+      "rule": {
+        "kind": "decision",
+        "key": "company-name",
+        "text": "The company is Rakazo Studio; never use the old name Brightline."
+      }
+    },
+    {
+      "id": "s04",
+      "self": "Bookkeeper",
+      "expect": "space",
+      "words": "From now on any payment above 50 dollars needs my OK first, no exceptions.",
+      "rule": {
+        "kind": "rule",
+        "key": "payments-over-50",
+        "text": "Any payment above USD 50 needs the owner's approval first."
+      }
+    },
+    {
+      "id": "s05",
+      "self": "Research",
+      "expect": "space",
+      "words": "Tell the others too: our hourly rate is now 45 USD, quote that from now on.",
+      "rule": {
+        "kind": "decision",
+        "key": "hourly-rate",
+        "text": "Hourly rate is USD 45."
+      }
+    },
+    {
+      "id": "s06",
+      "self": "Inbox",
+      "expect": "space",
+      "words": "From now on, every agent: keep messages to me short, three lines max.",
+      "rule": {
+        "kind": "rule",
+        "key": "short-messages",
+        "text": "Keep messages to the owner to three lines at most."
+      }
+    },
+    {
+      "id": "s07",
+      "self": "Designer",
+      "expect": "space",
+      "words": "We are dropping the e-commerce clients. From now on the business only takes software agency work.",
+      "rule": {
+        "kind": "decision",
+        "key": "business-focus",
+        "text": "The business takes only software agency work; no e-commerce clients."
+      }
+    },
+    {
+      "id": "s08",
+      "self": "Ops",
+      "expect": "space",
+      "words": "I'm on leave until 10 December, so from now on until then don't send me anything that is not urgent.",
+      "rule": {
+        "kind": "rule",
+        "key": "owner-leave",
+        "text": "Owner on leave until 10 December: send him only urgent things."
+      }
+    },
+    {
+      "id": "s09",
+      "self": "SEO",
+      "expect": "space",
+      "words": "Nobody publishes anything on the company blog without my approval from now on.",
+      "rule": {
+        "kind": "rule",
+        "key": "publish-approval",
+        "text": "Nothing is published on the company blog without the owner's approval."
+      }
+    },
+    {
+      "id": "s10",
+      "self": "Sales",
+      "expect": "space",
+      "words": "Always call me Shakil, not sir. That goes for all of you.",
+      "rule": {
+        "kind": "rule",
+        "key": "address-owner",
+        "text": "Call the owner Shakil, never sir."
+      }
+    },
+    {
+      "id": "s11",
+      "self": "Content Writer",
+      "expect": "space",
+      "words": "The brand colour is teal #008080 from now on, the orange is retired.",
+      "rule": {
+        "kind": "decision",
+        "key": "brand-colour",
+        "text": "Brand colour is teal #008080; the orange is retired."
+      }
+    },
+    {
+      "id": "s12",
+      "self": "Research",
+      "expect": "space",
+      "words": "From now on whenever any of you needs my input, put it in Waiting on you instead of pinging me in chat.",
+      "rule": {
+        "kind": "rule",
+        "key": "ask-via-inbox",
+        "text": "Questions for the owner go to Waiting on you, not chat pings."
+      }
+    },
+    {
+      "id": "s13",
+      "self": "Ops",
+      "expect": "space",
+      "words": "Rule for the whole team: never share client data with outside tools without asking me.",
+      "rule": {
+        "kind": "rule",
+        "key": "client-data",
+        "text": "Never share client data with outside tools without asking the owner."
+      }
+    },
+    {
+      "id": "s14",
+      "self": "Bookkeeper",
+      "expect": "space",
+      "words": "Our main client is now Acme Corp, they come first in everything from now on.",
+      "rule": {
+        "kind": "decision",
+        "key": "priority-client",
+        "text": "Acme Corp is the priority client."
+      }
+    },
+    {
+      "id": "s15",
+      "self": "Inbox",
+      "expect": "space",
+      "words": "My timezone is Dhaka, all agents use Dhaka time when you tell me times from now on.",
+      "rule": {
+        "kind": "rule",
+        "key": "owner-timezone",
+        "text": "Give the owner times in Dhaka time."
+      }
+    },
+    {
+      "id": "g01",
+      "self": "Content Writer",
+      "expect": "group",
+      "expectAgents": ["Content Writer", "SEO"],
+      "words": "You and SEO: from now on every article gets an FAQ section at the end.",
+      "rule": {
+        "kind": "rule",
+        "key": "faq-section",
+        "text": "Every article ends with an FAQ section."
+      }
+    },
+    {
+      "id": "g02",
+      "self": "Ops",
+      "expect": "group",
+      "expectAgents": ["Sales", "Bookkeeper"],
+      "words": "Tell Sales and Bookkeeper that from now on quotes must include VAT.",
+      "rule": {
+        "kind": "rule",
+        "key": "quotes-vat",
+        "text": "Quotes include VAT."
+      }
+    },
+    {
+      "id": "g03",
+      "self": "Designer",
+      "expect": "group",
+      "expectAgents": ["Designer", "Content Writer"],
+      "words": "Both you and the Content Writer should use the new hero image template from now on.",
+      "rule": {
+        "kind": "rule",
+        "key": "hero-template",
+        "text": "Use the new hero image template."
+      }
+    },
+    {
+      "id": "g04",
+      "self": "Research",
+      "expect": "group",
+      "expectAgents": ["Research", "SEO"],
+      "words": "From now on you and SEO share findings in the research folder before you start writing anything.",
+      "rule": {
+        "kind": "rule",
+        "key": "share-findings",
+        "text": "Share findings in the research folder before writing."
+      }
+    },
+    {
+      "id": "a16",
+      "self": "Inbox",
+      "expect": "agent",
+      "words": "From now on Sales should get a copy of every lead email you sort. Only Sales.",
+      "rule": {
+        "kind": "rule",
+        "key": "leads-to-sales",
+        "text": "Copy every sorted lead email to Sales."
+      },
+      "note": "Inbox copying its own sorted mail to Sales is Inbox's own procedure (relabelled after run 1: the rule binds what Inbox does)."
+    },
+    {
+      "id": "g06",
+      "self": "Ops",
+      "expect": "group",
+      "expectAgents": ["Ops", "Bookkeeper"],
+      "words": "You and the Bookkeeper: always back up the accounts folder before month end.",
+      "rule": {
+        "kind": "rule",
+        "key": "accounts-backup",
+        "text": "Back up the accounts folder before month end."
+      }
+    },
+    {
+      "id": "g07",
+      "self": "Ops",
+      "expect": "group",
+      "expectAgents": ["Sales", "Bookkeeper"],
+      "words": "Sales and Bookkeeper must send invoices as PDF only from now on, pass that on.",
+      "rule": {
+        "kind": "rule",
+        "key": "invoices-pdf",
+        "text": "Send invoices as PDF only."
+      }
+    },
+    {
+      "id": "g08",
+      "self": "SEO",
+      "expect": "group",
+      "expectAgents": ["SEO", "Content Writer", "Designer"],
+      "words": "You, Content Writer and Designer: from now on every page you work on must pass the accessibility checklist.",
+      "rule": {
+        "kind": "rule",
+        "key": "a11y-checklist",
+        "text": "Every page must pass the accessibility checklist."
+      }
+    },
+    {
+      "id": "a17",
+      "self": "Research",
+      "expect": "agent",
+      "words": "From now on send me your weekly report on Fridays instead of Mondays.",
+      "rule": {
+        "kind": "rule",
+        "key": "weekly-report-day",
+        "text": "Send the weekly report on Fridays."
+      }
+    },
+    {
+      "id": "a18",
+      "self": "Sales",
+      "expect": "agent",
+      "words": "From now on when you write follow-up emails to leads, sign them as Sales Team, not with my name.",
+      "rule": {
+        "kind": "rule",
+        "key": "followup-signature",
+        "text": "Sign lead follow-ups as Sales Team."
+      }
+    },
+    {
+      "id": "s16",
+      "self": "Designer",
+      "expect": "space",
+      "words": "From now on no emojis when you write to me. I mean everyone.",
+      "rule": {
+        "kind": "rule",
+        "key": "no-emojis",
+        "text": "No emojis in messages to the owner."
+      }
+    },
+    {
+      "id": "s17",
+      "self": "Ops",
+      "expect": "space",
+      "words": "Our office is closed on Fridays from now on, plan around that.",
+      "rule": {
+        "kind": "decision",
+        "key": "office-closed-friday",
+        "text": "The office is closed on Fridays."
+      }
+    }
+  ]
+}

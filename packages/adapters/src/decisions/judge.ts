@@ -38,6 +38,12 @@ import { getLogger } from "@rakazo/logging";
 import { judgeModelOf } from "../judges/request-options.js";
 import type { JudgePriority } from "../judges/scheduler.js";
 import { judgeQueueWaitMs, RUN_WAITS_QUEUE_WAIT_MS, scheduleJudge } from "../judges/scheduler.js";
+import type { RuleScopeAnswer, RuleScopeInput } from "../memory/rule-scope.js";
+import {
+  parseRuleScopeAnswer,
+  RULE_SCOPE_INSTRUCTIONS,
+  ruleScopeInput,
+} from "../memory/rule-scope.js";
 import type { StandingEntry } from "../memory/standing-orders.js";
 import { ledgerConfig } from "../memory-ledger/config.js";
 import type { FetchLike } from "../memory-ledger/embeddings.js";
@@ -440,6 +446,39 @@ export async function judgeStandingReview(
       "standing.retire_proposals": answer.retire.length,
       "standing.asking_rules": answer.retire.filter((entry) => entry.why === "asking_rule").length,
       "standing.one_rule": Boolean(answer.decisionRightsRule),
+    }),
+    options,
+    config,
+  });
+}
+
+/**
+ * Fork (FORK.md 1.62, live 1130c N1): for whom a rule he just gave one agent holds (this agent,
+ * named agents, every agent). A tool call or a run's assembly waits: the blocking class. Every
+ * failure is the caller's safe default, this agent only (`decideRuleScope`). `RULE_SCOPE=0`
+ * asks no model (and the callers keep the old Space-wide write).
+ */
+export async function judgeRuleScope(
+  input: RuleScopeInput,
+  options: DecisionJudgeOptions = {},
+): Promise<{ answer: RuleScopeAnswer | Failure; ms: number; model?: string }> {
+  const config = options.config ?? decisionsConfig(options.env);
+  return ask({
+    event: "standing.scope_judge",
+    name: "rule_scope",
+    priority: "p0",
+    queueWaitMs: DECISION_JUDGE_QUEUE_WAIT_MS,
+    enabled: config.ruleScope !== false,
+    instructions: `${RULE_SCOPE_INSTRUCTIONS}${DECISION_JUDGE_BRIEF}`,
+    content: ruleScopeInput(input),
+    timeoutMs: config.judgeTimeoutMs,
+    hedgeMs: config.judgeHedgeMs,
+    maxTokens: 1_500,
+    parse: parseRuleScopeAnswer,
+    describe: (answer) => ({
+      "standing.scope": answer.scope,
+      "standing.scope_agents": answer.agents.length,
+      "standing.scope_confidence": answer.confidence,
     }),
     options,
     config,

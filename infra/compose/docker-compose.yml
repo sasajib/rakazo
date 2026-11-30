@@ -335,6 +335,8 @@ x-app-environment: &app-environment # Runtime
   PUSH_DIGEST_TIMES:
   MEMORY_CHECK_MODE:
   STANDING_CURATOR_JUDGE:
+  RULE_SCOPE:
+  RULE_SCOPE_MIN_CONFIDENCE:
   # Fork 1.47: files an agent produced are attached to its reply, previewed and listed (Files).
   # Defaults: on, 6 files a reply, 25 MB copied (larger is linked and streamed), judge on (12 s).
   ARTIFACT_AUTO_ATTACH:

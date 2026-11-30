@@ -3510,6 +3510,85 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   "Applied automatically".
 - **Likely upstream conflicts:** none expected (fork-only curator files); `worker/src/index.ts` start/stop block.
 
+### 1.62 A rule he gives one agent stays that agent's unless his words make it everyone's; owner-only brief actions an agent calls are errors (`RULE_SCOPE`, `RULE_SCOPE_MIN_CONFIDENCE`) (live 1130c N1, N2)
+- **Why (live test 2026-11-30 c):** N1: he told ONE agent "From now on always add a last row \"zz,checked\"" about
+  that agent's own CSV files. It became `standing_set zz-stamp-last-row` in the Space's `STANDING.md` (read by all 14
+  real agents) AND a direction change with no affected work (`items []`) written as a standing decision plus a vault
+  note `decisions/stamp-csv-checked-row.md`. Cause: `standing_set` (1.5) and `briefs/pivot.ts` (1.49) wrote every
+  "from now on" Space-wide; nothing asked for whom it was. N2: an agent called `brief_write {owner_pick: "Approve",
+  owner_reply: "Approved…"}` on a draft brief; `owner_pick` on a brief with no directions answered `{ok: true}` and
+  `owner_reply` was ignored, so the agent told him "I approved the revised brief on your behalf" (the gate held).
+- **What (general: any agent, any rule):**
+  1. **Scope judge** (`memory/rule-scope.ts` pure: instructions, bounded input, parser, `decideRuleScope`;
+     `decisions/judge.ts` `judgeRuleScope`, the decision judges' endpoint/scheduler, class p0, event
+     `standing.scope_judge`). It reads his words of the turn (`trust.loadOwnerWords`), the rule, this agent's name and
+     the names of HIS other agents in the Space (`bots` of the same user, not archived, <= 40) and answers `agent` |
+     `group` (+ names) | `space` with a confidence. `space` only when his words say so ("all agents", "everyone", "tell
+     the others") or the rule is about him / the business rather than one agent's task (how to talk to / call him, his
+     schedule, approvals and money, company facts and direction). `space` and `group` need `RULE_SCOPE_MIN_CONFIDENCE`
+     (0.8); a group needs >= 1 of his agents matched by exact name (case/spacing aside). **Safe default = this agent
+     only:** timeout, error, no model, unreadable answer, a verdict under the bar or names that match nobody -> agent
+     scope, `unsure`, and the agent is told to add ONE line to its reply: `Saved for <agent> only; say "for all
+     agents" to widen it.` (no inbox card). Log `standing.scoped` (via, scope, basis, unsure, agents, ms; never text).
+  2. **An agent's own standing orders:** `STANDING.md` in the agent's own memory (scope `bot`), the same line format
+     and editor (`memory/agent-standing.ts` `readAgentStanding` / `setAgentStanding` / `resolveRuleScope`). Rendered
+     into the SAME binding `<standing_orders>` block of that agent's prompt under `[Yours only: set by the user for you
+     alone]` (`renderStandingOrdersBlock(space, own)`; `buildAgentMemoryPrompt` lifts it out of durable memory; one
+     preamble sentence is added only when the agent has own entries, so every other prompt is byte-identical).
+     Nothing of it reaches the Space's `STANDING.md`, another agent's prompt or the vault. `remember` refuses the path
+     `STANDING.md` in either scope ("only through standing_set").
+  3. **`standing_set`:** after the trust gate (unchanged). Deterministic where certain: a removal or tier/links-only
+     change applies where the key is (own list first); a change to a key that already is in the Space's list stays
+     Space-wide (no judge). A NEW rule is judged: agent -> own list; group -> each named agent's own list; space -> the
+     Space's list (and the agent's own copy of the key is removed: widened). Result carries `scope` + `savedFor`.
+     The tool's description says his words decide for whom (+134 bytes per run; bridge cap 51_100 -> 51_230).
+  4. **Direction change with no affected work (`briefs/pivot.ts`):** when the judge's change touches no open brief or
+     run, supersedes no entry and uses a new key, the scope judge reads his message. Agent / group -> a standing
+     decision in those agents' own lists, NO card, NO vault note, Space list untouched; the `direction_changes` row is
+     kept (`decided`, `scope`, `scopeBotIds`) so a resumed run is not judged again and "not a change of direction"
+     (undo) takes it back from the same lists. The run's prompt line says "for <names> only" (+ the widen line when
+     unsure). With affected work, a superseded entry or a `space` verdict: as before (Space, card, vault).
+     `StandingAccess.agent(botId)` gives the own list (absent in a caller = old behaviour).
+  5. **N2, owner-only brief actions (`briefs/briefs.ts` writeBrief):** `owner_pick` / `owner_reply` only RELAY his
+     answer. A call that settles nothing is an error, never `ok`: `owner_pick` with no directions waiting, a budget
+     answer with no budget question, an approve/skip/change of a brief already settled (except "approve" of one he
+     locked himself: ok "He already approved it earlier; nothing new was recorded"), `owner_pick` and `owner_reply`
+     together, and the existing not-his-answer case. Every such error starts "Only the owner can approve, skip, change
+     or pick a direction of a brief: nothing was approved, picked or recorded. Ask him … and do not tell him it was
+     decided."
+- **Files/seams:** fork files `adapters/src/memory/{rule-scope,agent-standing}.ts`, `memory/eval/rule-scope-eval{.ts,
+  -set.json}`; seams `memory/{standing-orders,memory-context.prompt}.ts`, `runs/tools/run-tools-memory.ts`
+  (standing_set, remember guard), `decisions/{config,judge}.ts`, `briefs/{briefs,pivot,store}.ts`,
+  `tools/builtin-conversation.tool-definition.ts`, `runtime/scripted-runtime.ts` (`zz-standing <key>: <text>`),
+  `adapters/src/index.ts` (exports `renderStandingOrdersBlock`), three compose anchors, `ops/post-sync-check.py`.
+- **Migration:** `20270210090000_rule_scope` (`direction_changes.scope` TEXT default 'space', `scopeBotIds` JSONB
+  default '[]'; additive, idempotent; the table's RLS covers it).
+- **Env (three compose anchors):** `RULE_SCOPE` (on; `0` = every rule Space-wide again, no judge),
+  `RULE_SCOPE_MIN_CONFIDENCE` (0.8). Model/endpoint/timeout = the decision judge's (`DECISION_JUDGE_*`, `JUDGE_MODEL`).
+- **Eval (real endpoint, `glm/glm-5.3-flash-low`, bar 0.8, <= 3 at once, uncached):** `npx tsx
+  packages/adapters/src/memory/eval/rule-scope-eval.ts` (42 cases: 18 agent, 7 group, 17 space). Run 1 (36 cases):
+  35/36, dangerous 0, widening misses 0. Runs 2 and 3 (42): 40/42 and 41/42; **dangerous (agent/group rule written
+  Space-wide) 0 / 0**; widening misses 1 / 0 (s09 "Nobody publishes … without my approval": space@0.75, kept for the
+  agent and he was told how to widen); other miss both runs a16 (Inbox copying its sorted lead mail to Sales -> group
+  [Inbox, Sales], not Space). p50 2.5-2.7 s, p90 3.6-3.7 s, 0 no-verdicts.
+- **Guarding tests (each fails with its fix reverted, checked once):** `runs/tools/run-tools-standing.test.ts` (+11:
+  own list on an agent verdict, every failure + low confidence -> own list + widen line, space verdict -> Space, group
+  -> named agents only, unknown names -> own, existing Space key -> Space with no judge, widening moves the key,
+  removal of an own key, `RULE_SCOPE=0`, remember guard), `memory/rule-scope.test.ts` (10: decide rule, parser,
+  bounds, own block in the binding block / out of durable memory, byte-identical without own entries),
+  `briefs/briefs.postgres.test.ts` ("live 1130c N1": agent -> own list, no card, no vault, row scope, resume, undo;
+  timeout -> widen line; group; space as before; N2 asserts in the first case), journey `14C` (standing_set through the
+  executor with a fixture scope endpoint: the agent rule is in its own run's `standing_orders` section (sha of
+  `renderStandingOrdersBlock(space, own)`) and the other agent's section is empty; a rule "for all agents" reaches the
+  other agent's section), prompt-surface (`prompts.md` + 3 tool snapshots), `builtin-tool-bridge.test.ts`.
+- **Live verify:** throwaway agents A, B. (1) To A: "From now on always add a last row \"zz,checked\" to your CSV
+  files" -> worker/api log `standing.scoped scope=agent`, Space `STANDING.md` revision unchanged, A's own memory has
+  `STANDING.md`; B's `run.prompt_manifest` standing_orders sha unchanged; no vault file under `decisions/`. (2) To A:
+  "for all agents: answer me in plain English" -> `scope=space`, Space `STANDING.md` +1 revision. (3) Draft brief, A
+  calls owner_pick -> tool result is an error starting "Only the owner can approve". Clean up both lists.
+- **Likely upstream conflicts:** `memory-context.prompt.ts` (standing split), `run-tools-memory.ts` (remember guard),
+  the standing_set description (bridge cap), prompt-surface snapshots.
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

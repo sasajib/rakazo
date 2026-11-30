@@ -39,18 +39,25 @@ export function buildAgentMemoryPrompt(
 ): { text?: string; plan: MemoryPromptBudget } {
   // Standing orders are the binding layer: their own block, first, never trimmed by the durable budget.
   const standing = input.find((d) => d.scope === "user" && d.path === STANDING_ORDERS_PATH);
-  const rest = standing ? input.filter((d) => d !== standing) : input;
+  // Fork (FORK.md 1.62): the agent's own standing orders (a rule he gave it alone) are binding
+  // too, so they ride in the same block, never in the durable data below.
+  const own = input.find((d) => d.scope === "bot" && d.path === STANDING_ORDERS_PATH);
+  const rest = standing || own ? input.filter((d) => d !== standing && d !== own) : input;
   const durable = buildDurableMemoryPrompt(rest, maxBytes);
-  const block = renderStandingOrdersBlock(standing?.content);
-  if (!standing || !block) return durable;
-  durable.plan.documents.unshift({
-    scope: "user",
-    path: standing.path,
-    revision: standing.revision,
-    totalBytes: byteLength(standing.content),
-    includedBytes: byteLength(block),
-    truncated: false,
-  });
+  const block = renderStandingOrdersBlock(standing?.content, own?.content);
+  if ((!standing && !own) || !block) return durable;
+  const shown = [standing, own].filter((d): d is MemoryPromptDocument => Boolean(d));
+  durable.plan.documents.unshift(
+    ...shown.map((doc, index) => ({
+      scope: doc.scope,
+      path: doc.path,
+      revision: doc.revision,
+      totalBytes: byteLength(doc.content),
+      // The block is counted on the first document it holds; the second is in it whole.
+      includedBytes: index === 0 ? byteLength(block) : byteLength(doc.content),
+      truncated: false,
+    })),
+  );
   const text = durable.text ? `${block}\n\n${durable.text}` : block;
   durable.plan.usedBytes = byteLength(text);
   return { text, plan: durable.plan };

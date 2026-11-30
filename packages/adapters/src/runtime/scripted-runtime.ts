@@ -389,6 +389,22 @@ export function inferScript(
       },
     ];
   }
+  // Fork (FORK.md 1.62 journeys): the owner states a rule; the agent records it as he said it.
+  const standing = /\bzz-standing\s+([a-z0-9-]+):\s*([^\n<&]+)/i.exec(words);
+  if (standing) {
+    return [
+      {
+        assistant: "noted.",
+        toolCalls: [
+          {
+            name: "standing_set",
+            args: { kind: "rule", key: standing[1]!.toLowerCase(), text: standing[2]!.trim() },
+          },
+        ],
+        complete: true,
+      },
+    ];
+  }
   // Fork (FORK.md 1.49 journeys): the brief of a larger piece of work, then its cheap directions
   // once the owner approved it.
   if (lower.includes("zz-brief")) {

@@ -51,6 +51,7 @@ import { getLogger } from "@rakazo/logging";
 import { startPlatformContinuation } from "../decisions/continuation.js";
 import type { JudgeTicket } from "../judges/scheduler.js";
 import { judgeQueueWaitMs, judgeTicket, RUN_WAITS_QUEUE_WAIT_MS } from "../judges/scheduler.js";
+import { agentOnlyNote } from "../memory/rule-scope.js";
 import { workLedgerConfig } from "../work-ledger/config.js";
 import {
   linkBriefToWork,
@@ -677,7 +678,18 @@ export interface BriefPromptState {
   waiting?: Array<{ brief: BriefRow; on: "pick" | "budget" }> | undefined;
   /** A change of direction read from this run's message (pivot.ts). */
   pivot?:
-    | { changeId: string; key: string; statement: string; previous?: string; affected: number }
+    | {
+        changeId: string;
+        key: string;
+        statement: string;
+        previous?: string;
+        affected: number;
+        /** Fork (FORK.md 1.62): kept for these agents only (absent = every agent). */
+        scope?: "agent" | "group" | undefined;
+        savedFor?: string[] | undefined;
+        /** The scope judge was unsure: he is told it is this agent's and how to widen it. */
+        unsure?: boolean | undefined;
+      }
     | undefined;
   config: BriefConfig;
 }
@@ -686,6 +698,11 @@ export interface StandingAccess {
   /** STANDING.md of the Space as it stands. */
   read(): Promise<{ content: string; revision: number }>;
   commit(content: string, expectedRevision: number): Promise<void>;
+  /**
+   * Fork (FORK.md 1.62): one agent's own standing orders (same path, the agent's scope). Absent
+   * = no agent scope here: everything goes to the Space, as before.
+   */
+  agent?(botId: string): StandingAccess;
 }
 
 export interface BriefStateOptions {
@@ -728,17 +745,23 @@ export function standingAccess(
   },
   context: unknown,
   source: { runId?: string | undefined; threadId?: string | undefined } = {},
+  botId?: string,
 ): StandingAccess {
+  const owner = botId ? { scope: "bot" as const, botId } : { scope: "user" as const };
   return {
     async read() {
-      const snapshot = await memory.read({ scope: "user", path: "STANDING.md" }, context as never);
+      const snapshot = await memory.read(
+        { ...owner, path: "STANDING.md" } as never,
+        context as never,
+      );
       const doc = snapshot.documents[0];
       return { content: doc?.content ?? "", revision: doc?.revision ?? 0 };
     },
+    agent: (id: string) => standingAccess(memory, context, source, id),
     async commit(content, expectedRevision) {
       await memory.commit(
         {
-          scope: "user",
+          ...owner,
           path: "STANDING.md",
           content,
           expectedRevision,
@@ -1386,11 +1409,14 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
   const lines: string[] = [];
   if (state.pivot)
     lines.push(
-      `Direction change (recorded by the platform from the owner's message): standing decision [${state.pivot.key}] now reads "${state.pivot.statement}"${state.pivot.previous ? ` and replaced "${state.pivot.previous}"` : ""}. Do not record it again with standing_set. ${
-        state.pivot.affected
-          ? `The ${state.pivot.affected} piece(s) of open work it affects are listed for him on ONE card with a recommended action each (continue, adapt, drop); cancel, restart or re-brief nothing yourself until he chooses.`
-          : "No open work was found that it affects."
-      } Answer his message in a line or two.`,
+      state.pivot.scope
+        ? // Fork (FORK.md 1.62): his words make it this agent's (or a few named agents') own.
+          `Direction change (recorded by the platform from the owner's message) for ${(state.pivot.savedFor ?? []).join(", ") || "you"} only: their own standing decision [${state.pivot.key}] now reads "${state.pivot.statement}". Other agents do not get it. Do not record it again with standing_set. Answer his message in a line or two${state.pivot.unsure ? `, and add this line word for word: ${agentOnlyNote((state.pivot.savedFor ?? [])[0] ?? "this agent")}` : ""}.`
+        : `Direction change (recorded by the platform from the owner's message): standing decision [${state.pivot.key}] now reads "${state.pivot.statement}"${state.pivot.previous ? ` and replaced "${state.pivot.previous}"` : ""}. Do not record it again with standing_set. ${
+            state.pivot.affected
+              ? `The ${state.pivot.affected} piece(s) of open work it affects are listed for him on ONE card with a recommended action each (continue, adapt, drop); cancel, restart or re-brief nothing yourself until he chooses.`
+              : "No open work was found that it affects."
+          } Answer his message in a line or two.`,
     );
   for (const { brief, budget } of state.active) {
     lines.push(
@@ -1626,14 +1652,25 @@ export async function writeBrief(
       via: source.clientNonce?.startsWith("call:") ? ("voice" as const) : ("text" as const),
     };
   };
+  // Fork (FORK.md 1.62, live 1130c N2): owner_reply / owner_pick only RELAY his answer. A call
+  // that settles nothing is an error, never ok: an "ok" let an agent tell him it had approved
+  // his brief "on his behalf" when nothing was approved.
+  const ONLY_OWNER =
+    "Only the owner can approve, skip, change or pick a direction of a brief: nothing was approved, picked or recorded. Ask him (the card, or his own words in this chat) and do not tell him it was decided.";
   const NOT_HIS_ANSWER = {
-    error:
-      "Only the owner's own message after the card can settle it. Wait for his answer on the card.",
+    error: `${ONLY_OWNER} Only the owner's own message after the card can settle it.`,
   };
+  if (args.owner_pick !== undefined && args.owner_reply !== undefined)
+    return {
+      error: `Send owner_pick OR owner_reply, not both. ${ONLY_OWNER}`,
+    };
   if (args.owner_pick !== undefined) {
     const row = await ownBrief(store, run, args.id, config);
     if (!row) return { error: "no brief of yours with that id in this chat" };
-    if (!awaitsPick(row)) return { ok: true, note: `Brief ${row.id} has no directions waiting.` };
+    if (!awaitsPick(row))
+      return {
+        error: `Brief ${row.id} has no directions waiting for his pick (it is ${row.state}${row.state === "draft" ? ": the brief itself still waits for his approval" : ""}). ${ONLY_OWNER}`,
+      };
     const posted = row.directionsMessageId
       ? await deps.prisma.message.findFirst({
           where: { id: row.directionsMessageId, threadId: row.threadId },
@@ -1670,7 +1707,7 @@ export async function writeBrief(
     if (!row) return { error: "no brief of yours with that id in this chat" };
     if (reply === "continue" || reply === "stop") {
       if (!row.budgetAskedAt || row.budgetStoppedAt)
-        return { ok: true, note: `Brief ${row.id} has no budget question waiting.` };
+        return { error: `Brief ${row.id} has no budget question waiting. ${ONLY_OWNER}` };
       if (!(await ownerAnswer(row.budgetAskedAt))) return NOT_HIS_ANSWER;
       const decided = await decideBriefBudget(deps, row, reply, config);
       resetBriefHoldCache();
@@ -1685,7 +1722,14 @@ export async function writeBrief(
       };
     }
     if (row.state !== "draft" || row.skipped)
-      return { ok: true, note: `Brief ${row.id} is already settled (${row.state}).` };
+      return row.state === "locked_by_owner" && reply === "approve"
+        ? {
+            ok: true,
+            note: `He already approved brief ${row.id} earlier; nothing new was recorded.`,
+          }
+        : {
+            error: `Brief ${row.id} is already settled (${row.skipped ? "skipped" : row.state}); nothing was recorded. ${ONLY_OWNER}`,
+          };
     const answered = await ownerAnswer(row.createdAt);
     if (!answered) return NOT_HIS_ANSWER;
     const { via } = answered;

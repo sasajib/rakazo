@@ -318,7 +318,11 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # skill auto (1.61): Auto applies every curator proposal, his own skills too (revertible
             # byte for byte), and the worker applies pending ones of Auto agents, retiring their items
             ("ownerWritten", 2), ("restoreContent(", 1), ("applyPendingInAuto(", 2),
-            ("startPendingAutoPass(", 2), ("auto_applied", 2)]
+            ("startPendingAutoPass(", 2), ("auto_applied", 2),
+            # rule scope (1.62): a rule he gives one agent stays its own unless his words make it
+            # everyone's (scope judge); agent calls to owner-only brief actions are errors
+            ("resolveRuleScope(", 3), ("judgeRuleScope(", 3), ("recordScopedChange(", 1),
+            ("standing.scope_judge", 1), ("ONLY_OWNER", 1)]
 results = []
 
 

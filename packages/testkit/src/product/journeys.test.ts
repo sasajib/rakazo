@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync } from "node:fs";
 import type { Server } from "node:http";
 import { createServer } from "node:http";
@@ -20,6 +21,7 @@ import {
   loadRunOrigin,
   organizeBot,
   recheckSpaceInbox,
+  renderStandingOrdersBlock,
   returnHelperOutcome,
   runWorkLedgerPass,
   startBackgroundHelper,
@@ -5720,6 +5722,132 @@ describeJourneys("required product journeys", () => {
         where: { path: "STANDING.md", botId: null, spaceId: bot.spaceId },
       });
       expect(after?.content ?? "").not.toContain("We are an AI-native studio.");
+    });
+  });
+
+  // Fork (FORK.md 1.62, live 1130c N1): a rule he gives one agent about its own work stays that
+  // agent's; one his words make for every agent reaches every agent. Through the executor: the
+  // standing_set tool, the scope judge (a fixture endpoint) and each run's prompt manifest.
+  describe("14C: a rule given to one agent stays its own unless his words make it everyone's", () => {
+    let judgeServer: Server | undefined;
+    const saved: Record<string, string | undefined> = {};
+    const scoped: string[] = [];
+    beforeAll(async () => {
+      judgeServer = createServer((request, response) => {
+        let body = "";
+        request.on("data", (chunk) => {
+          body += chunk;
+        });
+        request.on("end", () => {
+          const sent = JSON.parse(body) as { messages: Array<{ content: string }> };
+          let input: { rule?: { text?: string }; owner_words?: string } = {};
+          try {
+            input = JSON.parse(sent.messages.at(-1)!.content);
+          } catch {
+            // Another judge's input: answered with nothing it can read (its safe default).
+          }
+          const words = input.owner_words ?? "";
+          if (input.rule) scoped.push(words);
+          const answer = !input.rule
+            ? {}
+            : words.includes("for all agents")
+              ? { scope: "space", agents: [], confidence: 0.95 }
+              : { scope: "agent", agents: [], confidence: 0.92 };
+          response.setHeader("content-type", "application/json");
+          response.end(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: "stop" }],
+            }),
+          );
+        });
+      });
+      await new Promise<void>((resolve) => judgeServer!.listen(0, "127.0.0.1", resolve));
+      const { port } = judgeServer.address() as AddressInfo;
+      for (const [key, value] of Object.entries({
+        DECISION_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
+        DECISION_JUDGE_MODEL: "fixture",
+      })) {
+        saved[key] = process.env[key];
+        process.env[key] = value;
+      }
+    });
+    afterAll(async () => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      await new Promise((resolve) => judgeServer?.close(resolve));
+    });
+
+    it("14C: own rule only in its own prompt; a rule for all agents in every agent's", async () => {
+      const { cookie, bot } = await newChief("Rule Scope");
+      const other = await rpc<Bot>(app, cookie, "bots/create", {
+        name: "Other",
+        title: "",
+        description: "",
+        instructions: "",
+        notifyOnFinish: false,
+      });
+      const spaceDoc = () =>
+        prisma.memoryDocument.findFirst({
+          where: { path: "STANDING.md", botId: null, spaceId: bot.spaceId, scope: "user" },
+        });
+      const ownDoc = (botId: string) =>
+        prisma.memoryDocument.findFirst({
+          where: { path: "STANDING.md", botId, spaceId: bot.spaceId, scope: "bot" },
+        });
+      const sink = createTestSink();
+      const previousLogger = getLogger();
+      installLogger(createLogger({ service: "test", sinks: [sink] }));
+      const standingSection = (runId: string) =>
+        (
+          sink.events.find(
+            (event) => event.message === "run.prompt_manifest" && event["run.id"] === runId,
+          )?.["prompt.sections"] as Array<{ name: string; bytes: number; sha256: string | null }>
+        )?.find((entry) => entry.name === "standing_orders");
+      const sha = (text: string | undefined) =>
+        text ? createHash("sha256").update(text).digest("hex").slice(0, 12) : null;
+      try {
+        // (1) About Chief's own files: Chief's own list; the Space's list is not written.
+        await sendAndWait(
+          app,
+          cookie,
+          bot.id,
+          'From now on always add a last row "zz,checked" to your CSV files. zz-standing zz-stamp-last-row: End every CSV file with a last row "zz,checked".',
+        );
+        expect(scoped).toHaveLength(1);
+        expect(scoped[0]).toContain("From now on always add a last row");
+        expect((await spaceDoc())?.content ?? "").not.toContain("zz-stamp-last-row");
+        expect((await ownDoc(bot.id))?.content).toContain("[rule zz-stamp-last-row]");
+        expect(await ownDoc(other.id)).toBeNull();
+        // Chief's next run carries it as a binding order; Other's run has no standing orders.
+        const chiefRun = await sendAndWait(app, cookie, bot.id, "hello there");
+        const otherRun = await sendAndWait(app, cookie, other.id, "hello there");
+        const ownBlock = renderStandingOrdersBlock(
+          (await spaceDoc())?.content,
+          (await ownDoc(bot.id))?.content,
+        );
+        expect(ownBlock).toContain("zz-stamp-last-row");
+        expect(standingSection(chiefRun.run.id)).toMatchObject({ sha256: sha(ownBlock) });
+        expect(standingSection(otherRun.run.id)).toMatchObject({ bytes: 0, sha256: null });
+
+        // (2) His words make it every agent's: the Space's STANDING.md, in Other's prompt too.
+        await sendAndWait(
+          app,
+          cookie,
+          bot.id,
+          "for all agents: answer me in plain English. zz-standing plain-english: Answer him in plain English.",
+        );
+        expect((await spaceDoc())?.content).toContain("[rule plain-english]");
+        expect((await ownDoc(bot.id))?.content ?? "").not.toContain("plain-english");
+        const otherAfter = await sendAndWait(app, cookie, other.id, "hello again");
+        const spaceBlock = renderStandingOrdersBlock((await spaceDoc())?.content, undefined);
+        expect(spaceBlock).toContain("plain-english");
+        expect(spaceBlock).not.toContain("zz-stamp-last-row");
+        expect(standingSection(otherAfter.run.id)).toMatchObject({ sha256: sha(spaceBlock) });
+      } finally {
+        installLogger(previousLogger);
+      }
     });
   });
 

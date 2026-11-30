@@ -11,9 +11,16 @@ import { readHistory, searchHistory } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { judgeStandingReview } from "../../decisions/judge.js";
 import { redactConnectorPayload } from "../../integrations/connector-safety.js";
+import {
+  readAgentStanding,
+  resolveRuleScope,
+  setAgentStanding,
+} from "../../memory/agent-standing.js";
 import { stampMemoryEntry, userMemoryDate } from "../../memory/memory-expiry.js";
 import { reportRecallFailure } from "../../memory/memory-failures.js";
 import { editMemory } from "../../memory/memory-tools.js";
+import type { RuleScopeDecision } from "../../memory/rule-scope.js";
+import { agentOnlyNote } from "../../memory/rule-scope.js";
 import { curateStanding, findingsFor } from "../../memory/standing-curator.js";
 import {
   backfillEmbeddings,
@@ -140,6 +147,116 @@ async function readHistoryTool(ctx: RunContext, call: ToolCall) {
   );
 }
 
+type StandingInput = {
+  kind: "rule" | "decision";
+  key: string;
+  text?: string;
+  tier?: number;
+  links?: string;
+};
+
+type StandingTarget =
+  | { scope: "space"; widen: boolean; basis: RuleScopeDecision["basis"] }
+  | (RuleScopeDecision & { scope: "agent" | "group" });
+
+/**
+ * Fork (FORK.md 1.62): where a standing_set call writes. Deterministic where it is certain: an
+ * edit or removal of an entry that already exists stays where it is (the agent's own list first).
+ * A NEW rule is read by the scope judge; every failure is this agent alone.
+ */
+async function standingTarget(ctx: RunContext, entry: StandingInput): Promise<StandingTarget> {
+  const { deps, context, bot, run, runId } = ctx;
+  const key = normalizeStandingKey(entry.key);
+  const [space, own] = await Promise.all([
+    deps.memory.read({ scope: "user", path: STANDING_ORDERS_PATH }, context),
+    readAgentStanding(deps.memory as never, context, bot.id),
+  ]);
+  const inSpace = parseStandingOrders(space.documents[0]?.content ?? "").some((e) => e.key === key);
+  const inOwn = parseStandingOrders(own.content).some((e) => e.key === key);
+  const text = entry.text?.trim();
+  const self = { id: bot.id, name: bot.name };
+  const existing = {
+    botIds: [bot.id],
+    names: [bot.name],
+    unsure: false,
+    basis: "existing" as const,
+  };
+  // A removal, or a tier/links change, applies where the entry is.
+  if (!text)
+    return inOwn
+      ? { scope: "agent", ...existing }
+      : { scope: "space", widen: false, basis: "existing" };
+  // A Space entry he changes stays the Space's.
+  if (inSpace) return { scope: "space", widen: inOwn, basis: "existing" };
+  if (!key || (entry.kind !== "rule" && entry.kind !== "decision"))
+    return { scope: "space", widen: false, basis: "existing" }; // refused by setStandingOrder
+  const decision = await resolveRuleScope({
+    prisma: deps.prisma as never,
+    spaceId: run.spaceId,
+    userId: run.userId,
+    self,
+    ownerWords: await ctx.trust.loadOwnerWords().catch(() => ""),
+    rule: { kind: entry.kind, key, text },
+    runId,
+    via: "standing_set",
+  });
+  if (decision.scope === "space") return { scope: "space", widen: inOwn, basis: decision.basis };
+  return decision as StandingTarget & { scope: "agent" | "group" };
+}
+
+/** Writes a rule into the own standing orders of this agent (or the named agents). */
+async function setScopedStanding(
+  ctx: RunContext,
+  target: Extract<StandingTarget, { scope: "agent" | "group" }>,
+  entry: StandingInput,
+  today: string,
+): Promise<Record<string, unknown>> {
+  const { deps, context, runId, thread, bot } = ctx;
+  const key = normalizeStandingKey(entry.key);
+  let mine: Extract<Awaited<ReturnType<typeof setAgentStanding>>, { content: string }> | undefined;
+  const actions: string[] = [];
+  for (const botId of target.botIds) {
+    const edit = await setAgentStanding(deps.memory as never, context, {
+      botId,
+      entry,
+      today,
+      sourceRunId: runId,
+      sourceThreadId: thread.id,
+    });
+    if ("error" in edit) return { error: edit.error };
+    if (botId === bot.id || !mine) mine = edit;
+    actions.push(edit.action);
+  }
+  getLogger().info("standing.set", {
+    "standing.key": key,
+    "standing.action": actions.join(","),
+    "standing.run_id": runId,
+    "standing.scope": target.scope,
+    "standing.agents": target.botIds.length,
+  });
+  if (!mine || actions.every((action) => action === "unchanged"))
+    return { ok: true, note: "Already set.", scope: target.scope, savedFor: target.names };
+  const after = parseStandingOrders(mine.content);
+  const saved = after.find((e) => e.key === key);
+  const review = saved ? findingsFor(curateStanding(after, today), key).map((f) => f.message) : [];
+  const who =
+    target.scope === "agent" ? `you (${bot.name}) only` : `${target.names.join(", ")} only`;
+  return {
+    ok: true,
+    action: mine.action,
+    scope: target.scope,
+    savedFor: target.names,
+    ...(saved ? { now: renderStandingEntry(saved) } : {}),
+    ...(mine.action === "replaced" && "previous" in mine && mine.previous
+      ? { replaced: mine.previous }
+      : {}),
+    ...(review.length ? { review: review.slice(0, 3) } : {}),
+    note: target.unsure
+      ? `Saved for ${who}: other agents do not get it. Tell the user this line in your reply, word for word: ${agentOnlyNote(bot.name)}`
+      : `Saved for ${who}: other agents do not get it.${review.length ? " Tell the user the review points in one or two plain sentences." : ""}`,
+  };
+}
+
 /** Memory documents, semantic memory and thread history. */
 export const memoryTools: ToolHandlers = {
   async remember(ctx, call) {
@@ -150,10 +267,9 @@ export const memoryTools: ToolHandlers = {
     // Fork: standing orders bind every bot and change only through standing_set (by key, and only
     // on the user's own word). Upstream's `shared` flag reaches the Space's documents, so it must
     // not become a second way into that one (the guard save_shared_memory carried before).
-    if (
-      parsed.data.shared &&
-      parsed.data.path?.trim().toLowerCase() === STANDING_ORDERS_PATH.toLowerCase()
-    ) {
+    // Fork (FORK.md 1.62): the agent's own standing orders live at the same path in its own
+    // memory and change the same way, so neither scope may be edited as free text.
+    if (parsed.data.path?.trim().toLowerCase() === STANDING_ORDERS_PATH.toLowerCase()) {
       return call.finish({
         error: "STANDING.md changes only through standing_set (it replaces by key).",
       });
@@ -300,23 +416,25 @@ export const memoryTools: ToolHandlers = {
         return new Date(run.createdAt ?? Date.now()).toISOString().slice(0, 10);
       }
     })();
+    const entry = {
+      kind: String(args.kind ?? "") as "rule" | "decision",
+      key: String(args.key ?? ""),
+      ...(args.text === undefined || args.text === null ? {} : { text: String(args.text) }),
+      ...(args.tier !== undefined && args.tier !== null ? { tier: Number(args.tier) } : {}),
+      ...(args.links !== undefined && args.links !== null ? { links: String(args.links) } : {}),
+    };
+    // Fork (FORK.md 1.62, live 1130c N1): for whom the rule is, read from his words. A rule
+    // about this agent's own work stays this agent's; only his words widen it.
+    const target = await standingTarget(ctx, entry);
+    if (target.scope !== "space")
+      return call.finish(await setScopedStanding(ctx, target, entry, today));
     for (let attempt = 1; ; attempt += 1) {
       const snapshot = await deps.memory.read(
         { scope: "user", path: STANDING_ORDERS_PATH },
         context,
       );
       const existing = snapshot.documents[0];
-      const edit = setStandingOrder(
-        existing?.content ?? "",
-        {
-          kind: String(args.kind ?? "") as "rule" | "decision",
-          key: String(args.key ?? ""),
-          ...(args.text === undefined || args.text === null ? {} : { text: String(args.text) }),
-          ...(args.tier !== undefined && args.tier !== null ? { tier: Number(args.tier) } : {}),
-          ...(args.links !== undefined && args.links !== null ? { links: String(args.links) } : {}),
-        },
-        today,
-      );
+      const edit = setStandingOrder(existing?.content ?? "", entry, today);
       if ("error" in edit) return call.finish({ error: edit.error });
       if (edit.action === "unchanged") return call.finish({ ok: true, note: "Already set." });
       try {
@@ -335,9 +453,19 @@ export const memoryTools: ToolHandlers = {
           "standing.key": String(args.key ?? ""),
           "standing.action": edit.action,
           "standing.run_id": runId,
+          "standing.scope": "space",
           ...(edit.previous ? { "standing.replaced_len": edit.previous.length } : {}),
         });
         const key = normalizeStandingKey(String(args.key ?? ""));
+        // Widened by his words: the agent's own copy gives way to the Space's line.
+        if (target.widen && edit.action !== "removed")
+          await setAgentStanding(deps.memory as never, context, {
+            botId: ctx.bot.id,
+            entry: { kind: entry.kind, key, text: "" },
+            today,
+            sourceRunId: runId,
+            sourceThreadId: thread.id,
+          }).catch(() => undefined);
         const after = parseStandingOrders(edit.content);
         const saved = after.find((e) => e.key === key);
         let similar: { key: string; similarity: number }[] = [];
@@ -358,6 +486,7 @@ export const memoryTools: ToolHandlers = {
         return call.finish({
           ok: true,
           action: edit.action,
+          ...(target.basis === "off" ? {} : { scope: "space", savedFor: "every agent" }),
           ...(saved ? { now: renderStandingEntry(saved) } : {}),
           ...(edit.previous ? { replaced: edit.previous } : {}),
           ...(similar.length

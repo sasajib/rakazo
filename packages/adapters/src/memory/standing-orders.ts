@@ -305,15 +305,33 @@ const PREAMBLE =
   "`>key` = this entry wins over key; `^key` = this entry is a declared exception to key (apply the exception only where it says so, otherwise key stands); " +
   "`+key` = read together with key; `@tag` = where it applies. When you act under an entry, also read the entries it links to.";
 
-/** The prompt block, or undefined when nothing is set. */
-export function renderStandingOrdersBlock(content: string | undefined): string | undefined {
-  const entries = parseStandingOrders(content ?? "");
-  if (entries.length === 0) return undefined;
-  // Highest priority first (stable within a tier), so the most binding rules are read first and never trimmed.
-  const ordered = entries
+/**
+ * Fork (FORK.md 1.62): said only when the agent has standing orders of its own. The block's
+ * opening (the first 48 characters of PREAMBLE) stays the same, so splitStandingOrders still finds it.
+ */
+const OWN_PREAMBLE =
+  ' Entries under "Yours only" were given by the user to you alone: they bind you as standing orders, and other bots do not have them.';
+const OWN_HEADING = "[Yours only: set by the user for you alone]";
+
+const byTier = (entries: readonly StandingEntry[]) =>
+  entries
     .map((e, index) => ({ e, index }))
     .sort((a, b) => tierOf(a.e) - tierOf(b.e) || a.index - b.index)
     .map(({ e }) => e);
+
+/**
+ * The prompt block, or undefined when nothing is set. `own` is the agent's own list (FORK.md
+ * 1.62: a rule he gave this agent alone), shown after the Space's under its own heading.
+ */
+export function renderStandingOrdersBlock(
+  content: string | undefined,
+  own?: string | undefined,
+): string | undefined {
+  const entries = parseStandingOrders(content ?? "");
+  const mine = parseStandingOrders(own ?? "");
+  if (entries.length === 0 && mine.length === 0) return undefined;
+  // Highest priority first (stable within a tier), so the most binding rules are read first and never trimmed.
+  const ordered = byTier(entries);
   // Within the soft budget nothing is left out; beyond it the binding core stays and lower tiers give way.
   const { kept, omitted } = selectForPrompt(ordered, STANDING_PROMPT_SOFT_BYTES, (e) =>
     Buffer.byteLength(renderEntry(e), "utf8"),
@@ -321,8 +339,9 @@ export function renderStandingOrdersBlock(content: string | undefined): string |
   const note = omitted.length
     ? `\n[${omitted.length} lower-priority entries are not shown to keep this list short: ${omitted.join(", ")}. Ask the user, or run standing_set review, before assuming no rule exists for them.]`
     : "";
-  const body = kept.map(renderEntry).join("\n") + note;
-  return `${PREAMBLE}\n\n<standing_orders>\n${body}\n</standing_orders>`;
+  const parts = kept.length || note ? [kept.map(renderEntry).join("\n") + note] : [];
+  if (mine.length) parts.push(`${OWN_HEADING}\n${byTier(mine).map(renderEntry).join("\n")}`);
+  return `${PREAMBLE}${mine.length ? OWN_PREAMBLE : ""}\n\n<standing_orders>\n${parts.join("\n")}\n</standing_orders>`;
 }
 
 const STANDING_BLOCK_OPEN = PREAMBLE.slice(0, 48);

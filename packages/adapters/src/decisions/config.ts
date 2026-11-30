@@ -72,6 +72,14 @@ export interface DecisionsConfig {
   inboxRecheckMax?: number | undefined;
   /** `OWNER_INBOX_REASK_TIMEOUTS=0`: a question filed on a judge timeout is not put to it again. */
   inboxReaskTimeouts?: boolean | undefined;
+  /**
+   * Fork (FORK.md 1.62): `RULE_SCOPE=0`: every rule he gives an agent is Space-wide again (as
+   * before 1.62). On: a judge reads his words for whom it is (this agent / named agents / all).
+   * Optional so older literals keep compiling; absent = on.
+   */
+  ruleScope?: boolean | undefined;
+  /** `RULE_SCOPE_MIN_CONFIDENCE`: the bar for widening past this agent (default 0.8). */
+  ruleScopeMinConfidence?: number | undefined;
 }
 
 function on(setting: string | undefined): boolean {
@@ -167,5 +175,7 @@ export function decisionsConfig(
     inboxRecheckBatch: intEnv(env.OWNER_INBOX_RECHECK_BATCH, 3, 1, 50),
     inboxRecheckMax: intEnv(env.OWNER_INBOX_RECHECK_MAX, 4, 1, 50),
     inboxReaskTimeouts: on(env.OWNER_INBOX_REASK_TIMEOUTS),
+    ruleScope: on(env.RULE_SCOPE),
+    ruleScopeMinConfidence: numberEnv(env.RULE_SCOPE_MIN_CONFIDENCE, 0.8, 0, 1),
   };
 }

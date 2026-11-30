@@ -132,6 +132,12 @@ export interface ChangeRow {
   decisionId: string | null;
   decidedAt: Date | null;
   createdAt: Date;
+  /**
+   * Fork (FORK.md 1.62): where the decision was written: the Space's STANDING.md, or the own
+   * standing orders of this agent / the named agents (`scopeBotIds`). Absent on older rows = space.
+   */
+  scope?: "space" | "agent" | "group" | undefined;
+  scopeBotIds?: string[] | undefined;
 }
 
 const json = <T>(value: unknown, fallback: T): T => {
@@ -173,6 +179,8 @@ const toBrief = (row: Record<string, unknown>): BriefRow => ({
 const toChange = (row: Record<string, unknown>): ChangeRow => ({
   ...(row as unknown as ChangeRow),
   items: list<StoredChangeItem>(row.items),
+  scope: row.scope === "agent" || row.scope === "group" ? row.scope : "space",
+  scopeBotIds: list<unknown>(row.scopeBotIds).filter((id): id is string => typeof id === "string"),
 });
 
 /** Columns a brief update may set, with how each is cast. */
@@ -472,8 +480,9 @@ export function createBriefStore(prisma: Sql) {
     ): Promise<boolean> {
       const changed = await x(
         `INSERT INTO "direction_changes" ("id", "spaceId", "botId", "userId", "threadId", "runId",
-           "sourceMessageId", "key", "statement", "previous", "replacedKey", "confidence", "items", "status")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14)
+           "sourceMessageId", "key", "statement", "previous", "replacedKey", "confidence", "items", "status",
+           "scope", "scopeBotIds")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $16::jsonb)
          ON CONFLICT ("sourceMessageId") DO NOTHING`,
         row.id,
         row.spaceId,
@@ -489,6 +498,8 @@ export function createBriefStore(prisma: Sql) {
         row.confidence,
         JSON.stringify(row.items),
         row.status,
+        row.scope ?? "space",
+        JSON.stringify(row.scopeBotIds ?? []),
       );
       return changed > 0;
     },

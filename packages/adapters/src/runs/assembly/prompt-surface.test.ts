@@ -136,6 +136,14 @@ describe("prompt surface", () => {
         ]),
       ],
       ["standing orders block (sample)", renderStandingOrdersBlock(standing)],
+      // Fork (1.62): a rule he gave this agent alone, in its own list, under its own heading.
+      [
+        "standing orders block with the agent's own entries (sample)",
+        renderStandingOrdersBlock(
+          standing,
+          "# Standing orders\n\n- [rule zz-own-example] 2026-11-30: End each CSV with a check row.\n",
+        ),
+      ],
       // Fork (1.32): skill bodies matched to the task, and skills pinned for every agent.
       [
         "loaded skills block (sample, one whole and one cut)",

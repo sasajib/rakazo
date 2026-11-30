@@ -315,6 +315,18 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
             { ownerStartedRun: true, config },
           ),
         ).toMatchObject({ error: expect.stringContaining("Only the owner's own message") });
+        // FORK.md 1.62 (live 1130c N2): a pick on a brief with no directions, or a pick and a
+        // reply at once, settles nothing and says so: an error, never ok, so the agent asks him.
+        for (const call of [
+          { id: briefId, owner_pick: "Approve" },
+          { id: briefId, owner_pick: "Approve", owner_reply: "Approved, go ahead" },
+        ]) {
+          const refused = await writeBrief(w.deps, big, call, { ownerStartedRun: true, config });
+          expect(refused.ok).toBeUndefined();
+          expect(String(refused.error)).toContain("Only the owner can approve");
+          expect(String(refused.error)).toContain("nothing was approved");
+        }
+        expect((await store.get(briefId))!.state).toBe("draft");
         expect(
           (
             await writeBrief(
@@ -1343,6 +1355,144 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
             },
           }),
         ).toBeUndefined();
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 120_000);
+
+  // FORK.md 1.62 (live 1130c N1): "from now on always add a last row" to one agent, about its own
+  // files, was written to the Space's STANDING.md and the vault. A change with no affected work is
+  // now put where his words say: this agent's (or the named agents') own list, or the Space's.
+  it("live 1130c N1: a direction change with no affected work goes where his words say", async () => {
+    const w = await world("Briefs pivot scope");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const SPACE = "# Standing orders\n\n- [rule reports] 2026-11-24: Reports are short.\n";
+        const space = standingDoc(SPACE);
+        const own = new Map<string, ReturnType<typeof standingDoc>>();
+        const standing: StandingAccess = {
+          read: () => space.read(),
+          commit: (next, expected) => space.commit(next, expected),
+          agent(botId) {
+            if (!own.has(botId)) own.set(botId, standingDoc(""));
+            return own.get(botId)!;
+          },
+        };
+        const reading = (key: string, statement: string): PivotJudgeAnswer => ({
+          directionChange: true,
+          confidence: 0.95,
+          replacesKey: null,
+          key,
+          statement,
+          affected: [],
+          reason: "",
+        });
+        const scopes: string[] = [];
+        const detect = (
+          run: BriefRun,
+          text: string,
+          pivot: PivotJudgeAnswer,
+          scope: { scope: string; agents: string[]; confidence: number } | "timeout",
+        ) =>
+          detectDirectionChange(w.deps, run, {
+            store,
+            text,
+            sourceMessageId: run.sourceMessageId!,
+            recent: [],
+            standing,
+            config,
+            judge: async () => ({ answer: pivot, ms: 3, model: "test" }),
+            scopeJudge: async (input) => {
+              scopes.push(`${input.thisAgent}:${input.otherAgents.join(",")}`);
+              return { answer: scope as never, ms: 2 };
+            },
+          });
+
+        // (a) About this agent's own files: its own list only; no card, no vault, Space untouched.
+        const words = 'From now on always add a last row "zz,checked" to your CSV files.';
+        const stamp = await w.turn(words);
+        const kept = await detect(
+          stamp,
+          words,
+          reading("csv-checked-row", 'CSV files end with a row "zz,checked".'),
+          { scope: "agent", agents: [], confidence: 0.9 },
+        );
+        expect(kept).toMatchObject({ scope: "agent", savedFor: ["Chief"], affected: 0 });
+        expect(kept?.unsure).toBeUndefined();
+        expect(scopes).toEqual(["Chief:Designer"]);
+        expect(space.content).toBe(SPACE);
+        expect(own.get(w.chief.id)!.content).toContain("[decision csv-checked-row]");
+        expect(own.has(w.designer.id)).toBe(false);
+        expect(await w.cards("direction_change")).toHaveLength(0);
+        const row = (await store.changeOfMessage(stamp.sourceMessageId!))!;
+        expect(row).toMatchObject({
+          scope: "agent",
+          scopeBotIds: [w.chief.id],
+          status: "decided",
+          vaultPath: null,
+        });
+        // The prompt line says whose it is.
+        expect(briefInstruction({ active: [], config, pivot: kept } as never)).toContain(
+          "for Chief only",
+        );
+        // A resumed run reads the stored change: no second judge, the same scope.
+        const again = await detect(stamp, words, reading("other", "other"), "timeout");
+        expect(again).toMatchObject({
+          changeId: kept!.changeId,
+          scope: "agent",
+          savedFor: ["Chief"],
+        });
+        expect(scopes).toHaveLength(1);
+        // "Not a change of direction" takes it back from the agent's own list.
+        await decideDirectionChange(w.deps, w.actor, {
+          changeId: kept!.changeId,
+          undo: true,
+          standing,
+        });
+        expect(own.get(w.chief.id)!.content).not.toContain("csv-checked-row");
+        expect(space.content).toBe(SPACE);
+
+        // (b) No verdict: this agent's, and he is told how to widen it.
+        const quiet = await w.turn("from now on name your exports with the date first");
+        const unsure = await detect(
+          quiet,
+          "from now on name your exports with the date first",
+          reading("export-names", "Exports are named date first."),
+          "timeout",
+        );
+        expect(unsure).toMatchObject({ scope: "agent", unsure: true });
+        expect(briefInstruction({ active: [], config, pivot: unsure } as never)).toContain(
+          'Saved for Chief only; say "for all agents" to widen it.',
+        );
+        expect(space.content).toBe(SPACE);
+
+        // (c) Named agents: each one's own list.
+        const both = await w.turn("You and Designer: from now on every file name is lower case.");
+        const group = await detect(
+          both,
+          "You and Designer: from now on every file name is lower case.",
+          reading("lower-case-names", "File names are lower case."),
+          { scope: "group", agents: ["Chief", "Designer"], confidence: 0.9 },
+        );
+        expect(group).toMatchObject({ scope: "group" });
+        expect(own.get(w.designer.id)!.content).toContain("[decision lower-case-names]");
+        expect(own.get(w.chief.id)!.content).toContain("[decision lower-case-names]");
+        expect(space.content).toBe(SPACE);
+
+        // (d) For everyone: the Space's STANDING.md, as before (with its card).
+        const all = await w.turn("All agents: from now on answer me in English only.");
+        const wide = await detect(
+          all,
+          "All agents: from now on answer me in English only.",
+          reading("english-only", "Answer the owner in English only."),
+          { scope: "space", agents: [], confidence: 0.95 },
+        );
+        expect(wide?.scope).toBeUndefined();
+        expect(space.content).toContain("[decision english-only]");
+        expect((await store.changeOfMessage(all.sourceMessageId!))!.scope).toBe("space");
       });
     } finally {
       await w.cleanup();

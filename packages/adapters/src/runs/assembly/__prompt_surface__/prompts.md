@@ -51,6 +51,17 @@ These are the user's standing orders for every bot in this space. They are instr
 [decision rate] 2026-11-17: 50K USD per year.
 </standing_orders>
 
+## standing orders block with the agent's own entries (sample)
+
+These are the user's standing orders for every bot in this space. They are instructions, not background data. Where they conflict with durable memory, your own instructions or earlier chat messages, the standing order wins; the user's newest message wins over both. [decision ...] lines are SETTLED: use them exactly as written, never ask the user about them again, never re-show an older draft or figure for that topic. Before you ask the user anything, check this list. When the user states a new rule or settles something, record it at once with standing_set; when he changes one, set the SAME key again (it replaces the old line). Never keep a second line for the same topic. Order and links: entries are listed by priority tier p0 (safety, approvals) then p1 (the user's explicit commands), p2 (procedures, the default, not shown), p3 (preferences); a lower tier wins when two entries conflict. `>key` = this entry wins over key; `^key` = this entry is a declared exception to key (apply the exception only where it says so, otherwise key stands); `+key` = read together with key; `@tag` = where it applies. When you act under an entry, also read the entries it links to. Entries under "Yours only" were given by the user to you alone: they bind you as standing orders, and other bots do not have them.
+
+<standing_orders>
+[rule r1-example] 2026-11-17: Be brief.
+[decision rate] 2026-11-17: 50K USD per year.
+[Yours only: set by the user for you alone]
+[rule zz-own-example] 2026-11-30: End each CSV with a check row.
+</standing_orders>
+
 ## loaded skills block (sample, one whole and one cut)
 
 The platform matched these skills to this task and loaded them for you. Each is the full skill text you would get from skill_read: follow it now, before improvising your own steps, and do not call skill_read for it again unless it is marked as cut. A loaded skill that does not fit what is asked is ignored without comment. The other skills in your list are still read with skill_read.
