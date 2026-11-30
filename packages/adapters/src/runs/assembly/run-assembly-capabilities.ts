@@ -56,6 +56,7 @@ import { modelAcceptsImageInput } from "../../models/model-vision.js";
 import { paymentWalletConnected } from "../../payments/payment-wallets.js";
 import { backOffRoutineAfterAccountError } from "../../routines/routine-backoff.js";
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
+import { ROUTINE_MCP_EVENT_NOTE_START } from "../../routines/routine-watch.prompt.js";
 import { filterStrategicInitiativeTools } from "../../routines/strategic-initiative.js";
 import { vaultFillBrowserInRun, vaultFillConfig } from "../../secrets/vault/vault-mcp-fill.js";
 import {
@@ -301,6 +302,7 @@ export async function prepareRunComputer(
           runFence: hold.fence,
         },
         context.signal,
+        deps.realtime,
       ),
     hold: (lease) => {
       hold.computerLease = lease;
@@ -883,10 +885,14 @@ export async function selectRunTools(
   // Outbound destinations this run may reach without asking. See outboundSiteGate and
   // connectorReadRequiresApproval; approvals from earlier attempts are read back from effects.
   const searchResultUrls = new Set<string>();
+  // The task keeps the event note from when the run fired, even if the routine changes later.
+  const hasMcpEventInput =
+    run.trigger === "routine" && task.prompt.includes(ROUTINE_MCP_EVENT_NOTE_START);
   const initiallyTainted =
     run.trigger === BACKGROUND_HELPER_TRIGGER ||
     run.trigger === HELPER_RESULT_TRIGGER ||
     !ownerStartedRun ||
+    hasMcpEventInput ||
     Boolean(turnCheckpoint) ||
     Boolean(checkpointLoadError) ||
     historyReplaysOutsideContent(history);

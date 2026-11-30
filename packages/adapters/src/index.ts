@@ -81,6 +81,7 @@ export { teamWorkspaceInstruction } from "./computers/screens/computer-support.p
 export * from "./computers/screens/computer-tools.js";
 // Fork: plan confirmation cards and workflow trust.
 export * from "./decisions/index.js";
+export * from "./computers/sign-in/computer-sign-in.js";
 export * from "./email/email-emulator.js";
 export * from "./email/email-provider.js";
 export * from "./email/inbound-email.js";
@@ -105,6 +106,7 @@ export * from "./integrations/third-party-connector-emulator.js";
 export * from "./judges/scheduler.js";
 export * from "./knowledge-vault/index.js";
 export * from "./locks/advisory-lock.js";
+export * from "./mcp/events/event-client.js";
 export * from "./mcp/mcp-connector.js";
 export * from "./mcp/mcp-emulator.js";
 export * from "./mcp/mcp-oauth.js";

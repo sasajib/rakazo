@@ -12,6 +12,7 @@ import { getLogger } from "@rakazo/logging";
 import { judgeStandingReview } from "../../decisions/judge.js";
 import { redactConnectorPayload } from "../../integrations/connector-safety.js";
 import { stampMemoryEntry, userMemoryDate } from "../../memory/memory-expiry.js";
+import { reportRecallFailure } from "../../memory/memory-failures.js";
 import { editMemory } from "../../memory/memory-tools.js";
 import { curateStanding, findingsFor } from "../../memory/standing-curator.js";
 import {
@@ -419,6 +420,7 @@ export const memoryTools: ToolHandlers = {
       },
       context,
     );
+    if (!response.ok) reportRecallFailure(response);
     // All recalled knowledge is derived data; an omitted provider marker cannot certify it.
     if (response.ok && response.value.length > 0) {
       await markReadOutsideContent(ctx, response.value);

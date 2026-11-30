@@ -67,6 +67,8 @@ export const ATTACHMENT_FILE_MIME_TYPES = [
   // preview route, which serves it with scripts off.
   "image/svg+xml",
   "application/pdf",
+  // EPUB books. Stored and downloaded as files; no chat preview.
+  "application/epub+zip",
   "text/plain",
   "text/markdown",
   "text/csv",

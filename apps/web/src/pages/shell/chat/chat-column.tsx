@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from "react";
 import { useRef, useState } from "react";
 import { CallReturnBar } from "../../../components/call/CallCard";
+import { AttachmentPlaybackPausedContext } from "../../../lib/pages/attachment-playback-context";
 import { FileDropZoneContext } from "../composer/use-composer-file-drop";
 import { ChatFindBar } from "./chat-find-bar";
 import "./chat-top-fade.css";
@@ -70,7 +71,9 @@ export function ChatColumn({
           </div>
         ) : null}
         {header}
-        {children}
+        <AttachmentPlaybackPausedContext value={drawerOpen || covered}>
+          {children}
+        </AttachmentPlaybackPausedContext>
       </div>
       {lesson}
       <FileDropZoneContext value={dropZone}>{composer}</FileDropZoneContext>
