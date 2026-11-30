@@ -4718,6 +4718,8 @@ describe("stopThreadRuns", () => {
         update: vi.fn(async () => ({ nextEventSeq: ++nextEventSeq })),
       },
       message: { findMany: vi.fn(async () => []) },
+      // Fork (FORK.md 1.56): his Stop notes the work its runs carried.
+      workItem: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       run: {
         findMany: vi.fn().mockResolvedValue([]),
         updateManyAndReturn: vi.fn().mockResolvedValue([
@@ -4854,6 +4856,8 @@ describe("stopThreadRuns", () => {
         update: vi.fn(async () => ({ nextEventSeq: ++nextEventSeq })),
       },
       message: { findMany: vi.fn(async () => []) },
+      // Fork (FORK.md 1.56): his Stop notes the work its runs carried.
+      workItem: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       run: {
         findMany: vi.fn().mockResolvedValue([
           { id: "run-a", userId: "user-1", spaceId: "workspace-1" },
