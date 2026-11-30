@@ -237,6 +237,111 @@ export function differentWork(a: AskerWork | undefined, b: AskerWork | undefined
 }
 
 /**
+ * Fork (FORK.md 1.58, live 1129g D23): the cards of this agent's chat that already put a step to
+ * him: a brief waiting on him (approval, a direction to pick, a budget) and a pending change of
+ * direction that lists this chat's work. Each as the question it asks him.
+ */
+export async function openOwnerCardsIn(
+  prisma: PrismaClient,
+  input: { spaceId: string; threadId: string; botId: string },
+): Promise<Array<{ id: string; kind: "brief" | "direction"; question: string }>> {
+  const briefs = await prisma
+    .$queryRawUnsafe<
+      Array<{
+        id: string;
+        title: string;
+        goal: string;
+        state: string;
+        stage: string;
+        budgetAskedAt: Date | null;
+      }>
+    >(
+      `SELECT b."id", b."title", b."goal", b."state", b."stage", b."budgetAskedAt" FROM "briefs" b
+        WHERE b."spaceId" = $1 AND b."threadId" = $2 AND b."botId" = $3
+          AND b."state" <> 'superseded' AND b."stage" <> 'done' AND (
+            (b."state" = 'draft' AND NOT b."skipped")
+            OR (b."state" <> 'draft' AND b."stage" = 'options' AND b."directionsMessageId" IS NOT NULL
+                AND b."pickedDirection" IS NULL AND b."ownerReference" IS NULL)
+            OR (b."state" <> 'draft' AND b."budgetAskedAt" IS NOT NULL AND b."budgetStoppedAt" IS NULL))
+        ORDER BY b."updatedAt" DESC LIMIT 2`,
+      input.spaceId,
+      input.threadId,
+      input.botId,
+    )
+    .catch(() => []);
+  const changes = await prisma
+    .$queryRawUnsafe<Array<{ id: string; statement: string; items: unknown }>>(
+      `SELECT "id", "statement", "items" FROM "direction_changes"
+        WHERE "spaceId" = $1 AND "status" = 'pending'
+          AND ("threadId" = $2 OR "items" @> $3::jsonb)
+        ORDER BY "createdAt" DESC LIMIT 2`,
+      input.spaceId,
+      input.threadId,
+      JSON.stringify([{ threadId: input.threadId }]),
+    )
+    .catch(() => []);
+  return [
+    ...briefs.map((row) => ({
+      id: row.id,
+      kind: "brief" as const,
+      question:
+        row.state === "draft"
+          ? `Do you approve the brief "${row.title}"${row.goal ? ` (${row.goal.slice(0, 200)})` : ""} so the work can start?`
+          : row.stage === "options"
+            ? `Which direction do you pick for "${row.title}"?`
+            : `Do you approve the extra budget for "${row.title}"?`,
+    })),
+    ...changes.map((row) => {
+      const items = (Array.isArray(row.items) ? row.items : []) as Array<{ title?: unknown }>;
+      const titles = items.map((item) => String(item.title ?? "")).filter(Boolean);
+      return {
+        id: row.id,
+        kind: "direction" as const,
+        question: `The direction changed: ${row.statement.slice(0, 300)}. For the work it affects${titles.length ? ` (${titles.slice(0, 4).join("; ")})` : ""}: adapt it, continue as is, or drop it? Approve going ahead with the change?`,
+      };
+    }),
+  ];
+}
+
+/**
+ * Fork (FORK.md 1.58, live 1129g D23): a question the agent puts to him while a brief card or a
+ * direction card of its chat is open folds into that card when it asks the card's own step,
+ * whatever the run's brief verdict was. Whether it asks that step is the dedupe judge's reading
+ * (one answer settles both); no verdict, or unsure, = filed as its own card (the safe side).
+ */
+export async function ownerCardForQuestion(
+  deps: Pick<InboxDeps, "prisma" | "judge" | "config">,
+  input: {
+    spaceId: string;
+    threadId: string;
+    botId: string;
+    botName?: string | undefined;
+    question: string;
+  },
+): Promise<{ id: string; kind: "brief" | "direction" } | undefined> {
+  const config = deps.config ?? decisionsConfig();
+  if (!config.inboxDedupe || !input.question.trim()) return undefined;
+  const cards = await openOwnerCardsIn(deps.prisma, input);
+  if (!cards.length) return undefined;
+  const judged = await judgeSameQuestion(
+    { question: input.question, options: [], askedBy: input.botName },
+    cards.map((card) => ({
+      id: card.id,
+      question: card.question,
+      options: [],
+      askedBy: input.botName,
+    })),
+    { ...deps.judge, config },
+  );
+  if (typeof judged.answer === "string") return undefined;
+  const hit = judged.answer
+    .filter((entry) => sameQuestionMerges(entry, config.inboxDedupeMinConfidence, false))
+    .sort((a, b) => b.confidence - a.confidence)[0];
+  const card = hit ? cards.find((entry) => entry.id === hit.id) : undefined;
+  return card ? { id: card.id, kind: card.kind } : undefined;
+}
+
+/**
  * Put a waiting card (or a prose ask) into the inbox: known already, merged into the open item
  * that asks the same thing, or a new item.
  */

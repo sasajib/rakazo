@@ -38,7 +38,7 @@ import { briefAwaitingOwnerIn, workItemIdOfRun } from "../work-ledger/links.js";
 import { decisionsConfig } from "./config.js";
 import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.js";
 import { decidePending } from "./decide.js";
-import { retireAskerPart, trackInboxCard, waitingCardsOf } from "./inbox.js";
+import { ownerCardForQuestion, retireAskerPart, trackInboxCard, waitingCardsOf } from "./inbox.js";
 import { judgeFinalReply } from "./judge.js";
 import { createDecisionStore } from "./store.js";
 
@@ -177,8 +177,31 @@ async function ownerMessagesOf(ctx: RunContext): Promise<string[]> {
 async function briefStepCard(
   ctx: RunContext,
   verdict: ResolvedDecision | undefined,
+  question?: string | undefined,
 ): Promise<{ id: string } | undefined> {
-  if (verdict?.basis !== "owner_brief") return undefined;
+  if (verdict?.basis !== "owner_brief") {
+    // Fork (FORK.md 1.58, live 1129g D23): whatever the verdict, a question that asks the step
+    // an open brief or direction card of this chat already puts to him folds into that card.
+    if (!question) return undefined;
+    const card = await ownerCardForQuestion(
+      { prisma: ctx.deps.prisma },
+      {
+        spaceId: ctx.run.spaceId,
+        threadId: ctx.thread.id,
+        botId: ctx.bot.id,
+        botName: ctx.bot.name,
+        question,
+      },
+    ).catch(() => undefined);
+    if (card)
+      getLogger().info("inbox.merged_into_brief", {
+        "run.id": ctx.runId,
+        "brief.id": card.id,
+        "inbox.card": card.kind,
+        "inbox.basis": "judged",
+      });
+    return card;
+  }
   const brief = await briefAwaitingOwnerIn(ctx.deps.prisma, {
     spaceId: ctx.run.spaceId,
     threadId: ctx.thread.id,
@@ -195,7 +218,7 @@ async function briefStepCard(
 
 /** The ask tool's answer when its question is the brief card's own step (D19). */
 export const BRIEF_STEP_ASK_TEXT =
-  "This question is already in front of the owner on the brief's own card (Approve / Edit / skip the brief, or the directions to pick), so it was not put to him a second time. Do not ask it again: end your turn now with one short line, and go on when he answers on the card.";
+  "This question is already in front of the owner on the brief's own card (Approve / Edit / skip the brief, or the directions to pick) or on the change-of-direction card, so it was not put to him a second time. Do not ask it again: end your turn now with one short line, and go on when he answers on the card.";
 
 export async function decideAskForOwner(
   ctx: RunContext,
@@ -229,7 +252,7 @@ export async function decideAskForOwner(
       },
     );
     if (outcome.action === "decided") return { text: outcome.text };
-    if (outcome.action === "ask" && (await briefStepCard(ctx, outcome.verdict)))
+    if (outcome.action === "ask" && (await briefStepCard(ctx, outcome.verdict, ask.question)))
       return { text: BRIEF_STEP_ASK_TEXT };
     if (outcome.action === "ask") {
       if (pendingVerdicts.size >= PENDING_VERDICTS_MAX) pendingVerdicts.clear();
@@ -474,7 +497,10 @@ export async function settleFinalReply(
         if (
           config.inbox &&
           outcome.action !== "decided" &&
-          !(outcome.action === "ask" && (await briefStepCard(ctx, outcome.verdict)))
+          !(
+            outcome.action === "ask" &&
+            (await briefStepCard(ctx, outcome.verdict, redactSecrets(answer.question, ctx.secrets)))
+          )
         ) {
           tracked = await trackInboxCard(inboxDeps(ctx), {
             spaceId: run.spaceId,

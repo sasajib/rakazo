@@ -18,6 +18,7 @@ import { runWorkLedgerPass } from "../work-ledger/stall-watch.js";
 import { ingestOwnerAttention } from "./attention.js";
 import { decisionsConfig } from "./config.js";
 import {
+  ownerCardForQuestion,
   refreshInboxItem,
   retireAskerPart,
   retireCardsOfOwnerEndedWork,
@@ -1320,6 +1321,68 @@ describePostgres("one card per subject, one asker's part settled alone (PostgreS
       }),
     );
     expect(last.state).toBe("retired");
+  });
+
+  it("live D23: an approval question folds into the open brief or direction card whatever the verdict", async () => {
+    const w = await space();
+    const input = (question: string) => ({
+      ...w.a,
+      spaceId: w.spaceId,
+      botName: "Agent A",
+      question,
+    });
+    // No open card: nothing to fold into, the judge is not asked.
+    const before = judged.length;
+    expect(await system(() => ownerCardForQuestion(deps(), input("Approve?")))).toBeUndefined();
+    expect(judged.length).toBe(before);
+    const briefId = await brief(w, w.a, "Quillon toy company site v2");
+    answer = () => ({ same: [{ id: briefId, same: true, confidence: 0.95 }] });
+    expect(
+      await system(() =>
+        ownerCardForQuestion(
+          deps(),
+          input("Do you approve the new children's toy company brief for Quillon?"),
+        ),
+      ),
+    ).toEqual({ id: briefId, kind: "brief" });
+    // A different question (the judge says so): its own card.
+    answer = () => ({ same: [{ id: briefId, same: false, confidence: 0.9 }] });
+    expect(
+      await system(() => ownerCardForQuestion(deps(), input("Which domain should I register?"))),
+    ).toBeUndefined();
+    // A pending direction change listing this chat's work is a card too.
+    const changeId = randomUUID();
+    await system(() =>
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "direction_changes" ("id","spaceId","botId","userId","threadId","key","statement","items","status")
+         VALUES ($1,$2,$3,$4,$5,'positioning','We are a toy company.',$6::jsonb,'pending')`,
+        changeId,
+        w.spaceId,
+        w.b.botId,
+        w.userId,
+        w.b.threadId,
+        JSON.stringify([
+          {
+            id: "W1",
+            type: "brief",
+            refId: briefId,
+            title: "Quillon site",
+            threadId: w.a.threadId,
+            botId: w.a.botId,
+            recommended: "adapt",
+          },
+        ]),
+      ),
+    );
+    answer = () => ({ same: [{ id: changeId, same: true, confidence: 0.9 }] });
+    expect(
+      await system(() =>
+        ownerCardForQuestion(deps(), input("Shall I adapt the site to the toy company direction?")),
+      ),
+    ).toEqual({ id: changeId, kind: "direction" });
+    // No verdict (the judge fails): filed as its own card.
+    answer = () => "not json";
+    expect(await system(() => ownerCardForQuestion(deps(), input("Approve?")))).toBeUndefined();
   });
 
   it("live D24: the judge is shown each asker's work", async () => {
