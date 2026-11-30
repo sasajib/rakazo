@@ -85,14 +85,15 @@ describe("built-in tool bridge", () => {
     // most used deferred tool, and a lookup before each message cost a step; schedule_create says
     // whether a routine runs in its chat, and takes the events (webhook, Git, chat, email) a
     // routine can start on, saying a Git event needs no connected app; schedule_list reaches a
-    // managed bot's routines; update_bot carries the settings its owner can change;
+    // managed bot's routines; update_bot carries the settings its owner can change and says
+    // another bot's are read with list_fleet;
     // update_preferences includes the chat model picker and reply streaming; remember takes a
     // list of operations so one call can make room and add, each with an optional end, and edits
     // the Space's shared memory too, and says what stays out of memory and how to make room
     // without abbreviating; shell says to open the bot's screen when a graphical program
     // finds no display; schedule_create takes an end date for a repeat or watch, so a limited
     // stretch is one routine; find_tool also finds apps and paid services. (Upstream's own cap
-    // here: 38_343.)
+    // here: 38_379.)
     // Fork: standing_set, bot_queue, call_user, schedule_cancel, schedule_update and the five
     // scratchpad tools are listed on every run, message_bot takes lane, force and replaces,
     // shell carries the background-job wording and flag, the four job tools and plan_propose are
@@ -111,6 +112,8 @@ describe("built-in tool bridge", () => {
     // 51_047 (1.46 shortened ask_user's and other descriptions, -135); nothing new is pinned, the
     // two work tools stay behind find_tool. Cap = measured + 53. Fork 1.62: standing_set says
     // that his words decide for whom a rule holds (+134, measured 51_181). Cap = measured + 49.
+    // Upstream sync 1130h: update_bot says another bot's settings are read with list_fleet (+36;
+    // with 1.64's -36 measured 51_181 again).
     expect(definitionBytes(listed)).toBeLessThanOrEqual(51_230);
     expect(deferred.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(["render_plot", "create_space", "generate_secret"]),
