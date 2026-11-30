@@ -322,7 +322,11 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # rule scope (1.62): a rule he gives one agent stays its own unless his words make it
             # everyone's (scope judge); agent calls to owner-only brief actions are errors
             ("resolveRuleScope(", 3), ("judgeRuleScope(", 2), ("recordScopedChange(", 1),
-            ("standing.scope_judge", 1), ("ONLY_OWNER", 1)]
+            ("standing.scope_judge", 1), ("ONLY_OWNER", 1),
+            # own rules in the decision judge (1.63): the asking agent's own STANDING.md reaches its
+            # own decisions (run seams + inbox re-check), marked as his rules for this agent only
+            ("readAgentStandingOf(", 1), ("agentStandingFor", 1), ("decision.own_rules", 1),
+            ("this agent only", 3)]
 results = []
 
 

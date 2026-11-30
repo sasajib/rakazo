@@ -41,8 +41,8 @@ import {
 import { warmTaskVector } from "../skill-autoload/autoload.js";
 import {
   backgroundHelperLimitNote,
-  helperBudgetNote,
   HELPER_MODEL_DECLINED,
+  helperBudgetNote,
   helperPrompt,
   helperQueueFullNote,
   queuedNote,

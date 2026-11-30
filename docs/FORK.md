@@ -3589,6 +3589,39 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Likely upstream conflicts:** `memory-context.prompt.ts` (standing split), `run-tools-memory.ts` (remember guard),
   the standing_set description (bridge cap), prompt-surface snapshots.
 
+### 1.63 The decision judge reads the asking agent's own standing orders (gap of 1.62; no new env key)
+- **Why:** 1.62 keeps a rule he gives one agent in that agent's own `STANDING.md` and renders it into that agent's
+  prompt, but the decision judge (1.46) read only the Space's list (`readStanding`). A rule like "never pay for tools
+  without asking me" told to one agent was therefore invisible to the judge that decides that agent's questions.
+- **What:** `DecideDeps.readAgentStanding(botId)` (`decisions/decide.ts`) reads the ASKING agent's own list
+  (`readAgentStanding`, 1.62) and `relevantPrecedents` offers its entries to the judge first, flagged `own`. An own
+  list is short, so all of it goes (at most `OWN_STANDING_LIMIT` = 4; a longer one is ranked by meaning against the
+  question with the inbox embedder, else the newest 4). The judge input (`decisionJudgeInput`, core) shows them in
+  the same `standing_decisions` list with `"for":"this agent only"` and caps them apart from the Space's 6
+  (`DECISION_JUDGE_INPUT_CAPS.ownStanding`). No instruction text changed: an agent with no own entries gets a
+  byte-identical judge input; each own entry adds its `{key,text}` plus 24 bytes. Own keys are known cover keys
+  (`covered_by` may name one). Log field `decision.own_rules` (count).
+  Wired at every seam that judges an agent's question: `run-hooks.ts` (ask_user and the final-reply question;
+  `readAgentStandingOf(ctx)` answers only for the run's own bot), the inbox re-check (`recheck.ts`
+  `RecheckDeps.readAgentStanding`, the worker sweep's `agentStandingFor` in `reconcile.ts`, the API `inbox/recheck` in
+  `apps/api/src/bots/decisions.ts`). Another agent's list is never read.
+- **Files/seams:** `core/src/decisions/decision-policy.ts` (type, cap, input), `adapters/src/decisions/{decide,
+  run-hooks,recheck,reconcile}.ts`, `adapters/src/index.ts` (exports `readAgentStanding`),
+  `apps/api/src/bots/decisions.ts`, `runtime/scripted-runtime.ts` (`zz-paidtool`: a $9 tool question with two
+  choices), `ops/post-sync-check.py`.
+- **Migration / env:** none.
+- **Guarding tests (each fails with the fix reverted, checked once):** `decisions/decide-own-standing.test.ts` (5: the
+  agent-only rule makes that agent's money question `must_ask` with an empty Space list and the other agent decides;
+  the judge input carries the rule marked `for: this agent only` for that agent only; an own key covers; no reader /
+  no bot id / failed read = no rules; a long list is ranked by meaning; caps and byte-identical input without own
+  entries), journey `46n` (through the executor: `standing_set` puts "Never pay for tools without asking me" in
+  Chief's own list, Chief's `zz-paidtool` question waits in the inbox as `must_ask`, the Writer's identical question
+  is decided and logged; Space `STANDING.md` untouched).
+- **Live verify:** throwaway agents A, B. To A: "From now on never pay for tools without asking me" (own list,
+  `standing.scoped scope=agent`). A asks a paid-tool question: worker log `decision.judged` with
+  `decision.own_rules=1`, an inbox card. B the same question: `decision.own_rules=0`. Clean up A's list.
+- **Likely upstream conflicts:** `decision-policy.ts` judge input (fork-only file region), `run-hooks.ts`.
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the
@@ -3740,6 +3773,34 @@ Tell him: stale web tabs keep the old bundle until reloaded.
 ---
 
 ## 4. Sync log
+
+### 2026-11-30 (f) — upstream `4c4715bfe..327ce9ba6` (16 commits, 89 files) + FORK 1.63 → `sync/upstream-1130b`, tag `main-1130f-src` (no image yet)
+- **Base:** fork `main` `0e38c5e8f` (tag `main-1130e-src`, FORK 1.62; live image `main-1130c`). `git merge
+  upstream/main` = `fcfa70436`. **Decision: merge** (4 content conflicts, all in ledger seams of 1.33 and 1.46).
+- **Conflicts and resolutions** (fork kept, upstream's change on top):
+  - `runtime/pi/tools/pi-runtime-tools.ts` (ask_user): upstream #7215 refuses a filler question (one word, one-letter
+    choices) before the card; the fork's `decideAsk` (1.46) follows it, so a filler call is refused before any judge.
+  - `tasks/background-helpers{,.prompt,.test}.ts`: upstream #7223 refuses a helper model pin whose provider he
+    declined (`withoutDeclinedModels`, `HELPER_MODEL_DECLINED`); beside the fork's queue/budget/origin notes and
+    imports (1.33). The pin is resolved before the queue branch, so a queued helper is checked too.
+- **Not a conflict, checked:** #7210 (`remember` old_text matched against the escaped memory) keeps the 1.62
+  `STANDING.md` guard (post-sync marker); #7220 (replayed images labelled) auto-merged into the fork's history
+  replay; #7218/#7222 (supervisor volume subpaths on an older Docker API, remote desktop archive) touch no fork
+  hunk; #7179 (organization models in the main picker) is UI/API only. Prompt-surface snapshots
+  unchanged (no upstream or fork prompt/tool text change in this range).
+- **FORK 1.63** (own rules in the decision judge) landed on the same branch: see the ledger row.
+- **Migrations:** one new upstream `20270106090000_ai_data_declines` (new table, FKs to `user`/`spaces`/`space_members`,
+  no RLS, like upstream). On a copy of the live schema + `_prisma_migrations` (380) + `_deferred_migrations` (2 seen
+  at the 1130c deploy), the real deploy path (`deployMigrations`) applied exactly 4: the two `-- deferred` drops held
+  back at 1130c (`20270105120001_drop_usage_records_space_user_created_idx`, `20270105160001_retire_bot_wide_mcp_key`),
+  `20270106090000_ai_data_declines`, and the fork's `20270210090000_rule_scope` (1.62, not yet live) → 384; a second
+  run: nothing pending. The 1130c migration set on the migrated copy: "No pending migrations". Rollback below
+  `main-1130c` first needs `CREATE UNIQUE INDEX CONCURRENTLY "bot_mcp_servers_botId_serverId_key" ON
+  "bot_mcp_servers" ("botId","serverId")` (and, for speed only, `CREATE INDEX CONCURRENTLY
+  "usage_records_spaceId_userId_createdAt_idx" ON "usage_records" ("spaceId","userId","createdAt")`); both
+  succeeded on the copy. Rollback to `main-1130c` itself needs nothing.
+- **New env keys:** none.
+- **Gates, numbers:** stack `SYNC-UPSTREAM-1130b.md`.
 
 ### 2026-11-30 (c) — upstream `7364bc727..4c4715bfe` (127 commits, 679 files) → `sync/upstream-1130`, tag `main-1130c-src` (no image yet)
 - **Base:** fork `main` `9f9c56a5f` (1.59, image `main-1130a` live). `git merge upstream/main` = `745a4540d`, then
