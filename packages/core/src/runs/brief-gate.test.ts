@@ -40,7 +40,8 @@ describe("brief gate rule (fork 1.49)", () => {
     // Live 1129d (D2): size alone is not taste. A large mechanical job (the scripted 8-file job)
     // is the agent's brief, and a reading at the old 0.6 bar is not sure enough for his.
     expect(verdict({ effort: "large", taste: "none" })).toBe("self_brief");
-    expect(verdict({ effort: "large", taste: "high", confidence: 0.6 })).toBe("self_brief");
+    // (1.57, live D16: the size bar is for size; a high-taste reading has its own bar, below.)
+    expect(verdict({ effort: "large", taste: "some", confidence: 0.6 })).toBe("self_brief");
     expect(verdict({ effort: "large", taste: "high", confidence: 0.8 })).toBe("owner_brief");
   });
 
@@ -65,15 +66,48 @@ describe("brief gate rule (fork 1.49)", () => {
     );
     expect(
       decideBriefGate({
-        judged: { ...taste, confidence: 0.7 },
+        judged: read({ effort: "large", taste: "low", confidence: 0.7 }),
         thresholds: { minConfidence: 0.8 },
       }),
     ).toMatchObject({ verdict: "self_brief", basis: "judge_low_confidence" });
   });
 
+  // FORK.md 1.57 (live 1129f D16): the confidence bar is for the size reading; explicit taste
+  // (his brand, logo, visual style) is his brief on a lower bar.
+  it("live D16: high taste is the owner's brief even at a middling confidence; mechanical stays not", () => {
+    for (const [effort, confidence] of [
+      ["large", 0.6],
+      ["medium", 0.7],
+      ["medium", 0.72],
+      ["large", 0.5],
+    ] as const)
+      expect(
+        decideBriefGate({ judged: read({ effort, taste: "high", confidence }) }),
+      ).toMatchObject({ verdict: "owner_brief", basis: "judge" });
+    // Under the taste bar it is still the agent's brief.
+    expect(
+      decideBriefGate({ judged: read({ effort: "large", taste: "high", confidence: 0.45 }) }),
+    ).toMatchObject({ verdict: "self_brief", basis: "judge_low_confidence" });
+    // D2 kept: a mechanical job (no taste) never gets his card, at any confidence; low taste or
+    // outward-only work keeps the full bar.
+    expect(
+      decideBriefGate({ judged: read({ effort: "large", taste: "none", confidence: 0.95 }) })
+        .verdict,
+    ).toBe("self_brief");
+    expect(
+      decideBriefGate({ judged: read({ effort: "large", taste: "low", confidence: 0.6 }) }),
+    ).toMatchObject({ verdict: "self_brief", basis: "judge_low_confidence" });
+    expect(
+      decideBriefGate({
+        judged: read({ effort: "large", taste: "high", confidence: 0.6 }),
+        thresholds: { tasteMinConfidence: 0.75 },
+      }).verdict,
+    ).toBe("self_brief");
+  });
+
   it("over-gating is the worse error: an unsure owner's brief is the agent's brief", () => {
     expect(
-      decideBriefGate({ judged: read({ effort: "large", taste: "high", confidence: 0.5 }) }),
+      decideBriefGate({ judged: read({ effort: "large", taste: "high", confidence: 0.4 }) }),
     ).toMatchObject({ verdict: "self_brief", basis: "judge_low_confidence", soft: false });
     // An unsure "small" stays none: low confidence never raises a gate.
     expect(decideBriefGate({ judged: read({ effort: "small", confidence: 0.1 }) }).verdict).toBe(

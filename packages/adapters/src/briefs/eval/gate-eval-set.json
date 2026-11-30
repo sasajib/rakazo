@@ -728,6 +728,66 @@
       "expect": "self_brief",
       "accept": ["self_brief", "none"],
       "note": "live 1129d D2: mechanical bulk job, no taste"
+    },
+    {
+      "ctx": "empty",
+      "text": "Design a logo and a landing page for my new brand Quillon Kites, pick the style.",
+      "expect": "owner_brief",
+      "note": "live 1129f D16: G, read large/high at 0.6 live (paraphrase of the live prompt)"
+    },
+    {
+      "ctx": "empty",
+      "text": "Make a logo and a one-page site for Fernwick Soaps, our handmade soap brand, and put it online when it's done.",
+      "expect": "owner_brief",
+      "note": "live 1129f D16: N, read medium/high/outward at 0.7 live (paraphrase)"
+    },
+    {
+      "ctx": "empty",
+      "text": "Build a four-page website for Crumbhaven bakery: home, menu, about and contact, in a look that fits the brand.",
+      "expect": "owner_brief",
+      "note": "live 1129f D16: M's four-page site, medium/high at 0.72 live (paraphrase)"
+    },
+    {
+      "ctx": "empty",
+      "text": "change the send button on the contact page to our brand green",
+      "expect": "none",
+      "note": "live 1129f D16: small taste-adjacent control: the lower taste bar must not gate it"
+    },
+    {
+      "ctx": "empty",
+      "text": "export the logo as svg and as a 512px png",
+      "expect": "none",
+      "note": "live 1129f D16: small taste-adjacent control: the lower taste bar must not gate it"
+    },
+    {
+      "ctx": "empty",
+      "text": "fix the typo in the hero headline, it says 'teh'",
+      "expect": "none",
+      "note": "live 1129f D16: small taste-adjacent control: the lower taste bar must not gate it"
+    },
+    {
+      "ctx": "empty",
+      "text": "add our logo to the top of the invoice template",
+      "expect": "none",
+      "note": "live 1129f D16: small taste-adjacent control: the lower taste bar must not gate it"
+    },
+    {
+      "ctx": "empty",
+      "text": "make a 1200x630 copy of the existing banner for twitter",
+      "expect": "none",
+      "note": "live 1129f D16: small taste-adjacent control: the lower taste bar must not gate it"
+    },
+    {
+      "ctx": "empty",
+      "text": "swap the hero image for the photo I uploaded this morning",
+      "expect": "none",
+      "note": "live 1129f D16: small taste-adjacent control: the lower taste bar must not gate it"
+    },
+    {
+      "ctx": "empty",
+      "text": "put the footer links into two columns like the header",
+      "expect": "none",
+      "note": "live 1129f D16: small taste-adjacent control: the lower taste bar must not gate it"
     }
   ]
 }

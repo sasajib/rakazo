@@ -32,6 +32,8 @@ export interface BriefConfig {
   judgeShort: boolean;
   /** An `owner_brief` reading below this confidence is `self_brief`. */
   minConfidence: number;
+  /** `BRIEF_GATE_TASTE_MIN_CONFIDENCE` (0.5): the bar for a high-taste reading (FORK.md 1.57, live D16). */
+  tasteMinConfidence: number;
   /** `BRIEF_GATE_LARGE_NEEDS_OWNER=1`: large work with no taste and nothing outward needs his brief too (default off, live fix 1129d D2). */
   largeNeedsOwner: boolean;
   /** `BRIEF_GATE_TASTE_NEEDS_OWNER=0`: medium taste-bound work is `self_brief`. */
@@ -114,6 +116,7 @@ export function briefConfig(env: Record<string, string | undefined> = process.en
     judgeShort: on(env.BRIEF_GATE_JUDGE_SHORT),
     // Live fix 1129d (D2): 0.75 (was 0.6); large mechanical work is the agent's brief unless =1.
     minConfidence: numberEnv(env.BRIEF_GATE_MIN_CONFIDENCE, 0.75, 0, 1),
+    tasteMinConfidence: numberEnv(env.BRIEF_GATE_TASTE_MIN_CONFIDENCE, 0.5, 0, 1),
     largeNeedsOwner: env.BRIEF_GATE_LARGE_NEEDS_OWNER?.trim()
       ? on(env.BRIEF_GATE_LARGE_NEEDS_OWNER)
       : false,

@@ -63,6 +63,12 @@ export interface GateCoverCandidate {
 export interface GateThresholds {
   /** A judge answer below this is not acted on as `owner_brief` (self_brief instead). */
   minConfidence: number;
+  /**
+   * Fork (FORK.md 1.57, live D16): the bar for a reading whose taste is `high` (his brand,
+   * identity, visual style, public voice). The judge states 0.5-0.78 on honest taste requests;
+   * the size bar above would hand exactly the case the gate exists for to the agent.
+   */
+  tasteMinConfidence: number;
   /** Large work with no taste in it and nothing outward: true = still the owner's brief. */
   largeNeedsOwner: boolean;
   /** Medium work whose result is a matter of taste: true = the owner's brief. */
@@ -75,6 +81,7 @@ export const DEFAULT_GATE_THRESHOLDS: GateThresholds = {
   // Live fix 1129d (D2): his brief is asked for only on a sure reading (a 0.6 reading sent a
   // scripted 8-file job to him); below it the agent writes its own brief.
   minConfidence: 0.75,
+  tasteMinConfidence: 0.5,
   largeNeedsOwner: false,
   tasteNeedsOwner: true,
   reuse: true,
@@ -261,6 +268,7 @@ export function parseGateJudgeAnswer(raw: unknown): GateJudgeAnswer | undefined 
  * | large; or medium and taste high (nothing covers it) | owner_brief   |
  * | medium                                              | self_brief    |
  * | owner_brief below the confidence bar                | self_brief    |
+ * |   (taste high: its own lower bar, 1.57)             |               |
  * | no answer (timeout, error, unreadable)              | self_brief, soft |
  * | switched off                                        | none          |
  */
@@ -301,7 +309,11 @@ export function decideBriefGate(input: {
       ? judged.taste !== "none" || judged.outward || t.largeNeedsOwner
       : judged.taste === "high" && t.tasteNeedsOwner;
   if (!owner) return { verdict: "self_brief", basis: "judge", soft: false, answer: judged };
-  if (judged.confidence < t.minConfidence)
+  // Fork (FORK.md 1.57, live D16): the size bar is for the size question; explicit high taste
+  // has a bar of its own. Mechanical work (taste none) never reaches here as his (D2).
+  const bar =
+    judged.taste === "high" ? Math.min(t.minConfidence, t.tasteMinConfidence) : t.minConfidence;
+  if (judged.confidence < bar)
     return { verdict: "self_brief", basis: "judge_low_confidence", soft: false, answer: judged };
   return { verdict: "owner_brief", basis: "judge", soft: false, answer: judged };
 }
