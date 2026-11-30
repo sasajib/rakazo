@@ -9,9 +9,9 @@ import {
 import { getLogger } from "@rakazo/logging";
 import { loadAgentMemoryContext } from "../../memory/memory-context.js";
 import { latestEndedDate } from "../../memory/memory-expiry.js";
+import { reportRecallFailure } from "../../memory/memory-failures.js";
 import { loadRecentNotices, renderNoticeLedger } from "../../memory/notice-ledger.js";
 import { withLedgerMemory } from "../../memory-ledger/seams.js";
-import { reportRecallFailure } from "../../memory/memory-failures.js";
 import { PARTIAL_REPLY_NOTE } from "../../messaging/automated-messages.prompt.js";
 import {
   historyWindowSize,
