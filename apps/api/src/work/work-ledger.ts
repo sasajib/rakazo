@@ -33,14 +33,18 @@ export function workSendText(input: {
   request: string;
   reason: "reopen" | "reassign";
   fromBotName?: string | null;
+  /** Fork (FORK.md 1.60): his own answer (typed on the Waiting-on-you card). */
+  ownerSays?: string | undefined;
 }): string {
   const words = input.request.replace(/\s+/g, " ").trim().slice(0, 1_200);
   const lead =
     input.reason === "reassign"
       ? `Please take this over${input.fromBotName ? ` from ${input.fromBotName}` : ""}: ${input.title}`
       : `Please pick this up again and finish it: ${input.title}`;
+  const says = input.ownerSays?.trim().slice(0, 2_000);
   return [
     lead,
+    ...(says ? ["", `My answer: "${says}"`] : []),
     ...(words && words !== input.title ? ["", `What I asked at the time: "${words}"`] : []),
     "",
     "(Sent from my Work page. Tell me the result when it is done.)",
@@ -133,7 +137,8 @@ export function createWorkLedgerService(
       actor: Actor,
       input: { id: string } & (
         | { action: "drop" | "park"; reason?: string }
-        | { action: "reopen" | "done" }
+        | { action: "reopen"; note?: string }
+        | { action: "done" }
         | { action: "reassign"; botId: string }
         | { action: "retitle"; title: string }
         | {
@@ -165,6 +170,7 @@ export function createWorkLedgerService(
                 title: current.title,
                 request: current.request,
                 reason: input.action,
+                ownerSays: input.action === "reopen" ? input.note : undefined,
                 fromBotName:
                   input.action === "reassign" ? (bots.get(current.ownerBotId) ?? null) : null,
               }),
