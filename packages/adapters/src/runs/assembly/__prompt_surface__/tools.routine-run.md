@@ -1,5 +1,5 @@
 # Tool surface: routine-run
-66 tools, 84878 bytes of definitions
+66 tools, 84842 bytes of definitions
 
 ## add_mcp_server
 Connect a remote MCP tool server to this Space when the user asks you to add one and provides the details (URL, optional token/headers). The server is created immediately and an approval card appears in the chat; its tools reach you once the user approves it there. Do not invent endpoints; only use details the user provided. Local (stdio) servers can only be added by an admin in Settings.
@@ -26,8 +26,8 @@ See or change the skills of a bot in this space, by bot_id or exact bot_name (yo
 schema e6c6a950061d (536 bytes)
 
 ## brief_write
-Write the brief of larger work before building it. The result says: locked (carry on) or waiting for the owner on a card (end your turn). With id: revise it, post directions, record results, or pass on his reply.
-schema 1188d1a45fdc (908 bytes)
+Write the brief of larger work before building it. The result says: locked (carry on) or waiting for the owner on a card (end your turn). With id: revise it, post directions or record results. Only the owner approves or picks, on its card.
+schema 750b3d69bba7 (845 bytes)
 
 ## complete_reminder
 Complete one reminder in exactly one list on the owner's phone. Use list_reminders to resolve both ids.

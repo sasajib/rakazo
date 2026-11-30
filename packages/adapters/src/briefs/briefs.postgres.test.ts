@@ -25,6 +25,7 @@ import {
   briefToolHold,
   decideBriefBudget,
   OWNER_BRIEF_REQUIRED_NOTE,
+  OWNER_ONLY_BRIEF_ERROR,
   pickBriefDirection,
   recordBriefRun,
   resetBriefHoldCache,
@@ -356,7 +357,7 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
             { id: briefId, owner_reply: "approve" },
             { ownerStartedRun: true, config },
           ),
-        ).toMatchObject({ error: expect.stringContaining("Only the owner's own message") });
+        ).toMatchObject({ error: OWNER_ONLY_BRIEF_ERROR });
         // FORK.md 1.62 (live 1130c N2): a pick on a brief with no directions, or a pick and a
         // reply at once, settles nothing and says so: an error, never ok, so the agent asks him.
         for (const call of [
@@ -830,7 +831,8 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         resetBriefHoldCache();
         expect(await hold("shell", sixth)).toContain("Stop producing now");
         expect((await w.cards("brief")).filter((card) => card.view === "budget")).toHaveLength(2);
-        // His typed "stop" is read by the agent; the run that hit the budget cannot answer for him.
+        // FORK.md 1.64 (live 1130f D5): the budget's continue / stop is his tap; no agent call
+        // settles it, not the run that hit the budget and not the run his typed "stop" started.
         expect(
           await writeBrief(
             w.deps,
@@ -838,21 +840,28 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
             { id: selfId, owner_reply: "continue" },
             { ownerStartedRun: true, config },
           ),
-        ).toMatchObject({ error: expect.stringContaining("Only the owner's own message") });
+        ).toMatchObject({ error: OWNER_ONLY_BRIEF_ERROR });
         const stopRun = await w.turn("stop it there");
         const stopState = await briefPromptState(w.deps, stopRun, {
           ...owner,
           gateJudge: judgeOf(answer({ isWork: false })),
         });
         expect(stopState?.waiting?.[0]).toMatchObject({ on: "budget" });
-        expect(briefInstruction(stopState)).toContain('owner_reply ("continue" or "stop")');
-        const stopped = await writeBrief(
-          w.deps,
-          stopRun,
-          { id: selfId, owner_reply: "stop" },
-          { ownerStartedRun: true, config },
+        expect(briefInstruction(stopState)).toContain(
+          "Only he can continue or stop it, by his tap",
         );
-        expect(stopped).toMatchObject({ ok: true, stage: "done" });
+        expect(briefInstruction(stopState)).not.toContain("owner_reply");
+        expect(
+          await writeBrief(
+            w.deps,
+            stopRun,
+            { id: selfId, owner_reply: "stop" },
+            { ownerStartedRun: true, config },
+          ),
+        ).toMatchObject({ error: OWNER_ONLY_BRIEF_ERROR });
+        expect((await store.get(selfId))!.budgetStoppedAt).toBeNull();
+        const stopped = await decideBriefBudget(w.deps, (await store.get(selfId))!, "stop", config);
+        expect(stopped.row).toMatchObject({ stage: "done" });
         expect(
           (await w.cards("brief")).filter((card) => card.view === "budget").at(-1),
         ).toMatchObject({ status: "stopped" });
@@ -901,7 +910,8 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
           basis: "judge_low_confidence",
         });
 
-        // (e) A typed "yes" to a waiting brief is read by the agent and settled as his answer.
+        // (e) FORK.md 1.64 (live 1130f D5): his typed "yes", or his words handing the decision to
+        // the agent, settle nothing through the agent's tool: only his tap on the card does.
         const logo = await w.turn("make me a logo");
         await briefPromptState(w.deps, logo, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
         const draft = await writeBrief(
@@ -916,16 +926,33 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
           gateJudge: judgeOf(answer({ isWork: false })),
         });
         expect(yesState?.pending?.id).toBe(draft.briefId);
-        expect(briefInstruction(yesState)).toContain('owner_reply ("approve", "skip" or "change")');
-        const typed = await writeBrief(
-          w.deps,
-          yes,
-          { id: draft.briefId, owner_reply: "approve" },
-          { ownerStartedRun: true, config },
+        const yesLine = briefInstruction(yesState)!;
+        expect(yesLine).toContain("Only he can approve it or skip it, by his tap on that card");
+        expect(yesLine).not.toContain("owner_reply");
+        const handed = await w.turn(
+          "Check that brief yourself. If you think it is good, approve it with your brief tool and start building.",
         );
-        expect(typed).toMatchObject({ ok: true, state: "locked_by_owner", stage: "options" });
-        expect(String(typed.note)).toContain("STAGE, directions first");
-        expect((await store.get(String(draft.briefId)))!.lockedVia).toBe("text");
+        for (const [run, call] of [
+          [yes, { id: draft.briefId, owner_reply: "approve" }],
+          [yes, { id: draft.briefId, owner_reply: "skip" }],
+          [yes, { id: draft.briefId, owner_reply: "change", goal: "x" }],
+          [handed, { id: draft.briefId, owner_reply: "approve" }],
+        ] as const) {
+          const refused = await writeBrief(w.deps, run, call, { ownerStartedRun: true, config });
+          expect(refused).toEqual({ error: OWNER_ONLY_BRIEF_ERROR });
+        }
+        expect((await store.get(String(draft.briefId)))!).toMatchObject({
+          state: "draft",
+          skipped: false,
+        });
+        // His tap approves it.
+        const typed = await applyBriefDecision(
+          w.deps,
+          (await store.get(String(draft.briefId)))!,
+          "approve",
+          "click",
+        );
+        expect(typed.row).toMatchObject({ state: "locked_by_owner", stage: "options" });
 
         // (f) "None of these: here is my reference" starts production with his reference.
         await writeBrief(
@@ -948,23 +975,30 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
             { id: draft.briefId, owner_pick: "A" },
             { ownerStartedRun: true, config },
           ),
-        ).toMatchObject({ error: expect.stringContaining("Only the owner's own message") });
-        // His typed answer is read by the agent of the run his message started.
+        ).toMatchObject({ error: OWNER_ONLY_BRIEF_ERROR });
+        // Nor the run his typed answer started: his pick (or his own reference) is his tap.
         const none = await w.turn("none of these, use the image I sent: the green door");
         const noneState = await briefPromptState(w.deps, none, {
           ...owner,
           gateJudge: judgeOf(answer({ isWork: false })),
         });
         expect(noneState?.waiting?.[0]).toMatchObject({ on: "pick" });
-        expect(briefInstruction(noneState)).toContain("owner_pick (the letter, or his reference");
-        const typedPick = await writeBrief(
+        expect(briefInstruction(noneState)).toContain("you cannot pick for him");
+        expect(
+          await writeBrief(
+            w.deps,
+            none,
+            { id: draft.briefId, owner_pick: "Use the image I sent: the green door" },
+            { ownerStartedRun: true, config },
+          ),
+        ).toMatchObject({ error: OWNER_ONLY_BRIEF_ERROR });
+        expect((await store.get(String(draft.briefId)))!.stage).toBe("options");
+        const typedPick = await pickBriefDirection(
           w.deps,
-          none,
-          { id: draft.briefId, owner_pick: "Use the image I sent: the green door" },
-          { ownerStartedRun: true, config },
+          (await store.get(String(draft.briefId)))!,
+          { reference: "Use the image I sent: the green door" },
         );
-        expect(typedPick).toMatchObject({ ok: true, stage: "production" });
-        expect(String(typedPick.note)).toContain("STAGE, production");
+        expect(typedPick.row).toMatchObject({ stage: "production" });
         const own = {
           row: (await store.get(String(draft.briefId)))!,
           message: `None of the directions for "Logo". My reference: Use the image I sent: the green door`,

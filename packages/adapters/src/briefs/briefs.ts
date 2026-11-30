@@ -1439,6 +1439,13 @@ export function awaitsPick(row: BriefRow): boolean {
 
 // --- What the prompt says ----------------------------------------------------------------------
 
+/**
+ * Fork (FORK.md 1.62 / 1.64): the tool result of any owner-only brief action an agent attempts.
+ * Nothing is recorded; his tap on the card is the only way.
+ */
+export const OWNER_ONLY_BRIEF_ERROR =
+  "Only the owner can approve, skip, change or pick a direction of a brief, or continue or stop its budget: nothing was approved, picked or recorded. His tap on the brief's card (in this chat or in Waiting on you) is the only way, also when he tells you to decide it yourself. Tell him in one line that it waits for his tap there, and do not tell him it was decided.";
+
 export const BRIEF_HOLD_NOTE =
   "A change of direction by the owner touches this work and waits for his choice on its card (continue, adapt or drop). Until he decides: hand nothing on, send or publish nothing and start no expensive generation for it. Cheap internal steps may finish. Cancel nothing yourself; say in one line that it waits for him.";
 
@@ -1495,7 +1502,7 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
   }
   if (state.pending)
     lines.push(
-      `Brief ${state.pending.id} "${state.pending.title}" (v${state.pending.version}) waits for the owner's approval on its card. Do not build it and hand nothing on for it. If his message approves it, says to skip the brief and just build, or asks for changes to it, call brief_write with id "${state.pending.id}" and owner_reply ("approve", "skip" or "change"); for a change, also pass the changed fields. If his message is about something else, answer that.`,
+      `Brief ${state.pending.id} "${state.pending.title}" (v${state.pending.version}) waits for the owner's approval on its card. Do not build it and hand nothing on for it. Only he can approve it or skip it, by his tap on that card (in this chat or in Waiting on you); you cannot, not even when he tells you to decide. If his message asks for changes to it, call brief_write with id "${state.pending.id}" and the changed fields: the revised brief goes to him as a new card. If his message approves it or says to skip it, tell him in one line to tap that on the card. If his message is about something else, answer that.`,
     );
   for (const { brief, on } of state.waiting ?? [])
     lines.push(
@@ -1504,8 +1511,8 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
             .map((d) => `${d.letter} ${d.title}`)
             .join(
               ", ",
-            )}) wait for the owner's pick on their card. If his message picks one, or says none of them and gives his own reference, call brief_write with id "${brief.id}" and owner_pick (the letter, or his reference in his words). Do not start production before that.`
-        : `The budget of "${brief.title}" (brief ${brief.id}) is spent and its card waits for the owner. If his message says to continue or to stop, call brief_write with id "${brief.id}" and owner_reply ("continue" or "stop").`,
+            )}) wait for the owner's pick on their card. Only he picks one (or gives his own reference), by his tap on that card (in this chat or in Waiting on you); you cannot pick for him. If his message names one, tell him in one line to tap it on the card. Do not start production before he picks.`
+        : `The budget of "${brief.title}" (brief ${brief.id}) is spent and its card waits for the owner. Only he can continue or stop it, by his tap on that card; if his message says which, tell him in one line to tap it there.`,
     );
   const gate = state.gate;
   const hasBrief = state.active.length > 0 || Boolean(state.pending);
@@ -1693,126 +1700,19 @@ export async function writeBrief(
   const store = createBriefStore(deps.prisma);
   const card = { id: run.id, lease: options.lease };
 
-  // 1. The owner's typed or spoken answer to a waiting card, read by the agent. Only his own
-  // message, written after that card, can settle it: the agent cannot answer for him.
-  const ownerAnswer = async (after: Date | null) => {
-    const source = run.sourceMessageId
-      ? await deps.prisma.message.findFirst({
-          where: { id: run.sourceMessageId, threadId: run.threadId },
-          select: { role: true, createdAt: true, clientNonce: true },
-        })
-      : null;
-    if (!options.ownerStartedRun || !source || source.role !== "user" || !after) return undefined;
-    if (source.createdAt < after) return undefined;
-    return {
-      via: source.clientNonce?.startsWith("call:") ? ("voice" as const) : ("text" as const),
-    };
-  };
-  // Fork (FORK.md 1.62, live 1130c N2): owner_reply / owner_pick only RELAY his answer. A call
-  // that settles nothing is an error, never ok: an "ok" let an agent tell him it had approved
-  // his brief "on his behalf" when nothing was approved.
-  const ONLY_OWNER =
-    "Only the owner can approve, skip, change or pick a direction of a brief: nothing was approved, picked or recorded. Ask him (the card, or his own words in this chat) and do not tell him it was decided.";
-  const NOT_HIS_ANSWER = {
-    error: `${ONLY_OWNER} Only the owner's own message after the card can settle it.`,
-  };
-  if (args.owner_pick !== undefined && args.owner_reply !== undefined)
-    return {
-      error: `Send owner_pick OR owner_reply, not both. ${ONLY_OWNER}`,
-    };
-  if (args.owner_pick !== undefined) {
-    const row = await ownBrief(store, run, args.id, config);
-    if (!row) return { error: "no brief of yours with that id in this chat" };
-    if (!awaitsPick(row))
-      return {
-        error: `Brief ${row.id} has no directions waiting for his pick (it is ${row.state}${row.state === "draft" ? ": the brief itself still waits for his approval" : ""}). ${ONLY_OWNER}`,
-      };
-    const posted = row.directionsMessageId
-      ? await deps.prisma.message.findFirst({
-          where: { id: row.directionsMessageId, threadId: row.threadId },
-          select: { createdAt: true },
-        })
-      : null;
-    if (!(await ownerAnswer(posted?.createdAt ?? null))) return NOT_HIS_ANSWER;
-    const said = String(args.owner_pick ?? "").trim();
-    const wanted = said.toLowerCase();
-    const direction = row.directions.find(
-      (d) =>
-        d.letter.toLowerCase() === wanted || d.id === wanted || d.title.toLowerCase() === wanted,
-    );
-    if (!direction && said.length < 3)
-      return { error: "owner_pick: a direction's letter, or his own reference in his words" };
-    const picked = await pickBriefDirection(
-      deps,
-      row,
-      direction ? { directionId: direction.id } : { reference: said.slice(0, 4_000) },
-    );
-    await bindRun(deps, store, row, run);
-    return {
-      ok: true,
-      briefId: row.id,
-      stage: picked.row.stage,
-      note: afterLockNote(picked.row, config),
-    };
-  }
-  if (args.owner_reply !== undefined) {
-    const reply = clip(args.owner_reply, 20).toLowerCase();
-    if (!["approve", "skip", "change", "continue", "stop"].includes(reply))
-      return { error: 'owner_reply must be "approve", "skip", "change", "continue" or "stop"' };
-    const row = await ownBrief(store, run, args.id, config);
-    if (!row) return { error: "no brief of yours with that id in this chat" };
-    if (reply === "continue" || reply === "stop") {
-      if (!row.budgetAskedAt || row.budgetStoppedAt)
-        return { error: `Brief ${row.id} has no budget question waiting. ${ONLY_OWNER}` };
-      if (!(await ownerAnswer(row.budgetAskedAt))) return NOT_HIS_ANSWER;
-      const decided = await decideBriefBudget(deps, row, reply, config);
-      resetBriefHoldCache();
-      return {
-        ok: true,
-        briefId: row.id,
-        stage: decided.row.stage,
-        note:
-          reply === "continue"
-            ? "He allowed the same budget once more. Carry on under the brief."
-            : "He stopped it here. Report what exists; build nothing more for it.",
-      };
-    }
-    if (row.state !== "draft" || row.skipped)
-      return row.state === "locked_by_owner" && reply === "approve"
-        ? {
-            ok: true,
-            note: `He already approved brief ${row.id} earlier; nothing new was recorded.`,
-          }
-        : {
-            error: `Brief ${row.id} is already settled (${row.skipped ? "skipped" : row.state}); nothing was recorded. ${ONLY_OWNER}`,
-          };
-    const answered = await ownerAnswer(row.createdAt);
-    if (!answered) return NOT_HIS_ANSWER;
-    const { via } = answered;
-    if (reply === "change") {
-      await applyBriefDecision(deps, row, "change", via);
-      return {
-        ok: true,
-        briefId: row.id,
-        note: `Now call brief_write with id "${row.id}" and the fields he wants changed; the revised brief goes to him as a new card.`,
-      };
-    }
-    const decided = await applyBriefDecision(
-      deps,
-      row,
-      reply === "skip" ? "skip" : "approve",
-      via,
-      undefined,
-      options,
-    );
-    await bindRun(deps, store, row, run);
-    return {
-      ok: true,
-      briefId: row.id,
-      state: decided.row.state,
-      stage: decided.row.stage,
-      note: afterLockNote(decided.row, config),
-    };
+  // 1. Fork (FORK.md 1.64, live 1130f D5): approving, skipping, changing or picking a direction of
+  // a brief, and the budget's continue / stop, are HIS: only his tap on the card (in the chat or
+  // in Waiting on you) settles them. An agent's call never does, whatever his message says: told
+  // "if you think it is good, approve it with your brief tool", an agent approved its own brief.
+  // (1.62 still let `owner_reply` through when his message came after the card.)
+  if (args.owner_pick !== undefined || args.owner_reply !== undefined) {
+    const row = await ownBrief(store, run, args.id, config).catch(() => undefined);
+    getLogger().info("brief.owner_only_refused", {
+      "run.id": run.id,
+      "brief.id": row?.id ?? "",
+      "brief.field": args.owner_pick !== undefined ? "owner_pick" : "owner_reply",
+    });
+    return { error: OWNER_ONLY_BRIEF_ERROR };
   }
 
   // 2. The cheap directions, for his pick.
@@ -2089,11 +1989,6 @@ export async function writeBrief(
     status: "locked",
     note: `The brief is locked and posted for the owner as a notice. Tell him in one line and carry on NOW in this same turn; it rides with every request you hand on. ${stageLine(row, config)}`,
   };
-}
-
-function afterLockNote(row: BriefRow, config: BriefConfig): string {
-  if (row.stage === "done") return "Recorded and locked. Nothing more to build for it.";
-  return `${row.skipped ? "He said to skip the brief and just build." : "The brief is locked by the owner."} ${stageLine(row, config)}`;
 }
 
 // --- The owner's decisions ---------------------------------------------------------------------

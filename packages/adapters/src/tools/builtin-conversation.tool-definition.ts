@@ -408,7 +408,7 @@ export const conversationTools: ConnectorTool[] = [
     name: "brief_write",
     // Kept small: the pinned set must fit a 32k window (models/model-context.test.ts).
     description:
-      "Write the brief of larger work before building it. The result says: locked (carry on) or waiting for the owner on a card (end your turn). With id: revise it, post directions, record results, or pass on his reply.",
+      "Write the brief of larger work before building it. The result says: locked (carry on) or waiting for the owner on a card (end your turn). With id: revise it, post directions or record results. Only the owner approves or picks, on its card.",
     inputSchema: {
       type: "object",
       properties: {
@@ -438,8 +438,6 @@ export const conversationTools: ConnectorTool[] = [
           description: "Against done_when: {point, met, note}",
           items: { type: "object" },
         },
-        owner_reply: { type: "string" },
-        owner_pick: { type: "string" },
       },
     },
   },
