@@ -11,7 +11,12 @@ import type {
 } from "@rakazo/contracts";
 import { consecutiveImageRun } from "@rakazo/contracts";
 import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
-import { isPeerReceiptBlocks, isToolActivityBlock, otherAuthor } from "@rakazo/core";
+import {
+  isPeerReceiptBlocks,
+  isToolActivityBlock,
+  messageAuthorName,
+  otherAuthor,
+} from "@rakazo/core";
 import { BotAvatar, cn, resolvePersonaColorDef } from "@rakazo/ui-web";
 import { UserRound } from "lucide-react";
 import { memo, useCallback, useMemo } from "react";
@@ -209,7 +214,6 @@ export const MessageView = memo(function MessageView({
     },
     [mentions, onOpenBot, peerBot],
   );
-  const replyBotId = message.replyPreview?.botId ?? replyParent?.botId;
   const author = message.role === "user" ? otherAuthor(message.author, meId) : undefined;
   // Fork (FORK.md 1.48): what the chat queue did to this message while its task waited.
   const queueState = useQueueMessageState(message.id, message.queueState);
@@ -221,7 +225,6 @@ export const MessageView = memo(function MessageView({
         : queueState === "removed"
           ? t`Removed from the queue: this will not run`
           : t`Merged with other queued requests into one task`;
-  const replyAuthor = otherAuthor(message.replyPreview?.author ?? replyParent?.author, meId);
   const speakerBot = message.botId ? peerBot?.(message.botId) : undefined;
   const speakerColorDef = useMemo(
     () => resolvePersonaColorDef(message.botId ?? "bot", speakerBot?.color),
@@ -255,13 +258,16 @@ export const MessageView = memo(function MessageView({
         target={artifactTarget}
         message={message}
         fallbackText={replyParent ? previewMessageText(replyParent) : undefined}
-        author={
-          (message.replyPreview?.role ?? replyParent?.role) === "user"
-            ? (replyAuthor?.name ?? t`You`)
-            : ((replyBotId ? peerBot(replyBotId)?.name : undefined) ??
-              memberName?.(replyBotId) ??
-              t`Bot`)
-        }
+        author={messageAuthorName(
+          {
+            role: message.replyPreview?.role ?? replyParent?.role,
+            botId: message.replyPreview?.botId ?? replyParent?.botId,
+            author: message.replyPreview?.author ?? replyParent?.author,
+          },
+          meId,
+          (botId) => (botId ? peerBot(botId)?.name : undefined) ?? memberName?.(botId),
+          { you: t`You`, bot: t`Bot` },
+        )}
         onJump={onJumpToMessage}
       />
     </>
