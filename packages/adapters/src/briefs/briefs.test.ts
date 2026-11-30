@@ -400,5 +400,22 @@ describe("brief results (live 1129g D21)", () => {
     // Nothing like any point, or out of range: left out (the refusal lists the points).
     expect(point("deployed to production")).toBeUndefined();
     expect(point("9. something")).toBeUndefined();
+    // Live (a real agent): entries with no point at all, in the brief's order.
+    expect(
+      briefResultsOf(
+        [
+          { met: false, note: "Live is still the old build" },
+          { met: true, note: "Local dist parses clean" },
+        ],
+        acceptance,
+      ),
+    ).toEqual([
+      { point: 1, met: false, note: "Live is still the old build" },
+      { point: 2, met: true, note: "Local dist parses clean" },
+    ]);
+    // More entries than points and no point named: nothing is guessed.
+    expect(
+      briefResultsOf([{ met: true }, { met: true }, { met: true }, { met: true }], acceptance),
+    ).toEqual([]);
   });
 });

@@ -178,11 +178,19 @@ export function briefResultsOf(
     if (numbered) return Number(numbered[1]);
     return fuzzy(words);
   };
+  // Fork (FORK.md 1.58): a list whose entries name no point at all (live: Umar's AEO results,
+  // `{met, note}` only) is read in the brief's order, when it has no more entries than points.
+  const positional =
+    list.length <= acceptance.length &&
+    list.every(
+      (item) =>
+        item && typeof item === "object" && (item as Record<string, unknown>).point === undefined,
+    );
   return list
-    .flatMap((item) => {
+    .flatMap((item, index) => {
       if (!item || typeof item !== "object") return [];
       const entry = item as Record<string, unknown>;
-      const point = pointOf(entry.point);
+      const point = positional ? index + 1 : pointOf(entry.point);
       if (point === undefined || point < 1 || point > max) return [];
       const note = clip(entry.note, 400);
       const met = entry.met === true || entry.met === "true";
