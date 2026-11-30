@@ -3982,6 +3982,23 @@ Tell him: stale web tabs keep the old bundle until reloaded.
 
 ## 4. Sync log
 
+### 2026-11-30 (i) — upstream `8ca99d0b4..f54019c69` (11 commits, 101 files) + FORK 1.66 → `fix/live-1130h`, tag `main-1130i-src` (no image yet)
+- **Base:** fork `main` `e64373366` (tag `main-1130h-src`, FORK 1.65). FORK 1.66 (live 1130h D1, N1, N2, 46g) first
+  (`e0d88b84f`), then `git merge upstream/main` = `b53f270fb`.
+- **Conflicts (3, all kept both sides):** `adapters/src/runs/assembly/run-assembly-context.ts` (imports: the fork's
+  `chatProgressPromptLine` + upstream's `offlineUserComputerCalls`), `run-instructions.prompt.ts` (the fork's
+  `KNOWLEDGE_VAULT_CLAUSE` + upstream's `userComputerTurnInstruction`, #6582), `web/.../chat/message-view.tsx` (the
+  fork's 1.48 queue tag kept; upstream's `messageAuthorName` replaces the local `replyAuthor`). Prompt-surface
+  snapshots unchanged (8/8 without `-u`).
+- **Upstream added:** the user's computer state is sent with the turn, not in the system prompt (prompt-cache
+  stability, #6582); webhook triggers for routines on mobile (#6589); shared chat preview / reply author / group
+  avatar logic (#7253); computer-provider settings wording (#7255); cached chats open at the latest message
+  (#7257); field label alignment (#7254); Exact app: thread overlay typing, chat list pin/snooze/archive/sections,
+  sign-up and password reset, per-bot model picker, @-mentions (#7265, #7268-#7271; `apps/exact` stays identical to
+  upstream, its tsc count moves 229 -> 308 with upstream's new Exact logic).
+- **Migrations:** none (upstream or fork). **New env keys:** none.
+- **Gates, numbers:** stack `WORKER-L1130h-live-fixes.md`.
+
 ### 2026-11-30 (h) — upstream `f2cebf3bf..8ca99d0b4` (4 commits, 14 files) + FORK 1.65 → `fix/brief-owner-words-1130`, tag `main-1130h-src` (no image yet)
 - **Base:** fork `main` `5dec9c476` (tag `main-1130g-src`, FORK 1.64). FORK 1.65 (his own words settle a brief card)
   first, then `git merge upstream/main` = `97cd9bfea`.
