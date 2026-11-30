@@ -70,6 +70,9 @@ export const SUBAGENT_DELEGATION_UNAVAILABLE =
 export const SUBAGENT_ORIGIN_GONE =
   "The conversation this work was started for is gone, so nothing more can be delegated for it. Complete the work yourself.";
 
+export const HELPER_MODEL_DECLINED =
+  "The user declined sharing data with that model's provider in this Space. Choose another model.";
+
 export function backgroundHelperLimitNote(limit: number): string {
   return `${limit} subagents are already working. End your turn; their results will return later.`;
 }
