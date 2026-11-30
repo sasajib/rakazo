@@ -1,5 +1,5 @@
 # Tool surface: messaging-channel
-51 tools, 61238 bytes of definitions
+51 tools, 61288 bytes of definitions
 
 ## add_mcp_server
 Connect a remote MCP tool server to this Space when the user asks you to add one and provides the details (URL, optional token/headers). The server is created immediately and an approval card appears in the chat; its tools reach you once the user approves it there. Do not invent endpoints; only use details the user provided. Local (stdio) servers can only be added by an admin in Settings.
@@ -178,8 +178,8 @@ Run a command inside this bot's computer. cwd defaults to the bot's folder on a 
 schema f74e87b7981a (190 bytes)
 
 ## spawn_bot
-Create a full, regular bot — the same kind the user creates from the + button. It gets its own thread, computer, and memory, and appears as a peer in the bot list. Do not also call run_subagent. Pass skills to give it existing skills of this space from its first run; do not ask the owner to attach them. To give the new bot more than that (routines, memories, apps to connect) or a task the user wants started, put it in prompt; the bot sets itself up from it. Otherwise creating the bot is the whole action.
-schema f6dfda7b6ba6 (943 bytes)
+Create a full, regular bot — the same kind the user creates from the + button. It gets its own thread, screen, and memory, and appears as a peer in the bot list. Do not also call run_subagent. Pass skills to give it existing skills of this space from its first run; do not ask the owner to attach them. To give the new bot more than that (routines, memories, apps to connect) or a task the user wants started, put it in prompt; the bot sets itself up from it. Otherwise creating the bot is the whole action.
+schema 15dd004eaef9 (995 bytes)
 
 ## update_bot
 Read or change your own settings. Call with no fields to read them and the models and thinking levels you can pick. Long instructions come in pages; follow instructionsNextOffset before replacing them. If a read comes back with contextTruncated, it was shortened: say so, do not rewrite. Pass fields to change them, only when the user asks; setting your name, description and first instructions when you have none is fine. Never claim a change without calling this.
