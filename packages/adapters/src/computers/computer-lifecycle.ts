@@ -1002,8 +1002,11 @@ export async function acquireDedicatedScreenLeaseFence(
       }
 
       // The row is another run's unexpired lease; only a computer's first lease needs the fence.
+      // Fork (1.2 slots): the dedicated screen lease is slot 0 of the bot's rows.
       const held = await tx.computerExecutionLease.findUnique({
-        where: { computerId_botId: { computerId: input.computerId, botId: input.botId } },
+        where: {
+          computerId_botId_slot: { computerId: input.computerId, botId: input.botId, slot: 0 },
+        },
         select: { id: true },
       });
       if (held) throw new ComputerBusyError();

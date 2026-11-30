@@ -144,7 +144,7 @@ describePostgres("an approved MCP server is reused, not approved again (fork)", 
           storedMessageBlocks(row).filter((block) => block.kind === "mcp_approval"),
         );
       const assignment = (botId: string, serverId: string) =>
-        fixtures.botMcpServer.findUnique({ where: { botId_serverId: { botId, serverId } } });
+        fixtures.botMcpServer.findFirst({ where: { botId, serverId } });
 
       // The owner approved a server for one agent, with a narrowed tool list.
       const approved = await fixtures.mcpServer.create({

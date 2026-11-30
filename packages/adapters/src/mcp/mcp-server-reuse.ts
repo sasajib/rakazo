@@ -135,7 +135,7 @@ export async function reuseApprovedMcpServer(
     let assigned = false;
     if (wanted.assignToSelf && !server.allBots) {
       const existing = await tx.botMcpServer.findUnique({
-        where: { botId_serverId: { botId, serverId: server.id } },
+        where: { botId_serverId_userId: { botId, serverId: server.id, userId: run.userId } },
         select: { id: true },
       });
       if (!existing) {

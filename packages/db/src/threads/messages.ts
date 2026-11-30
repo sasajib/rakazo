@@ -287,7 +287,6 @@ export async function loadRunSourceAttachmentMessages(
   const candidateIds = [
     ...new Set([
       ...(run.sourceMessageId ? [run.sourceMessageId] : []),
-      ...(run.mergedIds ?? []),
       ...steering.map((row) => row.messageId),
     ]),
   ];

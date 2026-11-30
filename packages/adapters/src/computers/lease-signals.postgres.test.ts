@@ -113,7 +113,8 @@ describePostgres("lease change signals", () => {
   it("signals a computer's lease topic when its lease is released, not when it renews", async () => {
     const computerId = (await prisma.bot.findUniqueOrThrow({ where: { id: identity.botId } }))
       .computerId!;
-    const lease = { computerId, botId: identity.botId, runId: "run-holding", fence: 1 };
+    // Fork (1.2 slots): a lease names its slot.
+    const lease = { computerId, botId: identity.botId, runId: "run-holding", slot: 0, fence: 1 };
     await prisma.computerExecutionLease.create({
       data: { ...lease, expiresAt: new Date(Date.now() + 300_000) },
     });

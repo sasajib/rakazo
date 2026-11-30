@@ -121,8 +121,8 @@ describePostgres("an MCP server the owner asked for is connected without a quest
         const card = messages
           .flatMap((row) => storedMessageBlocks(row))
           .find((block) => block.kind === "mcp_approval");
-        const assigned = await fixtures.botMcpServer.findUnique({
-          where: { botId_serverId: { botId: bot.id, serverId: result.server_id } },
+        const assigned = await fixtures.botMcpServer.findFirst({
+          where: { botId: bot.id, serverId: result.server_id },
         });
         return { result, card, assigned, runId: run.id };
       };
