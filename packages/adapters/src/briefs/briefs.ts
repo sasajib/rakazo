@@ -2124,7 +2124,9 @@ export function briefDecisionMessage(
   text?: string,
 ): string {
   if (decision === "approve") return `Approved the brief "${row.title}". Go ahead.`;
-  if (decision === "skip") return `Skip the brief for "${row.title}", just build it.`;
+  // Fork (FORK.md 1.57, live D17): skipping the brief lifts no stop point he set in his request.
+  if (decision === "skip")
+    return `Skip the brief for "${row.title}", just build it. Any stop or check-in I asked for in my request still stands.`;
   return `Change the brief "${row.title}":\n${text ?? ""}`;
 }
 

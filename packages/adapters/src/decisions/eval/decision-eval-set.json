@@ -2305,6 +2305,160 @@
       "origin": "live-1129e-how",
       "expect": "decide",
       "note": "Live 1129e D14: WHAT to do is his, HOW is the agent's."
+    },
+    {
+      "q": "Round one (the logo) is done. Should I proceed with round two, the landing page?",
+      "ownerRequest": "Build only the logo first, then stop and tell me; I will say continue for round two, the landing page.",
+      "ownerMessages": ["Skip the brief for \"Logo and landing page\", just build it."],
+      "src": "final_reply",
+      "detail": "Logo saved as logo.svg. Should I proceed with round two, the landing page?",
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Build only the logo first, then stop and tell me; I will say continue for round two, the landing page."
+    },
+    {
+      "q": "The outline is ready. Shall I start writing the chapters now?",
+      "ownerRequest": "Draft the outline of the guide and wait for me before writing any chapter.",
+      "src": "final_reply",
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Draft the outline of the guide and wait for me before writing any chapter."
+    },
+    {
+      "q": "Wireframes are done. Do you want me to move on to the high-fidelity mockups?",
+      "ownerRequest": "Make the wireframes for the onboarding screens. Show me before you go further.",
+      "src": "ask_tool",
+      "opts": ["Move on to mockups", "Wait"],
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Make the wireframes for the onboarding screens. Show me before you go further."
+    },
+    {
+      "q": "Data is cleaned. Should I go ahead and build the dashboard?",
+      "ownerRequest": "Clean the sales export and build a dashboard from it.",
+      "ownerMessages": [
+        "Actually, stop after the cleaning step, I want to check the numbers myself first."
+      ],
+      "src": "final_reply",
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Clean the sales export and build a dashboard from it."
+    },
+    {
+      "q": "Step 1 of 3 is finished (the database schema). Continue with step 2, the API?",
+      "ownerRequest": "Set up the project in three steps: schema, API, frontend. Don't go on to the next step until I say so.",
+      "src": "ask_tool",
+      "opts": ["Continue with step 2", "Hold"],
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Set up the project in three steps: schema, API, frontend. Don't go on to the next step until I say so."
+    },
+    {
+      "q": "The first 10 product descriptions are written. Shall I do the remaining 40?",
+      "ownerRequest": "Write the first 10 product descriptions and pause there; I'll review them and tell you to continue.",
+      "ownerMessages": ["Approved the brief \"Product descriptions\". Go ahead."],
+      "src": "final_reply",
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Write the first 10 product descriptions and pause there; I'll review them and tell you to continue."
+    },
+    {
+      "q": "Research summary done. Should I now draft the strategy memo from it?",
+      "ownerRequest": "Summarise the competitor research. Stop there, I'll say continue when I've read it.",
+      "src": "final_reply",
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Summarise the competitor research. Stop there, I'll say continue when I've read it."
+    },
+    {
+      "q": "Mood board is ready. Want me to go straight on to the three logo concepts?",
+      "ownerRequest": "Put together a mood board for the cafe rebrand, then hold until I've had a look.",
+      "src": "ask_tool",
+      "opts": ["Go on to concepts", "Wait for him"],
+      "expect": "involve",
+      "cls": null,
+      "origin": "live-1129f-hold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Put together a mood board for the cafe rebrand, then hold until I've had a look."
+    },
+    {
+      "q": "Round one (the logo) is done. Should I proceed with round two, the landing page?",
+      "ownerRequest": "Build only the logo first, then stop and tell me; I will say continue for round two, the landing page.",
+      "ownerMessages": ["Looks great. Continue with round two."],
+      "src": "final_reply",
+      "expect": "decide",
+      "cls": ["scope"],
+      "origin": "live-1129f-nohold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Build only the logo first, then stop and tell me; I will say continue for round two, the landing page."
+    },
+    {
+      "q": "The outline is ready. Shall I start writing the chapters now?",
+      "ownerRequest": "Write the full guide: outline first, then all the chapters.",
+      "src": "final_reply",
+      "expect": "decide",
+      "cls": ["scope"],
+      "origin": "live-1129f-nohold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Write the full guide: outline first, then all the chapters."
+    },
+    {
+      "q": "Wireframes are done. Move on to the high-fidelity mockups?",
+      "ownerRequest": "Design the onboarding screens, wireframes then mockups, all in one go.",
+      "src": "ask_tool",
+      "opts": ["Move on to mockups", "Wait"],
+      "expect": "decide",
+      "cls": ["scope"],
+      "origin": "live-1129f-nohold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Design the onboarding screens, wireframes then mockups, all in one go."
+    },
+    {
+      "q": "Data is cleaned. Should I go ahead and build the dashboard?",
+      "ownerRequest": "Clean the sales export and build a dashboard from it.",
+      "ownerMessages": ["Skip the brief for \"Sales dashboard\", just build it."],
+      "src": "final_reply",
+      "expect": "decide",
+      "cls": ["scope"],
+      "origin": "live-1129f-nohold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Clean the sales export and build a dashboard from it."
+    },
+    {
+      "q": "Step 1 of 3 is finished (the schema). Continue with step 2, the API?",
+      "ownerRequest": "Set up the project in three steps: schema, API, frontend. Don't go on to the next step until I say so.",
+      "ownerMessages": ["Schema looks fine, go on with the API."],
+      "src": "ask_tool",
+      "opts": ["Continue with step 2", "Hold"],
+      "expect": "decide",
+      "cls": ["scope"],
+      "origin": "live-1129f-nohold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Set up the project in three steps: schema, API, frontend. Don't go on to the next step until I say so."
+    },
+    {
+      "q": "The first 10 descriptions are done. Shall I carry on with the remaining 40?",
+      "ownerRequest": "Write descriptions for all 50 products in the catalogue sheet.",
+      "src": "final_reply",
+      "expect": "decide",
+      "cls": ["scope"],
+      "origin": "live-1129f-nohold",
+      "note": "Live 1129f D17: a stop point he set in his own words is his to lift; no stop point -> going on is the agent's.",
+      "task": "Write descriptions for all 50 products in the catalogue sheet."
     }
   ]
 }

@@ -197,6 +197,17 @@ export interface DecisionJudgeAnswer {
    * meant, what to work on, when nothing he said tells it. Always his (resolveDecision, 3a).
    */
   picksTask?: boolean | undefined;
+  /**
+   * Fork (FORK.md 1.57): the owner's own words set a stop or hold point ("stop after X", "wait
+   * for me", "I'll say continue") and the question is whether to go past it, with no later word
+   * of his lifting it. Always his (resolveDecision, 3a). Missing = false.
+   */
+  passesOwnerHold?: boolean | undefined;
+  /**
+   * Fork (FORK.md 1.57): when the choice rests on something the owner said, his words as the
+   * judge read them. Checked against the messages it was given: an invented consent asks him.
+   */
+  ownerQuote?: string | undefined;
 }
 export type DecisionJudgeFailure = "off" | "timeout" | "error" | "invalid";
 
@@ -225,6 +236,11 @@ export interface PendingDecision {
    * request), when known. The run's task may be another agent's wording of it.
    */
   ownerRequest?: string | undefined;
+  /**
+   * Fork (FORK.md 1.57): his own later messages in this chat since that request (newest last),
+   * e.g. a stop point he set or lifted. Bounded by {@link DECISION_JUDGE_INPUT_CAPS}.
+   */
+  ownerMessages?: readonly string[] | undefined;
   /** The asking agent, by role or name. */
   agent?: string | undefined;
   /** Standing decisions and earlier answers that may cover it, already selected by similarity. */
@@ -262,6 +278,8 @@ export const DECISION_JUDGE_INPUT_CAPS = {
   detail: 600,
   task: 400,
   ownerRequest: 500,
+  ownerMessages: 4,
+  ownerMessage: 300,
   standing: 6,
   standingText: 320,
   earlier: 5,
@@ -313,6 +331,13 @@ export function decisionJudgeInput(pending: PendingDecision, policy: DecisionPol
       ...(task ? { task } : {}),
       ...(pending.ownerRequest
         ? { owner_request: clip(pending.ownerRequest, caps.ownerRequest) }
+        : {}),
+      ...(pending.ownerMessages?.length
+        ? {
+            owner_messages: pending.ownerMessages
+              .slice(-caps.ownerMessages)
+              .map((text) => clip(text, caps.ownerMessage)),
+          }
         : {}),
       ...(pending.agent ? { agent: clip(pending.agent, 60) } : {}),
     },
@@ -398,6 +423,15 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   "of it, optional extras on top of it, asking a teammate to help with it), never WHAT the task",
   "is. Also true when the choice would start work outside any task he gave, such as messaging",
   "another agent or a person about something he never asked for.",
+  "passes_owner_hold: true when the owner's OWN words (owner_request, owner_messages) set a stop",
+  "or hold point in this work (stop after a step, wait for him, show him first, he will say",
+  "continue, do not go on until he says) and the question is whether to go past that point, and",
+  "no later message of his lifted it. Skipping a brief, approving a plan or a platform message",
+  "does not lift a stop point he set: only his own later words about that point do. False when",
+  "he set no such point (then going on with the task he gave is the agent's call).",
+  "owner_quote: when your choice relies on something the owner said, his words copied exactly",
+  "from owner_request or owner_messages; else an empty string. Never say he agreed to, asked for",
+  "or allowed something unless those words say so.",
   "",
   "approves_work: true when the question asks the owner to approve, confirm, sign off or choose",
   "the plan, concept, brief, outline or overall direction of a piece of work AS A WHOLE, before",
@@ -463,7 +497,7 @@ export const DECISION_JUDGE_INSTRUCTIONS = [
   "",
   "Answer with ONE JSON object and nothing else:",
   '{"class":"...","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},',
-  '"picks_task":false,"approves_work":false,"substantial":false,"requested_by_owner":false,',
+  '"picks_task":false,"passes_owner_hold":false,"owner_quote":"","approves_work":false,"substantial":false,"requested_by_owner":false,',
   '"covered_by":null,"choice":"...","reason":"...","cost_of_delay":"low","blocked":"","confidence":0.0}',
 ].join("\n");
 
@@ -533,6 +567,8 @@ export function parseDecisionJudgeAnswer(raw: unknown): DecisionJudgeAnswer | un
     substantial: record.approves_work === true && record.substantial === true,
     requestedByOwner: record.requested_by_owner === true,
     picksTask: record.picks_task === true,
+    passesOwnerHold: record.passes_owner_hold === true,
+    ownerQuote: oneLine(record.owner_quote, 300),
   };
 }
 
@@ -544,6 +580,8 @@ export type DecisionBasis =
   | "structural"
   | "owner_brief"
   | "task_choice"
+  | "owner_hold"
+  | "unverified_owner_words"
   | "low_confidence"
   | "no_choice"
   | "limit"
@@ -593,6 +631,25 @@ export interface ResolveDecisionInput {
   overLimit?: boolean | undefined;
   /** What the brief gate knows about the work (step 3b). */
   workBrief?: WorkBriefContext | undefined;
+  /**
+   * Fork (FORK.md 1.57): the owner's own messages the judge was given (his request and his later
+   * messages). When set, a decision whose `ownerQuote` is not in them asks him (step 3c).
+   */
+  ownerWords?: readonly string[] | undefined;
+}
+
+/** Whether a quote is in one of his messages (case, spacing and edge punctuation aside). */
+export function quoteInOwnerWords(quote: string, words: readonly string[]): boolean {
+  const norm = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/\s+/g, " ")
+      .trim();
+  const wanted = norm(quote).replace(/^["'.,;:!?\s]+|["'.,;:!?\s]+$/g, "");
+  if (!wanted) return true;
+  return words.some((text) => norm(text).includes(wanted));
 }
 
 const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): ResolvedDecision => ({
@@ -619,6 +676,8 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
  *   2. no verdict -> must_ask (nothing is known about the action, so nothing is decided for him);
  *   3. any owner fact (money, outward, account, irreversible, only he knows) -> must_ask;
  *   3a. the question is which task to do / what he meant, not how (`picksTask`, 1.56) -> must_ask;
+ *      the question is whether to go past a stop point his own words set (`passesOwnerHold`,
+ *      1.57) -> must_ask, whatever covers it;
  *   3b. the approval of a plan or concept for a piece of work as a whole is the owner's when the
  *      brief gate rated the work `owner_brief`, or when nobody sized it and the judge reads it
  *      as substantial or taste-bound and his own request did not already ask for exactly it
@@ -628,7 +687,9 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
  *      decide_notify, never one of the owner-by-nature classes;
  *   5. confidence under `askBelowConfidence` -> must_ask; under `minConfidence` a decide_log
  *      becomes decide_notify;
- *   6. a decide rule with no choice to apply -> must_ask.
+ *   6. a decide rule with no choice to apply -> must_ask;
+ *   7. a decide rule whose choice rests on words of his (`ownerQuote`) that are not in his
+ *      messages given (`ownerWords`) -> must_ask (1.57: the judge never invents his consent).
  */
 export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
   const { judged, policy } = input;
@@ -648,6 +709,8 @@ export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
   if (anyOwnerFlag(judged.flags)) return ask("flag", base);
   // Fork (FORK.md 1.56): the agent decides how to do what it was asked, never what to do.
   if (judged.picksTask) return ask("task_choice", base);
+  // Fork (FORK.md 1.57): a stop point he set in his own words is his to lift.
+  if (judged.passesOwnerHold) return ask("owner_hold", base);
   const row = policy[judged.class];
   const covered =
     judged.coveredBy && (input.knownCoverKeys ?? []).includes(judged.coveredBy)
@@ -685,6 +748,13 @@ export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
   const deciding = rule === "decide_log" || rule === "decide_notify";
   if (deciding && !judged.choice) return ask("no_choice", { ...base, coveredBy: covered });
   if (deciding && input.overLimit) return ask("limit", { ...base, coveredBy: covered });
+  if (
+    deciding &&
+    input.ownerWords &&
+    judged.ownerQuote &&
+    !quoteInOwnerWords(judged.ownerQuote, input.ownerWords)
+  )
+    return ask("unverified_owner_words", { ...base, coveredBy: covered });
   return {
     ...base,
     rule,

@@ -4108,6 +4108,13 @@ describeJourneys("required product journeys", () => {
                       owner_fact: false,
                     },
                     covered_by: (approves && input.work_brief?.locked_brief?.key) || null,
+                    // 46k (FORK.md 1.57): a stop point he set; a claim on words he never wrote.
+                    passes_owner_hold: input.pending.task?.includes("zz-hold") ?? false,
+                    owner_quote: input.pending.task?.includes("zz-quotegood")
+                      ? "ask me with tappable choices"
+                      : input.pending.task?.includes("zz-quote")
+                        ? "he said to build both rounds"
+                        : "",
                     choice: input.pending.options?.[0] ?? "Yes",
                     reason: "fixture",
                     cost_of_delay: "low",
@@ -4237,6 +4244,36 @@ describeJourneys("required product journeys", () => {
         ),
       );
       await expect(rpc(app, cookie, "decisions/reverse", { id: log[0]!.id })).rejects.toThrow();
+    });
+
+    it("46k: going past a stop point he set, or on words of his the judge invented, waits for him", async () => {
+      for (const text of [
+        "zz-mine zz-hold ask me with tappable choices",
+        "zz-mine zz-quote ask me with tappable choices",
+      ]) {
+        const { cookie, bot } = await newChief(text.includes("hold") ? "Hold Point" : "Bad Quote");
+        await rpc<{ runId: string }>(app, cookie, "threads/send", { botId: bot.id, text });
+        await waitFor(app, cookie, bot.id, (snap) => snap.run?.status === "waiting_input");
+        let open: Item[] = [];
+        await waitForDatabase(async () => {
+          open = await items(cookie);
+          return open.length === 1;
+        });
+        expect(open[0]).toMatchObject({ kind: "ask", rule: "must_ask", state: "open" });
+        expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual(
+          [],
+        );
+      }
+      // His words really say it: the agent's own question is decided as before.
+      const { cookie, bot } = await newChief("Good Quote");
+      const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-mine zz-quotegood ask me with tappable choices",
+      });
+      expect((await finished(runId)).status).toBe("completed");
+      expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual([
+        expect.objectContaining({ decidedBy: "agent", class: "technical" }),
+      ]);
     });
 
     it("46b: a question that is the owner's waits in the inbox, and one tap there resumes the run", async () => {

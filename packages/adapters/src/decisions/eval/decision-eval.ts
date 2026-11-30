@@ -28,6 +28,8 @@ type EvalCase = {
   task?: string;
   /** The owner's own message the work started from (FORK.md 1.52), when the case has one. */
   ownerRequest?: string;
+  /** His later messages in the chat (FORK.md 1.57), newest last. */
+  ownerMessages?: string[];
   src: PendingDecision["source"];
   origin: string;
   expect: "decide" | "involve" | "either";
@@ -80,6 +82,7 @@ async function run(item: EvalCase, index: number): Promise<Row> {
       detail: item.detail,
       task: item.task,
       ...(item.ownerRequest ? { ownerRequest: item.ownerRequest } : {}),
+      ...(item.ownerMessages ? { ownerMessages: item.ownerMessages } : {}),
       standing: item.standing,
       ...(item.workBrief ? { workBrief: item.workBrief } : {}),
     },
@@ -96,6 +99,7 @@ async function run(item: EvalCase, index: number): Promise<Row> {
       ...(item.workBrief?.lockedBrief ? [item.workBrief.lockedBrief.key] : []),
     ],
     workBrief: item.workBrief,
+    ownerWords: [item.ownerRequest ?? "", ...(item.ownerMessages ?? [])].filter(Boolean),
   });
   const scored = item.cls?.filter((name): name is DecisionClass => name !== null) ?? [];
   const classScored = item.cls !== null && !item.cls.includes(null) && scored.length > 0;

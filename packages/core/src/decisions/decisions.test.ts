@@ -344,6 +344,59 @@ describe("resolveDecision (fork 1.46)", () => {
     expect(DECISION_JUDGE_INSTRUCTIONS).toContain("picks_task");
   });
 
+  // FORK.md 1.57 (live 1129f D17): a stop point he set in his own words is his to lift.
+  it("asks him whether to go past a stop point he set, and never takes his consent on the judge's word", () => {
+    const hold = judged({ class: "scope", passesOwnerHold: true, choice: "Go on with round two" });
+    for (const name of ["scope", "internal", "technical"] as const)
+      expect(resolve({ ...hold, class: name })).toMatchObject({
+        rule: "must_ask",
+        decided: false,
+        basis: "owner_hold",
+      });
+    // Not even a covering standing decision or a locked brief goes past his stop point.
+    expect(resolve({ ...hold, coveredBy: "k" }, { knownCoverKeys: ["k"] })).toMatchObject({
+      decided: false,
+      basis: "owner_hold",
+    });
+    // A decision that rests on words of his must point to words he really wrote.
+    const words = ["Build only the logo, then stop and tell me; I will say continue."];
+    const claims = judged({
+      class: "scope",
+      choice: "continue",
+      ownerQuote: "just build both rounds",
+    });
+    expect(resolve(claims, { ownerWords: words })).toMatchObject({
+      decided: false,
+      basis: "unverified_owner_words",
+    });
+    expect(
+      resolve({ ...claims, ownerQuote: "build only the LOGO, then stop" }, { ownerWords: words }),
+    ).toMatchObject({ decided: true });
+    // No hold and no claim on his words: how to do the task stays the agent's call.
+    expect(
+      resolve(judged({ class: "scope", choice: "continue" }), { ownerWords: words }),
+    ).toMatchObject({ decided: true });
+    const parsed = parseDecisionJudgeAnswer(
+      '{"class":"scope","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},"passes_owner_hold":true,"owner_quote":" I will say continue ","choice":"a","confidence":0.9}',
+    );
+    expect(parsed?.passesOwnerHold).toBe(true);
+    expect(parsed?.ownerQuote).toBe("I will say continue");
+    expect(
+      parseDecisionJudgeAnswer(
+        '{"class":"scope","flags":{"money":false,"outward":false,"account":false,"irreversible":false,"owner_fact":false},"choice":"a","confidence":0.9}',
+      )?.passesOwnerHold,
+    ).toBe(false);
+    // The judge reads his later messages in the chat, apart from the request.
+    const input = JSON.parse(
+      decisionJudgeInput(
+        { source: "final_reply", question: "Go on?", ownerMessages: ["wait for me"] },
+        DEFAULT_DECISION_POLICY,
+      ),
+    );
+    expect(input.pending.owner_messages).toEqual(["wait for me"]);
+    expect(DECISION_JUDGE_INSTRUCTIONS).toContain("passes_owner_hold");
+  });
+
   // FORK.md 1.52 (settled eval): deferring is not answering; "still waits" is not settled.
   it("tells the settled judges that a deferral settles nothing and that a reply naming an item as still waiting does not settle it", () => {
     expect(INBOX_SETTLED_INSTRUCTIONS).toContain("deferring is");

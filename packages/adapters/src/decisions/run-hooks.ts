@@ -130,6 +130,44 @@ async function ownerRequestOf(ctx: RunContext): Promise<string | undefined> {
   }
 }
 
+/**
+ * Fork (FORK.md 1.57): his own later messages in this chat since the work's request (newest
+ * last, at most four): a stop point he set ("I'll say continue") or lifted is in them. Without a
+ * known request, his last messages in the chat.
+ */
+async function ownerMessagesOf(ctx: RunContext): Promise<string[]> {
+  try {
+    const { prisma } = ctx.deps;
+    const workItemId = await workItemIdOfRun(prisma, ctx.runId);
+    const item = workItemId
+      ? await prisma.workItem.findUnique({
+          where: { id: workItemId },
+          select: { sourceMessageId: true },
+        })
+      : null;
+    const source = item?.sourceMessageId
+      ? await prisma.message.findUnique({
+          where: { id: item.sourceMessageId },
+          select: { seq: true, threadId: true },
+        })
+      : null;
+    const rows = await prisma.message.findMany({
+      where: {
+        threadId: ctx.thread.id,
+        role: "user",
+        ...(source && source.threadId === ctx.thread.id ? { seq: { gt: source.seq } } : {}),
+      },
+      orderBy: { seq: "desc" },
+      take: 4,
+      select: { id: true },
+    });
+    const texts = await Promise.all(rows.reverse().map((row) => messageText(prisma, row.id)));
+    return texts.map((text) => redactSecrets(text, ctx.secrets).trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function decideAskForOwner(
   ctx: RunContext,
   ask: { question: string; options: string[]; detail?: string | undefined },
@@ -156,6 +194,7 @@ export async function decideAskForOwner(
           detail: ask.detail ? redactSecrets(ask.detail, ctx.secrets) : undefined,
           task: redactSecrets(ctx.task.prompt ?? "", ctx.secrets),
           ownerRequest: await ownerRequestOf(ctx),
+          ownerMessages: await ownerMessagesOf(ctx),
           agent: ctx.bot.name,
         },
       },
@@ -357,6 +396,7 @@ export async function settleFinalReply(
                     detail: reply.slice(-900),
                     task: request,
                     ownerRequest: await ownerRequestOf(ctx),
+                    ownerMessages: await ownerMessagesOf(ctx),
                     agent: ctx.bot.name,
                   },
                 },

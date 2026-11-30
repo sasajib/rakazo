@@ -154,6 +154,10 @@ export async function judgeDecision(
     ],
     workBrief,
     overLimit: recent >= config.maxAutoPerHour,
+    // Fork (FORK.md 1.57): a choice resting on his words must point to words he wrote.
+    ownerWords: [input.pending.ownerRequest ?? "", ...(input.pending.ownerMessages ?? [])].filter(
+      Boolean,
+    ),
   });
   getLogger().info("decision.judged", {
     "decision.source": input.pending.source,
