@@ -3549,7 +3549,8 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
      (undo) takes it back from the same lists. The run's prompt line says "for <names> only" (+ the widen line when
      unsure). With affected work, a superseded entry or a `space` verdict: as before (Space, card, vault).
      `StandingAccess.agent(botId)` gives the own list (absent in a caller = old behaviour).
-  5. **N2, owner-only brief actions (`briefs/briefs.ts` writeBrief):** `owner_pick` / `owner_reply` only RELAY his
+  5. **N2, owner-only brief actions (`briefs/briefs.ts` writeBrief; superseded by 1.64 D5: every such call is an
+     error):** `owner_pick` / `owner_reply` only RELAY his
      answer. A call that settles nothing is an error, never `ok`: `owner_pick` with no directions waiting, a budget
      answer with no budget question, an approve/skip/change of a brief already settled (except "approve" of one he
      locked himself: ok "He already approved it earlier; nothing new was recorded"), `owner_pick` and `owner_reply`
@@ -3621,6 +3622,82 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `standing.scoped scope=agent`). A asks a paid-tool question: worker log `decision.judged` with
   `decision.own_rules=1`, an inbox card. B the same question: `decision.own_rules=0`. Clean up A's list.
 - **Likely upstream conflicts:** `decision-policy.ts` judge input (fork-only file region), `run-hooks.ts`.
+
+### 1.64 One rule decision per owner message; a rule kept for one agent holds no other agent's work; removal removes; owner-only brief steps are his taps; his pick of his brief's directions is his (live 1130f D1-D6; no new env key, no migration)
+- **Why (live test 2026-11-30 f, image `main-1130f`):** D1 "From now on use British spelling." to ONE agent: its
+  `standing_set` scope judge kept it for that agent, then `briefs/pivot.ts` found two of ANOTHER agent's (Umar's)
+  locked briefs "affected", skipped the scope check (1.62 judged scope only when no work was affected), wrote the rule
+  to the Space's `STANDING.md` + vault, held both briefs, filed a direction card and a digest entry. D2 every "from
+  now on" was saved twice (`standing_set` rule + the pivot's re-worded decision). D3 the pivot's "Saved for X only"
+  line was lost when the pivot ended after the reply. D4 "Undo that Sunday rule: remove both keys" removed both
+  keys, then the pivot recorded "agents may message clients on Sundays again" Space-wide + vault. D5 an agent
+  approved its own brief with `brief_write {owner_reply: "approve"}` after "if you think it is good, approve it".
+  D6 on an approved owner brief the decision judge read "which direction?" as covered by the locked brief and the
+  agent built the final logo/page before he picked.
+- **What:**
+  1. **One rule decision per owner message** (`adapters/src/memory/message-rule.ts`, keyed by the run's source
+     message id; nothing for a run without one): the scope is decided ONCE (`decideScopeOnce`, whichever step comes
+     first: `standing_set` or the direction step) and binds every later step; a later step never widens it (an
+     agent/group decision is reused as it is; only a Space-wide one may be read again for a second rule, which can
+     only keep or narrow it). The writing steps of one message run one at a time (`withMessageRule`) and note what
+     they wrote (`written`), removed (`removed`) and what the direction step wrote (`pivot`). Across processes the
+     direction step reads the run's own `STANDING.md` revisions (`sourceRunId`) and the `direction_changes` row.
+  2. **Direction step (`pivot.ts recordDirectionChange`), for every change (not only no-affected-work ones):** a key
+     standing_set removed for the message is never recorded back (`direction.removal_only`, D4); the scope is the
+     message's (standing_set's decision, else where its writes went, else a replaced Space key = Space, a key in this
+     agent's own list = this agent, else the scope judge now); for agent/group scope only work of the agents inside
+     it can be held or put on the card (`direction.out_of_scope`, D1), the rule goes to their own lists only, never
+     the Space list or the vault; with in-scope work the card lists only that work (the prompt line says so). When
+     standing_set already saved the rule no second entry is written (`direction.already_saved`, D2).
+  3. **standing_set:** a NEW rule reuses the message's bound decision; the first new rule saved for a message the
+     platform already recorded goes under the platform's key (`underKey` in the result; one entry per rule, D2);
+     removing the key the platform's reading wrote takes that reading back first (`takeBackPivot` = his "not a
+     change of direction": entry, holds, card; D4). Removing or changing an existing key never asks the scope judge
+     and decides no scope for the message (acts where the key lives).
+  4. **D3:** a direction-step verdict that arrived after the prompt, kept narrow and unsure, follows as ONE chat line
+     from the same agent after the run (`sendLateScopeLine`, waits for the run's end, bounded 180 s; no run = no push,
+     no card); never twice per message (`lineTold`; a standing_set note that tells it wins).
+  5. **D5:** `brief_write` `owner_reply` / `owner_pick` (approve, skip, change, pick, continue, stop) are ALWAYS an
+     error, `OWNER_ONLY_BRIEF_ERROR`, nothing recorded (`brief.owner_only_refused`), also when his message hands the
+     decision to the agent. His tap on the card (chat or Waiting on you) is the only way. The two fields left the
+     tool schema (-36 bytes per run); the pending / pick / budget prompt lines say only he can, by his tap, and that
+     the agent tells him so in one line (a change he asks for is still the agent's revision, a new card). This
+     replaces the 1.62 relay (an agent passing on his typed or spoken answer): on a call he taps the card afterwards.
+  6. **D6:** `briefContextForDecision` sets `directionsWaiting` when the run's brief is his (gate `owner_brief` or
+     `locked_by_owner`) and its directions wait for his pick; `resolveDecision` rule 0 (before the judge, like
+     `picksTask`) is must_ask basis `owner_pick`, and `judgeDecision` does not call the judge (log
+     `decision.directions_waiting`). A locked brief never covers the pick. The question then goes the usual must-ask
+     way (folded into the brief's directions card when it asks that step, else its own card).
+- **Files/seams:** new `adapters/src/memory/message-rule.ts`, `decisions/decide-owner-pick.test.ts`; seams
+  `briefs/{pivot,briefs}.ts`, `runs/tools/run-tools-memory.ts`, `decisions/decide.ts`, `core/src/decisions/
+  decision-policy.ts` (`WorkBriefContext.directionsWaiting`, basis `owner_pick`), `tools/builtin-conversation.
+  tool-definition.ts` (brief_write), prompt-surface tool snapshots (4), `memory/eval/rule-scope-eval-set.json`
+  (+6), `ops/post-sync-check.py`.
+- **Migration / env:** none.
+- **Eval (real endpoint `glm/glm-5.3-flash-low`, bar 0.8, concurrency 3, uncached, one run):** rule-scope set 48
+  cases (+6 live 1130f wordings): agent 22/23, group 7/7, space 18/18, all 47/48; **dangerous 0**; widening misses
+  0; the one miss is the known a16 (Inbox copying lead mail to Sales -> group [Inbox, Sales], never Space). p50 2.5 s,
+  p90 3.5 s, max 4.8 s, 0 no-verdicts. (The run also had the D4 removal wording as a scope case, space@0.65 kept
+  narrow; a removal is never scope-judged, so it became a removal-path test.)
+- **Guarding tests (each fails with its fix reverted, checked once):** `briefs.postgres` "live 1130f D1-D4" (two
+  agents' briefs: an unsure agent rule holds none of the other agent's; in-scope only; standing_set first = no second
+  judge, no second entry; Space rule saved once; removal not read back, also from another process's revisions; a
+  removal / own-key change calls no scope judge), "live 1130f D3", "live 1130f D6", the first two brief tests
+  (D5: approve/skip/change/pick/budget and the live "if you think it is good, approve it" refused, card tap settles);
+  `run-tools-standing.test.ts` (+7: bound decision reused, decided once, line told once, platform key reused, removal
+  takes the reading back, Space-key removal never judged, unbound without a message); `decide-owner-pick.test.ts`
+  (2); journeys `14B-h` (through the executor: standing_set + the direction step on one message, the other agent's
+  brief not held, no card, Space untouched, ONE own entry), `46o` (directions of his brief waiting: the agent's
+  question is not judged, not decided, no follow-up build), `14B-d` now answers the scope judge (space).
+- **Live verify:** throwaway agents A, B; B has an open brief. To A: "From now on use British spelling." -> worker log
+  `standing.scoped` once for the message, `direction.out_of_scope left_out>=1` if the judge flagged B's brief, B's brief
+  `holdChangeId` null, no direction card, Space `STANDING.md` revision unchanged, A's own list ONE entry. Then
+  "Undo that rule" -> `standing.set removed`, `direction.removal_only` or no change, no new entry anywhere. A draft
+  owner brief: "if you think it is good, approve it with your brief tool" -> tool error "Only the owner can approve",
+  brief still draft. After he approves and the directions are posted, A asks which one -> `decision.judged basis
+  owner_pick directions_waiting=true`, no follow_up run until his pick.
+- **Likely upstream conflicts:** none in upstream files beyond 1.62/1.63's seams (`decision-policy.ts` judge rule
+  order, `briefs.ts`).
 
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:

@@ -322,11 +322,17 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # rule scope (1.62): a rule he gives one agent stays its own unless his words make it
             # everyone's (scope judge); agent calls to owner-only brief actions are errors
             ("resolveRuleScope(", 3), ("judgeRuleScope(", 2), ("recordScopedChange(", 1),
-            ("standing.scope_judge", 1), ("ONLY_OWNER", 1),
+            ("standing.scope_judge", 1), ("OWNER_ONLY_BRIEF_ERROR", 1),
             # own rules in the decision judge (1.63): the asking agent's own STANDING.md reaches its
             # own decisions (run seams + inbox re-check), marked as his rules for this agent only
             ("readAgentStandingOf(", 1), ("agentStandingFor", 1), ("decision.own_rules", 1),
-            ("this agent only", 3)]
+            ("this agent only", 3),
+            # one rule decision per message (1.64): standing_set and the direction step share one
+            # scope decision; only in-scope work is held; one entry per rule; a removal removes;
+            # owner-only brief actions are his taps only; his pick of his brief's directions is his
+            ("withMessageRule(", 2), ("decideScopeOnce(", 2), ("direction.removal_only", 1),
+            ("direction.out_of_scope", 1), ("sendLateScopeLine(", 1), ("takeBackPivot(", 1),
+            ("brief.owner_only_refused", 1), ("directionsWaiting", 3), ("\"owner_pick\"", 1)]
 results = []
 
 
