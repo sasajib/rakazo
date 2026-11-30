@@ -2,8 +2,9 @@
  * Fork: auto-learned skills. After a non-trivial owner run, a correction ("no, always do X
  * first") or a chat teaching session, a background curator proposes a new skill or a change to
  * one. Per agent (and as a Space default) the owner picks Off, Ask (a Keep / Edit / Discard card
- * in the chat) or Auto (saved at once with a short notice; Auto never changes a skill the owner
- * wrote himself).
+ * in the chat) or Auto (saved at once with a short notice, nothing asked). Since fork 1.61 Auto
+ * also changes a skill the owner wrote himself: the previous SKILL.md is kept on the proposal and
+ * Undo on the notice restores it exactly. Auto never deletes a skill.
  */
 import { oc } from "@orpc/contract";
 import * as z from "zod";
@@ -40,7 +41,7 @@ export const LearnedSkillBlockSchema = z.object({
   diff: z.string().optional(),
   /** The proposed SKILL.md (bounded), for Edit. */
   content: z.string().optional(),
-  /** Ask = waiting on Keep / Discard; Auto = saved already, the card is a notice. */
+  /** Ask = waiting on Keep / Discard; Auto = saved already, the card is a notice (with Undo). */
   mode: z.enum(["ask", "auto"]),
   /** Learned from a chat teaching session. */
   taught: z.boolean().optional(),

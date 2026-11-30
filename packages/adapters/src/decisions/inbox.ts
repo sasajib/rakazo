@@ -666,13 +666,15 @@ export interface InboxAnswerHooks {
   plan?(asker: InboxAsker, optionId: string, text: string | undefined): Promise<void>;
   /**
    * Integration 1129: an item of the attention kinds (brief, direction, work) is answered through
-   * its own feature's procedure. Returns false when the answer could not be applied.
+   * its own feature's procedure. Returns false when the answer could not be applied; "chat"
+   * when his own words could not be mapped to an action and were given to the agent in its
+   * chat instead (FORK.md 1.60: the card is then answered via the chat).
    */
   attention?(
     asker: InboxAsker,
     item: InboxItemRow,
     answer: { optionId?: string | undefined; text?: string | undefined },
-  ): Promise<boolean>;
+  ): Promise<boolean | "chat">;
   skill?(asker: InboxAsker, optionId: string): Promise<void>;
 }
 
@@ -692,7 +694,7 @@ async function answerAsker(
   answer: { optionId?: string | undefined; label?: string | undefined; text?: string | undefined },
   answeredByUserId: string,
   hooks: InboxAnswerHooks,
-): Promise<boolean> {
+): Promise<boolean | "chat"> {
   const spoken = answer.label ?? answer.text ?? "";
   try {
     if (item.kind === "prose" || item.kind === "memory") {
@@ -762,6 +764,10 @@ export interface AnswerInput {
   answeredMessageId?: string | undefined;
 }
 
+/** Fork (FORK.md 1.60): what he is told when an answer to an attention card was refused. */
+export const INBOX_REFUSED_ANSWER =
+  "Pick one of the options: this answer could not be applied to the card.";
+
 export class InboxError extends Error {
   constructor(
     readonly code: "not_found" | "closed" | "chat_only" | "bad_option",
@@ -817,6 +823,7 @@ export async function answerInboxItem(
   );
   if (!claimed) throw new InboxError("closed", "This item is already closed.");
   let reached = 0;
+  let viaChat = false;
   const askers: InboxAsker[] = [];
   for (const asker of item.askers) {
     if (asker.state !== "waiting") {
@@ -835,6 +842,7 @@ export async function answerInboxItem(
         input.userId,
         input.hooks ?? {},
       ));
+    if (took === "chat") viaChat = true;
     if (took) reached += 1;
     askers.push({ ...asker, state: "answered" });
   }
@@ -847,7 +855,7 @@ export async function answerInboxItem(
       answeredAt: null,
       answeredVia: null,
     });
-    throw new InboxError("bad_option", "That answer could not be applied.");
+    throw new InboxError("bad_option", INBOX_REFUSED_ANSWER);
   }
   if (memoryAnswers) await applyMemoryCheckAnswer(deps, item, memoryAnswers);
   const decision = await store.insertDecision({
@@ -874,8 +882,12 @@ export async function answerInboxItem(
     embedding: await embedForInbox(deps, inboxCompareText(item)),
   });
   const closed =
-    (await store.updateItem(input.spaceId, item.id, { askers, decisionId: decision.id })) ??
-    claimed;
+    (await store.updateItem(input.spaceId, item.id, {
+      askers,
+      decisionId: decision.id,
+      // Fork (FORK.md 1.60): his words went to the agent's chat as his message.
+      ...(viaChat && input.via !== "default" ? { answeredVia: "chat" } : {}),
+    })) ?? claimed;
   itemLog(deps, "inbox.answered", {
     "inbox.item_id": item.id,
     "inbox.kind": item.kind,
@@ -947,7 +959,9 @@ export async function retireInboxItem(
       // Fork (FORK.md 1.54): the re-check sweep.
       | "settled_later"
       | "answered_in_chat"
-      | "decided_on_recheck";
+      | "decided_on_recheck"
+      // Fork (FORK.md 1.61): a learned-skill proposal applied by Auto.
+      | "auto_applied";
     userId?: string | undefined;
     /**
      * Fork (FORK.md 1.54): what a run still waiting on the question is answered with (default

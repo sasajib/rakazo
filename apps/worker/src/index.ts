@@ -56,6 +56,7 @@ import {
   sandboxProviderOptionsFromEnv,
   shutdownPiTelemetry,
   startKnowledgeIndexer,
+  startPendingAutoPass,
   startServerFoundation,
   startWorkLedgerWatch,
   UserDevices,
@@ -306,6 +307,7 @@ async function main() {
   let stopHealth: (() => Promise<void>) | undefined;
   let stopKnowledgeIndex: (() => Promise<void>) | undefined;
   let stopWorkLedger: (() => Promise<void>) | undefined;
+  let stopPendingSkills: (() => Promise<void>) | undefined;
   let stopping = false;
   let stopped: Promise<void> | undefined;
   const stop = () =>
@@ -317,6 +319,7 @@ async function main() {
         await stopHealth?.();
         await stopKnowledgeIndex?.();
         await stopWorkLedger?.();
+        await stopPendingSkills?.();
         await reconciler.stop();
         await jobHost.stop();
         await email?.drain?.();
@@ -402,6 +405,13 @@ async function main() {
     onOwnerAttention: async (spaceId, items) => {
       await ingestOwnerAttention({ prisma }, spaceId, items);
     },
+  });
+  // Fork (1.61): learned-skill proposals still waiting on a card while their agent is in Auto are
+  // applied (revertible) and their "Waiting on you" items retired (SKILL_CURATOR).
+  stopPendingSkills = startPendingAutoPass({
+    curator: { prisma, secretStore: secrets, events },
+    inbox: { prisma, events, jobs },
+    signal: shutdown.signal,
   });
   stopHealth = startWorkerHealth(reconciler.lastCompletedAt);
 

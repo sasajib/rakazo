@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { MessageBlock } from "@rakazo/contracts";
+import { buildSkillMd, inboxCardOf, parseSkillMd } from "@rakazo/core";
 import { asSystem, createDb, runAsTenant, storedMessageBlocks } from "@rakazo/db";
 import { describe, expect, it } from "vitest";
+import { decisionsConfig } from "../decisions/config.js";
+import { trackInboxCard } from "../decisions/inbox.js";
+import { createDecisionStore } from "../decisions/store.js";
 import { skillCreateFromTool } from "../tools/skill-tools.js";
 import { curatorConfig } from "./config.js";
 import { curate, decideProposal } from "./curator.js";
 import type { CuratorModel, CuratorProposal } from "./model.js";
+import { AUTO_APPLIED_REASON, applyPendingInAuto, runPendingAutoPass } from "./pending-pass.js";
 import { createCuratorStore } from "./store.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
@@ -185,12 +190,30 @@ describePostgres("skill curator under PostgreSQL row-level security (fork)", () 
           (await db.prisma.agentSkill.findFirstOrThrow({ where: { id: skill.id } })).content,
         ).toBe(skill.content);
 
-        // A skill the owner wrote is never changed in Auto mode: it becomes an Ask card.
+        // Fork 1.61: Auto changes a skill the owner wrote himself too, with no card to answer,
+        // and Undo on the notice puts his exact text back.
         const ownSkill = await skillCreateFromTool(
           db.prisma,
           { spaceId: space.id, userId, botId: bot.id },
           { name: "Owner Skill", description: "Use when x", body: "## Steps\n1. Do x\n" },
         );
+        const ownId = String(ownSkill.id);
+        // His own wording, byte for byte (an import or an editor): the skill tool would render
+        // it differently, so only an exact restore gives it back.
+        const handWritten =
+          "---\nname: Owner Skill\ndescription: Use when x\n---\n\n\n## Steps\n1. Do x   \n\n\n";
+        const rendered = parseSkillMd(handWritten);
+        expect("error" in rendered).toBe(false);
+        if (!("error" in rendered)) expect(buildSkillMd(rendered)).not.toBe(handWritten);
+        await db.prisma.agentSkill.update({ where: { id: ownId }, data: { content: handWritten } });
+        const ownContent = async () =>
+          (await db.prisma.agentSkill.findFirstOrThrow({ where: { id: ownId } })).content;
+        const ownPatchProposal = {
+          ...patch,
+          skillId: ownId,
+          body: "## Steps\n1. Check inbox\n2. Do x\n",
+        };
+        const cardCount = (await cardsIn()).length;
         const ownPatch = await curate(
           deps,
           store,
@@ -202,17 +225,97 @@ describePostgres("skill curator under PostgreSQL row-level security (fork)", () 
             messages,
             replies: [],
           },
-          fixed({
-            ...patch,
-            skillId: String(ownSkill.id),
-            body: "## Steps\n1. Check inbox\n2. Do x\n",
-          }),
+          fixed(ownPatchProposal),
         );
-        expect(ownPatch).toMatchObject({ outcome: "proposed", action: "patch" });
+        expect(ownPatch).toMatchObject({ outcome: "saved", action: "patch", skillId: ownId });
+        expect(await ownContent()).toContain("1. Check inbox");
+        const notice = (await cardsIn()).at(-1);
+        expect(notice).toMatchObject({
+          status: "saved",
+          mode: "auto",
+          proposalId: ownPatch.proposalId,
+        });
+        expect(inboxCardOf(notice as MessageBlock)).toBeUndefined();
+        // It stays his skill: not counted as one the curator learned.
+        expect((await store.learned(space.id)).map((row) => row.skillId)).not.toContain(ownId);
+        const ownUndone = await decideProposal(deps, store, actor, {
+          proposalId: ownPatch.proposalId!,
+          decision: "discard",
+        });
+        expect(ownUndone.status).toBe("reverted");
+        expect(await ownContent()).toBe(handWritten);
+
+        // The gates still block in Auto: a secret is never written, and nothing is asked.
+        const blocked = await curate(
+          deps,
+          store,
+          config,
+          { job: job("run-3b"), botName: "Learner", mode: "auto", messages, replies: [] },
+          fixed({ ...ownPatchProposal, body: "## Steps\n1. Log in with password: hunter22\n" }),
+        );
+        expect(blocked).toMatchObject({ outcome: "skipped", why: "secret" });
+        expect(await ownContent()).toBe(handWritten);
+        expect((await cardsIn()).length).toBe(cardCount + 1);
+
+        // Ask is unchanged: a change to his skill is a card he decides.
+        const asking = await curate(
+          deps,
+          store,
+          config,
+          { job: job("run-3c"), botName: "Learner", mode: "ask", messages, replies: [] },
+          fixed(ownPatchProposal),
+        );
+        expect(asking).toMatchObject({ outcome: "proposed", action: "patch" });
+        expect(await ownContent()).toBe(handWritten);
+        const waiting = (await cardsIn()).at(-1)!;
+        expect(waiting).toMatchObject({ status: "pending", mode: "ask" });
+        const askRow = (await store.getProposal(space.id, asking.proposalId!))!;
+        const inbox = {
+          prisma: db.prisma,
+          events: { answerRunInput: async () => true, notify: async () => undefined },
+          jobs: { enqueue: async () => undefined },
+          config: { ...decisionsConfig({}), inboxDedupe: false },
+        };
+        const tracked = await trackInboxCard(inbox, {
+          spaceId: space.id,
+          userId,
+          botId: bot.id,
+          threadId: thread.id,
+          messageId: askRow.messageId,
+          card: inboxCardOf(waiting as MessageBlock)!,
+        });
+        expect(tracked.item).toMatchObject({ state: "open", blockKind: "learned_skill_patch" });
+
+        // The pending pass leaves an Ask agent's card alone...
+        expect(await applyPendingInAuto({ curator: deps, inbox }, store, space.id)).toMatchObject({
+          applied: 0,
+          left: 1,
+        });
+        // ...and once the agent is in Auto applies it, revertible, and retires the item (the
+        // worker's pass: every Space with a pending proposal, each in its own tenant context).
+        await store.setMode(space.id, bot.id, "auto");
+        const passed = await runPendingAutoPass({ curator: deps, inbox });
+        expect(passed.find((entry) => entry.spaceId === space.id)).toMatchObject({
+          applied: 1,
+          refused: 0,
+          left: 0,
+        });
+        expect(await ownContent()).toContain("1. Check inbox");
+        expect(await store.getProposal(space.id, asking.proposalId!)).toMatchObject({
+          status: "saved",
+          mode: "auto",
+        });
+        expect((await cardsIn()).at(-1)).toMatchObject({ status: "saved", mode: "auto" });
+        const retired = await createDecisionStore(db.prisma).getItem(space.id, tracked.item.id);
+        expect(retired).toMatchObject({ state: "retired", retiredReason: AUTO_APPLIED_REASON });
         expect(
-          (await db.prisma.agentSkill.findFirstOrThrow({ where: { id: String(ownSkill.id) } }))
-            .content,
-        ).toContain("1. Do x");
+          await decideProposal(deps, store, actor, {
+            proposalId: asking.proposalId!,
+            decision: "discard",
+          }),
+        ).toMatchObject({ status: "reverted" });
+        expect(await ownContent()).toBe(handWritten);
+        await store.setMode(space.id, bot.id, null);
 
         // Off saves nothing.
         expect(

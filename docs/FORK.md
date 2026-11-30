@@ -3441,6 +3441,75 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Likely upstream conflicts:** `computer-support.ts` (`resolveBotWorkspacePath`, already fork 1.36),
   `run-assembly-capabilities.ts` (`workspaceInstruction`), `run-tools-computer.ts` (shell `env`).
 
+### 1.60 Typed answers to Waiting-on-you cards of the attention kinds reach the agent
+- **Why:** live 2026-11-30 04:30 UTC, twice: he typed the answer to an `owner_need` work card ("Give a follow-up time for
+  the home owners and tenants deal paper", Umar) and got HTTP 400 "That answer could not be applied.". An owner_need
+  card asks for a concrete thing (1.54), but the API's `attention` hook only took the buttons for work, parked
+  workstream, direction and brief-budget cards, so `answerInboxItem` (reached 0) reopened the card and refused it.
+- **What:** (1) work cards (owner_need, stalled_work): a typed answer = "I gave it": the work is reopened with
+  `note` = his words; `work.update` reopen (internal service input; the public `work.update` contract is unchanged)
+  passes it to `workSendText({ownerSays})`, which puts `My answer: "<text>"` before the request quote, so ONE message
+  goes to the owning agent. The card is answered with his text. (2) direction, parked_workstream, brief_budget cards:
+  his words map to no action, so `wordsToAgentChat` sends them as his message to the asker agent's chat (the existing
+  `sendAsOwner`, `inboxProseAnswerText`); the hook returns `"chat"` and the card is answered via `chat` with his text.
+  Brief approval/directions cards keep the old behaviour (text = change / own reference). (3) a truly refused answer
+  (no agent to give the words to, a feature that moved on) keeps the card open with `INBOX_REFUSED_ANSWER` ("Pick one
+  of the options: this answer could not be applied to the card."). (4) web: `cardTakesTypedAnswer` hides the text box
+  only on a direction/parked card without an asking agent (the only cards a typed answer can never reach).
+- **Files/seams:** `packages/adapters/src/decisions/inbox.ts` (`InboxAnswerHooks.attention` returns `boolean | "chat"`,
+  `answerAsker`, `answerInboxItem` answeredVia), `apps/api/src/bots/decisions.ts` (`hooks().attention`, `Services.work`),
+  `apps/api/src/work/work-ledger.ts` (`workSendText.ownerSays`, `update` reopen `note`),
+  `apps/web/src/pages/space/{WaitingOnYou.tsx,inbox-answer.ts}`.
+- **Migration:** none. **Env:** none.
+- **Guarding tests:** `apps/api/src/bots/decisions-inbox-text.postgres.test.ts` (owner_need text reopens the work, one
+  send containing his words, card answered; direction text goes to the chat, answeredVia chat; a refused answer keeps
+  the card open with the new text; without the hook change 2 of 3 fail), `apps/api/src/work/work-send-text.test.ts`,
+  `apps/web/src/pages/space/inbox-answer.test.ts`, journey `46m` (real API: owner_need card from a waiting_on_owner
+  work item, `inbox/answer {text}` -> answered, exactly one user message with his words in the agent's chat, work no
+  longer waiting on him).
+- **Live verify:** on an open owner_need card type an answer and Send: the card leaves the list, the agent's chat shows
+  "Please pick this up again and finish it: <title> / My answer: "<text>"" and the agent runs.
+- **Likely upstream conflicts:** `decisions/inbox.ts` (`answerInboxItem`), `work-ledger.ts` (`update`), `WaitingOnYou.tsx`.
+
+### 1.61 Skill learning Auto never asks: every curator proposal is applied, his own skills too, revertible (owner order 2026-11-30)
+- **Why:** his words: "for skill, there is question should we keep skill, that should be automatic. not a questionable
+  thing". Skill learning was Auto for the Space and all 14 agents, yet at 01:30 UTC 2026-11-30 "Waiting on you" got
+  'Keep the change to the skill "YouTube Subtitle Download"?' (kind skill, blockKind `learned_skill_patch`). Cause:
+  `planProposal` set `autoAllowed: skill.learned` and `curate` applied in Auto only `create || autoAllowed`, so a change
+  to a skill the curator had not learned itself (owner-written, imported, pinned) became an Ask card.
+- **What:** (1) `curate`: in Auto every proposal that passed the gates is applied, no card to answer (the plan carries
+  `ownerWritten` instead of `autoAllowed`). A change to his own skill is saved with the previous SKILL.md kept on the
+  proposal row (`previousContent`); the card is the usual Auto notice (status saved, mode auto: no inbox item, no push)
+  with Undo. The proposal stores what the skill reads after the save, so Undo can tell nobody edited it since. His
+  skill stays his (no `learned_skills` row). (2) Undo of a change (`decideProposal` discard on a saved patch) goes
+  through `restoreContent`: the skill tool's update, then the exact previous bytes written over its rendering, so a
+  hand-written or imported SKILL.md comes back byte-identical. (3) Gates unchanged and still block in Auto (quote gate,
+  secret, size, name, read-only builtin/plugin/organization skills, unparsable, skill edited since): a blocked proposal
+  is logged (`skill.curator.decided` why=...), never asked. The curator has no delete/retire action; nothing is ever
+  deleted automatically (Undo of a new skill it created itself is the only delete, by his tap). (4) Pending pass
+  (`skill-curator/pending-pass.ts`, worker `startPendingAutoPass`, 30 s after start then every 10 min, 50 Spaces x 20
+  proposals per pass, only with `SKILL_CURATOR=1`): a proposal still `pending` whose agent's effective mode is Auto now
+  is applied the same way (`decideProposal` decision `auto`: saved, mode auto, card becomes the notice with Undo) and
+  its "Waiting on you" item retires with "Applied automatically" (basis `auto_applied`); one the gates refuse (secret,
+  edited since) is marked failed and its item retires "Not applied automatically: <why>". Ask and Off proposals are left.
+  (5) `ops/decide-pending-skill-cards.py` unwraps `Rpc.call`'s `{status, text, json}` (it indexed `["effective"]` on the
+  wrapper and failed on the real client); in Auto a change is left to the worker pass.
+- **Files/seams:** `adapters/src/skill-curator/{curator,store,pending-pass,index}.ts`, `decisions/inbox.ts` (retire
+  basis), `apps/worker/src/index.ts` (loop start/stop), `contracts/src/skills/skill-learning.ts` (header), `core/src/
+  decisions/owner-inbox.ts` (comment), web `bot-learning-section.tsx` (Auto copy: "saves the skill, or the change to a
+  skill you wrote ... Undo there puts your version back").
+- **Migration:** none (the proposal's `mode` column is updated to `auto` on a pending -> saved apply). **Env:** none new.
+- **Guarding tests:** `skill-curator/curator.postgres.test.ts` (Auto patches an owner-written hand-formatted skill with
+  a notice and no inbox card; Undo restores it byte-identical; a secret patch in Auto is skipped with no card; Ask still
+  posts a pending card; the pending pass leaves an Ask agent's card, then in Auto applies it, retires the tracked inbox
+  item with "Applied automatically", Undo restores again), `curator.test.ts` (plan: `ownerWritten`, secret gate on his
+  skill), `ops/test_decide_pending_skill_cards.py` (fake returning the real `{status,text,json}` shape).
+- **Live verify:** with an agent in Auto, correct it on a task that reads one of his own skills: the chat gets "Saved
+  automatically." with Undo, nothing in "Waiting on you"; Undo -> the skill reads exactly as before. Worker log
+  `skill.curator.pending_pass` applied=N after deploy; the 01:30 "YouTube Subtitle Download" item is retired with
+  "Applied automatically".
+- **Likely upstream conflicts:** none expected (fork-only curator files); `worker/src/index.ts` start/stop block.
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

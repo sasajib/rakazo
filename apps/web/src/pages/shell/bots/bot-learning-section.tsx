@@ -11,7 +11,8 @@ import { PanelSection, SettingsCard } from "./bot-settings-sections";
 /**
  * Fork: the agent's Learning setting (skill curator). Off: it never writes skills on its own.
  * Ask: after a correction or a lesson it proposes a skill on a card in the chat. Auto: it saves
- * the skill and posts a short notice (it still asks before changing a skill you wrote).
+ * the skill, or the change to any of your skills, and posts a short notice with Undo (fork 1.61:
+ * nothing is asked).
  */
 export function BotLearningSection({ botId, ids }: { botId: string; ids: string }) {
   const { t } = useLingui();
@@ -91,8 +92,8 @@ export function BotLearningSection({ botId, ids }: { botId: string; ids: string 
               <Trans>This agent does not write skills on its own.</Trans>
             ) : settings.effective === "auto" ? (
               <Trans>
-                After a correction or a lesson, it saves the skill and tells you in the chat. It
-                still asks before changing a skill you wrote.
+                After a correction or a lesson, it saves the skill, or the change to a skill you
+                wrote, and tells you in the chat. Undo there puts your version back.
               </Trans>
             ) : (
               <Trans>

@@ -163,7 +163,8 @@ export function inboxCardOf(block: MessageBlock): InboxCard | undefined {
     case "learned_skill":
       return {
         kind: "skill",
-        // A change to an existing skill is told apart: Auto mode still asks before those.
+        // A change to an existing skill is told apart. Only Ask posts these (fork 1.61: Auto
+        // applies every proposal, his own skills too, with Undo on the notice).
         blockKind: block.action === "patch" ? "learned_skill_patch" : "learned_skill",
         question: short(
           block.action === "patch"
