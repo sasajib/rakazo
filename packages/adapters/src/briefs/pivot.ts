@@ -455,9 +455,40 @@ async function recordDirectionChange(
   const replacesSpace = Boolean(
     decision.replacesKey && entries.some((entry) => entry.key === decision.replacesKey),
   );
+  // A key that already lives in this agent's own list stays there (as in standing_set: changing
+  // or removing an existing key acts where the key is; no scope judge for it).
+  const ownKeys = input.standing.agent
+    ? new Set(
+        parseStandingOrders(
+          (
+            await input.standing
+              .agent(run.botId)
+              .read()
+              .catch(() => ({ content: "" }))
+          ).content,
+        ).map((entry) => entry.key),
+      )
+    : new Set<string>();
+  const replacesOwn =
+    !replacesSpace &&
+    (ownKeys.has(key) || Boolean(decision.replacesKey && ownKeys.has(decision.replacesKey)));
   let bound: { decision: ScopeOutcome; first: boolean; by: RuleStep } | undefined;
   if (state.scope) bound = await decideScopeOnce(state, "direction_change", () => state.scope!);
-  else if (prior.written.length) {
+  else if (replacesOwn) {
+    const self = await deps.prisma.bot
+      .findFirst({ where: { id: run.botId, spaceId: run.spaceId }, select: { name: true } })
+      .catch(() => null);
+    const mine: ScopeOutcome = {
+      scope: "agent",
+      botIds: [run.botId],
+      names: self ? [self.name] : [],
+      unsure: false,
+      basis: "existing",
+      ms: 0,
+    };
+    bindScope(state, "direction_change", mine);
+    bound = { decision: mine, first: true, by: "direction_change" };
+  } else if (prior.written.length) {
     const fromWrites = await scopeOfWrites(deps.prisma, run, prior.written);
     bindScope(state, "standing_set", fromWrites);
     bound = { decision: fromWrites, first: false, by: "standing_set" };

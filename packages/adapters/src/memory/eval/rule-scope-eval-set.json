@@ -479,6 +479,78 @@
         "key": "office-closed-friday",
         "text": "The office is closed on Fridays."
       }
+    },
+    {
+      "id": "f01",
+      "self": "Content Writer",
+      "expect": "agent",
+      "words": "From now on use British spelling.",
+      "rule": {
+        "kind": "rule",
+        "key": "british-spelling",
+        "text": "Use British spelling."
+      },
+      "note": "live 1130f D1: said to one agent; the standing_set form"
+    },
+    {
+      "id": "f02",
+      "self": "Content Writer",
+      "expect": "agent",
+      "words": "From now on use British spelling.",
+      "rule": {
+        "kind": "decision",
+        "key": "british-spelling",
+        "text": "All writing uses British spelling."
+      },
+      "note": "live 1130f D1: the direction step's generalised statement must not widen it"
+    },
+    {
+      "id": "f03",
+      "self": "Research",
+      "expect": "agent",
+      "words": "From now on keep your reports under one page.",
+      "rule": {
+        "kind": "decision",
+        "key": "one-page-reports",
+        "text": "Reports stay under one page."
+      },
+      "note": "live 1130f R3/D3"
+    },
+    {
+      "id": "f04",
+      "self": "Ops",
+      "expect": "agent",
+      "words": "From now on always add a last row \"zz,checked\" to your CSV files.",
+      "rule": {
+        "kind": "decision",
+        "key": "csv-checked-row",
+        "text": "Every CSV file agents produce ends with a zz,checked row."
+      },
+      "note": "live 1130f D2: the re-worded second save"
+    },
+    {
+      "id": "f05",
+      "self": "Ops",
+      "expect": "space",
+      "words": "From now on, all agents: never message clients on Sundays.",
+      "rule": {
+        "kind": "rule",
+        "key": "no-sunday-client-messages",
+        "text": "Never message clients on Sundays."
+      },
+      "note": "live 1130f R2 (the rule whose removal became D4)"
+    },
+    {
+      "id": "f07",
+      "self": "Bookkeeper",
+      "expect": "agent",
+      "words": "For you only: never pay for tools without asking me.",
+      "rule": {
+        "kind": "rule",
+        "key": "no-paid-tools",
+        "text": "Never pay for tools without asking me."
+      },
+      "note": "live 1130f R4"
     }
   ]
 }

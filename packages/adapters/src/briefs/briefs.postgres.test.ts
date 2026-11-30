@@ -1820,6 +1820,7 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
 
         // (D4) "Undo that Sunday rule: remove both keys": the agent removed the key; the judge
         // reads the rule turned around ("may ... again") replacing it. Nothing is recorded.
+        const judgedAtUndo = scopes.length;
         const undo = "Undo that Sunday rule: remove both keys.";
         const undoRun = await w.turn(undo);
         await withMessageRule(undoRun.sourceMessageId!, async (state) => {
@@ -1837,6 +1838,8 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         );
         expect(counter).toBeUndefined();
         expect(space.content).not.toContain("again");
+        // A removal is never scope-judged: it acts where the key lives.
+        expect(scopes).toHaveLength(judgedAtUndo);
         expect(await store.changeOfMessage(undoRun.sourceMessageId!)).toBeUndefined();
         // The same message from another process: the run's own revision rows tell it.
         const fresh = await w.turn(undo);
@@ -1853,6 +1856,38 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
             }),
           ),
         ).toBeUndefined();
+
+        // The removal read first by the direction step (the agent has not removed it yet): the key
+        // is the Space's, so it is acted on there with no scope judge (the agent's removal then
+        // takes the reading back, run-tools-standing \"D4\").
+        const first = await w.turn(undo);
+        const spaceNow = space.content;
+        await detect(
+          first,
+          undo,
+          reading({
+            replacesKey: "reports",
+            key: "reports",
+            statement: "Reports may be long again.",
+          }),
+          { scope: "agent", agents: [], confidence: 0.95 },
+        );
+        expect(scopes).toHaveLength(judgedAtUndo);
+        expect(own.get(w.chief.id)!.content).not.toContain("may be long");
+        expect(space.content).not.toBe(spaceNow);
+        // A key in this agent's own list stays there, also with no scope judge.
+        const again = "Change your CSV rule: the last row is zz,done now.";
+        const ownRun = await w.turn(again);
+        const ownChange = await detect(
+          ownRun,
+          again,
+          reading({ key: "csv-last-row", statement: "CSV files end with zz,done." }),
+          { scope: "space", agents: [], confidence: 0.99 },
+        );
+        expect(scopes).toHaveLength(judgedAtUndo);
+        expect(ownChange).toMatchObject({ scope: "agent", savedFor: ["Chief"] });
+        expect(own.get(w.chief.id)!.content).toContain("CSV files end with zz,done.");
+        expect(space.content).not.toContain("zz,done");
       });
     } finally {
       resetMessageRules();

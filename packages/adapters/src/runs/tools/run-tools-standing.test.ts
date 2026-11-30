@@ -475,6 +475,25 @@ describe("standing_set bound to the message's one rule decision", () => {
     expect(judgeRuleScope).not.toHaveBeenCalled();
   });
 
+  it("removing a Space key is never scope-judged: it is removed from the Space list (live f06)", async () => {
+    resetMessageRules();
+    const SPACE =
+      "# Standing orders\n\n- [rule no-sunday-client-messages] 2026-11-30: Never message clients on Sundays.\n";
+    const h = ofMessage(harness(SPACE, {}, "Undo that Sunday rule: remove both keys."), "m-7");
+    const out = await save(h, { kind: "rule", key: "no-sunday-client-messages", text: "" });
+    const gone = await save(h, { kind: "rule", key: "no-sunday-messages", text: "" });
+    expect(judgeRuleScope).not.toHaveBeenCalled();
+    expect(scopes(h)).toEqual(["user:"]);
+    expect(String(h.commit.mock.calls[0]![0].content)).not.toContain("no-sunday-client-messages");
+    expect(out).toMatchObject({ ok: true, action: "removed" });
+    // A key that is nowhere: nothing to remove, still no judge.
+    expect(gone).toMatchObject({ ok: true });
+    const state = messageRuleState("m-7");
+    expect([...state.removed].sort()).toEqual(["no-sunday-client-messages", "no-sunday-messages"]);
+    // A removal decides no scope for the message.
+    expect(state.scope).toBeUndefined();
+  });
+
   it("a run with no message of his keeps the old, unbound behaviour", async () => {
     resetMessageRules();
     const h = harness("# Standing orders\n");
