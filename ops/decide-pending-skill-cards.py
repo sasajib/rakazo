@@ -6,8 +6,9 @@ A card posted in Ask mode waits for Keep / Discard for good, even after the agen
 was switched to Auto or Off. This goes through the owner's inbox ("Waiting on you"), takes every
 open learned-skill item, and decides it by the mode that applies to its agent NOW:
 
-  auto  a NEW skill is kept (what Auto would have done); a change to an existing skill stays
-        open, because Auto still asks before changing a skill
+  auto  a NEW skill is kept (what Auto would have done); a change to an existing skill is left
+        to the worker's pending pass (fork 1.61), which applies it the way Auto does, with Undo
+        on the notice, and retires the item with "Applied automatically"
   off   the proposal is discarded (the agent no longer learns skills on its own)
   ask   left open: it is the owner's to decide
 
@@ -23,6 +24,15 @@ import argparse
 import sys
 
 from rakazo_rpc import Rpc
+
+
+def body(out):
+    """Rpc.call returns {status, text, json}; the payload is `json`. A non-200 answer is an error."""
+    if isinstance(out, dict) and "status" in out and "text" in out:
+        if out.get("status") != 200 or out.get("json") is None:
+            raise RuntimeError("HTTP %s: %s" % (out.get("status"), str(out.get("text"))[:200]))
+        return out["json"]
+    return out
 
 
 def plan(items, mode_of):
@@ -45,19 +55,17 @@ def plan(items, mode_of):
     return out
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--apply", action="store_true", help="decide the cards (default: dry run)")
-    args = parser.parse_args()
-    rpc = Rpc()
+def run(rpc, apply):
     modes = {}
 
     def mode_of(bot_id):
         if bot_id not in modes:
-            modes[bot_id] = rpc.call("skillLearning/settings", {"botId": bot_id})["effective"]
+            modes[bot_id] = body(rpc.call("skillLearning/settings", {"botId": bot_id}))["effective"]
         return modes[bot_id]
 
-    rows = plan(rpc.call("inbox/list", {"state": "open", "limit": 200}), mode_of)
+    listed = body(rpc.call("inbox/list", {"state": "open", "limit": 200}))
+    items = listed.get("items", []) if isinstance(listed, dict) else listed
+    rows = plan(items, mode_of)
     if not rows:
         print("No learned-skill cards are waiting.")
         return 0
@@ -65,15 +73,22 @@ def main():
     for item, asker, mode, action in rows:
         who = asker.get("botName") or asker["botId"]
         print("%-8s mode=%-4s %s  [%s, asked %s]" % (action, mode, item["question"], who, item["createdAt"][:10]))
-        if args.apply and action != "leave":
-            rpc.call("inbox/answer", {"id": item["id"], "optionId": action})
+        if apply and action != "leave":
+            body(rpc.call("inbox/answer", {"id": item["id"], "optionId": action}))
             done += 1
     left = sum(1 for row in rows if row[3] == "leave")
-    if args.apply:
+    if apply:
         print("\nDecided %d, left open %d." % (done, left))
     else:
         print("\nDry run: would decide %d, leave open %d. Re-run with --apply." % (len(rows) - left, left))
     return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--apply", action="store_true", help="decide the cards (default: dry run)")
+    args = parser.parse_args()
+    return run(Rpc(), args.apply)
 
 
 if __name__ == "__main__":

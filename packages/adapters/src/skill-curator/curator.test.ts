@@ -139,7 +139,7 @@ describe("planProposal", () => {
     expect(plan).toEqual({ kind: "skip", why: "name_taken" });
   });
 
-  it("patches a visible user skill; Auto only when the curator learned it", () => {
+  it("patches a visible user skill, learned or the owner's own (Auto applies both, 1.61)", () => {
     const patch = {
       action: "patch" as const,
       skillId: "skill-1",
@@ -150,14 +150,22 @@ describe("planProposal", () => {
     const learned = planProposal(patch, { reason: "correction", messages, skills: [skill()] });
     expect(learned.kind).toBe("patch");
     if (learned.kind !== "patch") return;
-    expect(learned.autoAllowed).toBe(true);
+    expect(learned.ownerWritten).toBe(false);
     expect(learned.diff).toContain("+ 1. Check the inbox folder first");
     const owners = planProposal(patch, {
       reason: "correction",
       messages,
       skills: [skill({ learned: false })],
     });
-    expect(owners.kind === "patch" && owners.autoAllowed).toBe(false);
+    expect(owners.kind).toBe("patch");
+    expect(owners.kind === "patch" && owners.ownerWritten).toBe(true);
+    // The gates still refuse: a secret in a change to his own skill is never written.
+    expect(
+      planProposal(
+        { ...patch, body: "## Steps\n1. Log in with password: hunter22\n" },
+        { reason: "correction", messages, skills: [skill({ learned: false })] },
+      ),
+    ).toEqual({ kind: "skip", why: "secret" });
     expect(
       planProposal(patch, {
         reason: "correction",

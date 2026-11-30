@@ -227,12 +227,13 @@ export function createCuratorStore(prisma: Sql) {
       id: string,
       from: readonly string[],
       to: string,
-      patch: { skillId?: string; content?: string } = {},
+      patch: { skillId?: string; content?: string; mode?: "auto" } = {},
     ): Promise<boolean> {
       const count = await x(
         `UPDATE "skill_learning_proposals"
          SET "status" = $4, "decidedAt" = now(),
-             "skillId" = COALESCE($5, "skillId"), "content" = COALESCE($6, "content")
+             "skillId" = COALESCE($5, "skillId"), "content" = COALESCE($6, "content"),
+             "mode" = COALESCE($7, "mode")
          WHERE "id" = $1 AND "spaceId" = $2 AND "status" = ANY($3::text[])`,
         id,
         spaceId,
@@ -240,6 +241,7 @@ export function createCuratorStore(prisma: Sql) {
         to,
         patch.skillId ?? null,
         patch.content ?? null,
+        patch.mode ?? null,
       );
       return count > 0;
     },
@@ -261,6 +263,16 @@ export function createCuratorStore(prisma: Sql) {
         key.name ?? "",
       );
       return row;
+    },
+
+    /** Fork 1.61: proposals still waiting on a card, oldest first (the Auto pending pass). */
+    async pendingProposals(spaceId: string, limit: number): Promise<ProposalRow[]> {
+      return q<ProposalRow>(
+        `SELECT * FROM "skill_learning_proposals" WHERE "spaceId" = $1 AND "status" = 'pending'
+         ORDER BY "createdAt" ASC LIMIT $2`,
+        spaceId,
+        limit,
+      );
     },
 
     // --- Learned skills ------------------------------------------------------------------

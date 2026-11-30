@@ -310,7 +310,11 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # agent home (1.59): a host computer's agent is told its folder as an absolute path, its
             # shell gets AGENT_HOME, and file tools read ~/x from that folder
             ("botFolderRealPath(", 3), ("agentFolderInstruction(", 3), ("agentHomeTail(", 1),
-            ("AGENT_HOME: botFolderRealPath", 1)]
+            ("AGENT_HOME: botFolderRealPath", 1),
+            # skill auto (1.61): Auto applies every curator proposal, his own skills too (revertible
+            # byte for byte), and the worker applies pending ones of Auto agents, retiring their items
+            ("ownerWritten", 2), ("restoreContent(", 1), ("applyPendingInAuto(", 2),
+            ("startPendingAutoPass(", 2), ("auto_applied", 2)]
 results = []
 
 

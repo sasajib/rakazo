@@ -7,8 +7,11 @@
  * Rules the gates enforce:
  * - a proposal rests on the owner's own words (quote gate), except when he asked for a skill;
  * - nothing shaped like a secret is ever written;
- * - only user skills the agent can see are changed; Auto changes only skills the curator learned
- *   itself (learned_skills), so a skill the owner wrote is changed only after his Keep;
+ * - only user skills the agent can see are changed (never a builtin, plugin or organization one);
+ * - Auto applies every proposal that passes, a change to a skill the owner wrote himself too
+ *   (fork 1.61, his order 2026-11-30: "should be automatic, not a questionable thing"): the
+ *   change is saved with the previous SKILL.md kept on the proposal row, and Undo on the notice
+ *   puts it back byte for byte. Nothing is ever deleted automatically;
  * - one open card per skill; Off saves nothing.
  */
 import type { SecretStore } from "@rakazo/adapter-kit";
@@ -160,8 +163,8 @@ export type Plan =
       summary: string;
       diff: string;
       quote: string;
-      /** Auto may apply it: the curator wrote this skill itself. */
-      autoAllowed: boolean;
+      /** The owner wrote this skill himself (not learned by the curator). Auto applies it too. */
+      ownerWritten: boolean;
     };
 
 export interface PlanContext {
@@ -239,7 +242,7 @@ export function planProposal(proposal: CuratorProposal | undefined, ctx: PlanCon
     summary: proposal.change.replace(/\s+/g, " ").trim().slice(0, 200),
     diff,
     quote,
-    autoAllowed: skill.learned,
+    ownerWritten: !skill.learned,
   };
 }
 
@@ -662,7 +665,9 @@ export async function curate(
   });
   if (open) return { outcome: "skipped", why: "already_proposed", usedModel: true };
 
-  const auto = input.mode === "auto" && (plan.kind === "create" || plan.autoAllowed);
+  // Fork 1.61: Auto applies every proposal that passed the gates, a change to his own skill too
+  // (revertible from the notice). Ask posts a card; a proposal the gates refused was skipped above.
+  const auto = input.mode === "auto";
   const base = {
     spaceId: job.spaceId,
     botId: job.botId,
@@ -720,7 +725,8 @@ export async function curate(
     name: plan.kind === "create" ? plan.name : plan.skill.name,
     description: plan.kind === "create" ? plan.description : plan.skill.description,
     summary: plan.summary,
-    content: plan.content,
+    // What the skill now reads, so Undo can tell nobody edited it since.
+    content: applied.content ?? plan.content,
     previousContent: plan.kind === "patch" ? plan.skill.content : null,
     status: "saved",
   });
@@ -756,7 +762,7 @@ async function applyContent(
     content: string;
     provenance: { botName: string | null; runId: string | null; threadId: string; taught: boolean };
   },
-): Promise<{ skillId: string } | { error: string }> {
+): Promise<{ skillId: string; content?: string } | { error: string }> {
   if (input.action === "create") {
     const created = await skillCreateFromTool(deps.prisma, input.owner, { content: input.content });
     if (typeof created.error === "string") return { error: created.error };
@@ -788,7 +794,36 @@ async function applyContent(
   });
   if (typeof updated.error === "string") return { error: updated.error };
   await store.notePatch(input.owner.spaceId, input.skillId);
-  return { skillId: input.skillId };
+  const stored = await deps.prisma.agentSkill.findFirst({
+    where: { id: input.skillId },
+    select: { content: true },
+  });
+  return { skillId: input.skillId, ...(stored ? { content: stored.content } : {}) };
+}
+
+/**
+ * Undo of a change: the skill reads its previous SKILL.md again, byte for byte. The skill tool
+ * re-renders what it saves (name, description, frontmatter checks), so the exact previous text is
+ * written back over its rendering; a skill the owner wrote by hand keeps his exact wording.
+ */
+async function restoreContent(
+  deps: CuratorDeps,
+  owner: { spaceId: string; userId: string; botId: string },
+  skillId: string,
+  previous: string,
+): Promise<{ error?: string }> {
+  const restored = await skillUpdateFromTool(deps.prisma, owner, { skillId, content: previous });
+  if (typeof restored.error === "string") return { error: restored.error };
+  const now = await deps.prisma.agentSkill.findFirst({
+    where: { id: skillId },
+    select: { content: true },
+  });
+  if (now && now.content !== previous)
+    await deps.prisma.agentSkill.updateMany({
+      where: { id: skillId, source: "user", content: now.content },
+      data: { content: previous },
+    });
+  return {};
 }
 
 // --- Owner decisions (the card's buttons) -------------------------------------------------
@@ -809,20 +844,25 @@ export async function decideProposal(
   deps: CuratorDeps,
   store: CuratorStore,
   actor: { spaceId: string; userId: string },
-  input: { proposalId: string; decision: "keep" | "discard"; content?: string | undefined },
+  input: {
+    proposalId: string;
+    decision: "keep" | "discard" | "auto";
+    content?: string | undefined;
+  },
 ): Promise<LearnedSkillBlock> {
   const row = await store.getProposal(actor.spaceId, input.proposalId);
   if (!row || row.userId !== actor.userId) throw new ProposalNotFoundError();
   const owner = { spaceId: row.spaceId, userId: row.userId, botId: row.botId };
   const finish = async (
     status: string,
-    extra: { skillId?: string; content?: string; error?: string } = {},
+    extra: { skillId?: string; content?: string; error?: string; mode?: "auto" } = {},
   ) => {
     const next: ProposalRow = {
       ...row,
       status,
       ...(extra.skillId ? { skillId: extra.skillId } : {}),
       ...(extra.content ? { content: extra.content } : {}),
+      ...(extra.mode ? { mode: extra.mode } : {}),
     };
     const block = cardBlock(next, extra.error ? { error: extra.error } : {});
     await updateCard(deps, next, block).catch((error) =>
@@ -839,11 +879,18 @@ export async function decideProposal(
     return block;
   };
 
-  if (input.decision === "keep") {
+  if (input.decision === "keep" || input.decision === "auto") {
     if (row.status !== "pending") return cardBlock(row);
+    // Fork 1.61: "auto" = a proposal waiting from before the agent was in Auto, applied the way
+    // Auto applies (saved, the card becomes the notice with Undo). Refused = failed, never asked.
+    const auto = input.decision === "auto";
+    const refuse = async (error: string) => {
+      if (!auto) return finish("pending", { error });
+      await store.decideProposal(row.spaceId, row.id, ["pending"], "failed");
+      return finish("failed", { error });
+    };
     const content = input.content?.trim() ? input.content : row.content;
-    if (holdsSecret(content))
-      return finish("pending", { error: "That text looks like it holds a secret." });
+    if (holdsSecret(content)) return refuse("That text looks like it holds a secret.");
     const applied = await applyContent(deps, store, {
       owner,
       action: row.action,
@@ -857,7 +904,7 @@ export async function decideProposal(
         taught: row.reason === "teach_done",
       },
     });
-    if ("error" in applied) return finish("pending", { error: applied.error });
+    if ("error" in applied) return refuse(applied.error);
     if (row.action === "create") {
       const name = parseSkillMd(content);
       const bot = await deps.prisma.bot
@@ -872,10 +919,14 @@ export async function decideProposal(
         .catch(() => 0);
       if (!("error" in name)) row.name = name.name;
     }
+    const to = auto ? "saved" : "kept";
+    // A saved change keeps what the skill now reads, so its Undo can tell nobody edited it since.
+    const stored = auto ? (applied.content ?? content) : content;
     if (
-      !(await store.decideProposal(row.spaceId, row.id, ["pending"], "kept", {
+      !(await store.decideProposal(row.spaceId, row.id, ["pending"], to, {
         skillId: applied.skillId,
-        content,
+        content: stored,
+        ...(auto ? { mode: "auto" as const } : {}),
       }))
     )
       return cardBlock((await store.getProposal(row.spaceId, row.id)) ?? row);
@@ -887,7 +938,11 @@ export async function decideProposal(
       threadId: row.threadId,
       botId: row.botId,
     });
-    return finish("kept", { skillId: applied.skillId, content });
+    return finish(to, {
+      skillId: applied.skillId,
+      content: stored,
+      ...(auto ? { mode: "auto" as const } : {}),
+    });
   }
 
   // Discard.
@@ -912,11 +967,8 @@ export async function decideProposal(
     const removed = await skillDeleteFromTool(deps.prisma, owner, { skillId: row.skillId });
     if (typeof removed.error === "string") return finish("saved", { error: removed.error });
   } else if (row.previousContent) {
-    const restored = await skillUpdateFromTool(deps.prisma, owner, {
-      skillId: row.skillId,
-      content: row.previousContent,
-    });
-    if (typeof restored.error === "string") return finish("saved", { error: restored.error });
+    const restored = await restoreContent(deps, owner, row.skillId, row.previousContent);
+    if (restored.error) return finish("saved", { error: restored.error });
   }
   await store.decideProposal(row.spaceId, row.id, ["saved"], "reverted");
   return finish("reverted");

@@ -947,7 +947,9 @@ export async function retireInboxItem(
       // Fork (FORK.md 1.54): the re-check sweep.
       | "settled_later"
       | "answered_in_chat"
-      | "decided_on_recheck";
+      | "decided_on_recheck"
+      // Fork (FORK.md 1.61): a learned-skill proposal applied by Auto.
+      | "auto_applied";
     userId?: string | undefined;
     /**
      * Fork (FORK.md 1.54): what a run still waiting on the question is answered with (default
