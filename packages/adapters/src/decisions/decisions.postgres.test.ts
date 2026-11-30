@@ -341,8 +341,9 @@ describePostgres("decision rights and the owner's inbox under PostgreSQL (fork 1
       expect(same.calls).toHaveLength(0);
       // Tracking the same card twice changes nothing.
       expect((await track(chief, chiefThread, first, same)).outcome).toBe("known");
+      // Fork (FORK.md 1.58): across agents the judge names the one subject both ask about.
       const merging = fakeJudge(() => ({
-        same: [{ id: item1.item.id, same: true, confidence: 0.95 }],
+        same: [{ id: item1.item.id, same: true, subject: "the logo pick", confidence: 0.95 }],
       }));
       const twin = await askingRun(designer, designerThread, "Pick the logo: which one?", [
         "B",

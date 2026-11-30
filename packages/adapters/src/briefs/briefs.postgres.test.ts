@@ -1487,7 +1487,7 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
           const change = (await store.change(state!.changeId))!;
           const message = await w.db.prisma.message.findFirst({ where: { id: change.messageId! } });
           const block = (
-            message?.blocks as Array<{
+            (message?.blocks ?? []) as Array<{
               kind: string;
               items?: Array<{ title: string }>;
               status?: string;
