@@ -145,6 +145,8 @@ async function assemble(options: Options) {
       return (options.pinned ?? []).map((skillRef) => ({ skillRef }));
     }),
     $executeRawUnsafe: vi.fn(async () => 0),
+    // Upstream #7010 reads the run's steering rows before its image messages.
+    steeringMessage: { findMany: vi.fn(async () => []) },
     space: { findUnique: vi.fn(async () => null) },
     user: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     spaceMember: {
