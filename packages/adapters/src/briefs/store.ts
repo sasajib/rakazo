@@ -14,6 +14,7 @@ import type {
   BriefState,
   DirectionChangeItem,
 } from "@rakazo/contracts";
+import { stripDirectionMarker } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 
 type Sql = Pick<PrismaClient, "$queryRawUnsafe" | "$executeRawUnsafe">;
@@ -169,7 +170,11 @@ const toBrief = (row: Record<string, unknown>): BriefRow => ({
   budget: record<BriefBudget>(row.budget),
   budgetExtra: record<BriefBudget>(row.budgetExtra),
   questions: list<BriefQuestion>(row.questions),
-  directions: list<BriefDirection>(row.directions),
+  // Fork (FORK.md 1.66, live 1130h N1): rows stored before 1.66 may hold "A: Forest Vein".
+  directions: list<BriefDirection>(row.directions).map((direction) => ({
+    ...direction,
+    title: stripDirectionMarker(direction.title, direction.letter),
+  })),
   results: list<BriefAcceptanceResult>(row.results),
   reliesOn: list<{ briefId: string; title: string }>(row.reliesOn),
   runIds: list<unknown>(row.runIds).filter((id): id is string => typeof id === "string"),

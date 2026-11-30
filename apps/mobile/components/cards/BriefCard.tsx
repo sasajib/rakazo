@@ -1,5 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { BriefBlock, DirectionChangeAction, DirectionChangeBlock } from "@rakazo/contracts";
+// Fork (FORK.md 1.66, live 1130h N1): cards posted before 1.66 may hold "A: Forest Vein".
+import { stripDirectionMarker } from "@rakazo/core";
 import { typeScale } from "@rakazo/ui-tokens";
 import { useEffect, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
@@ -173,7 +175,7 @@ export function BriefCard({ block }: { block: BriefBlock }) {
         ? (shown.directions ?? []).map((direction) => (
             <View key={direction.id} style={[styles.item, { backgroundColor: native.fillPressed }]}>
               <Text style={[styles.body, text, { fontWeight: "600" }]}>
-                {direction.letter}. {direction.title}
+                {direction.letter}. {stripDirectionMarker(direction.title, direction.letter)}
                 {shown.recommendedDirection === direction.id ? ` (${t`recommended`})` : ""}
                 {shown.pickedDirection === direction.id ? " ✓" : ""}
               </Text>

@@ -305,6 +305,8 @@ describePostgres("typed answers to attention cards (PostgreSQL)", () => {
     });
 
     // Unclear, or handing the decision to the agent: a change with his words, as before.
+    // Fork (FORK.md 1.66, live 1130h D1 c): the decision log names the change, not his words
+    // as if they were the choice.
     for (const text of ["if you think it is good, approve it", "make the audience students"]) {
       const row = await card(w, briefCard(["approve", "skip"], `Brief ${text.length}`));
       await answer(row.id, text);
@@ -312,7 +314,10 @@ describePostgres("typed answers to attention cards (PostgreSQL)", () => {
         kind: "decide",
         input: { briefId, decision: "change", text },
       });
-      expect((await decisionOf(row.id))?.reason ?? null).toBeNull();
+      expect(await decisionOf(row.id)).toMatchObject({
+        choice: "Change the brief",
+        reason: `His words: "${text}"`,
+      });
     }
 
     // "go with B" on the directions card: direction B, not a reference.
@@ -329,12 +334,112 @@ describePostgres("typed answers to attention cards (PostgreSQL)", () => {
     await answer(budget.id, "stop here please");
     expect(calls.at(-1)).toEqual({ kind: "budget", input: { briefId, decision: "stop" } });
     expect(asOwner).not.toHaveBeenCalled();
+    // Fork (FORK.md 1.66): the exact "approve" needed no judge.
     expect(judged).toEqual([
-      "approve",
       "if you think it is good, approve it",
       "make the audience students",
       "go with B",
       "stop here please",
     ]);
+  });
+
+  // Fork (FORK.md 1.66, live 1130h D1): under load the judge timed out on his typed "approve"
+  // and the brief got "change" (the decision row said "approve", no reason). An exact answer
+  // needs no judge; any other answer the judge could not read keeps the card open.
+  it("1.66: an exact answer needs no judge; a failed reading is never a change", async () => {
+    const w = await world();
+    const calls: Array<{ kind: string; input: Record<string, unknown> }> = [];
+    const briefs = {
+      decide: async (_actor: Actor, input: Record<string, unknown>) =>
+        void calls.push({ kind: "decide", input }),
+      pick: async (_actor: Actor, input: Record<string, unknown>) =>
+        void calls.push({ kind: "pick", input }),
+      budget: async (_actor: Actor, input: Record<string, unknown>) =>
+        void calls.push({ kind: "budget", input }),
+      decideDirectionChange: async () => undefined,
+    };
+    const judged: string[] = [];
+    let failure: "timeout" | "error" | "off" = "timeout";
+    const { decisions, asOwner } = services(w, {
+      briefs,
+      briefWords: (item, text, options) =>
+        briefWordsInboxOption(item, text, {
+          ...options,
+          judge: async (input) => {
+            judged.push(input.message);
+            return { answer: failure, ms: 12_000 };
+          },
+        }),
+    });
+    const briefId = randomUUID();
+    const briefCard = (actions: string[], title: string) =>
+      attention(w, {
+        key: `brief_awaiting_owner:${briefId}:${actions[0]}:${title}`,
+        kind: "brief_awaiting_owner",
+        refId: briefId,
+        title,
+        actions,
+      });
+    const answer = (id: string, text: string) =>
+      runAsTenant(w.actor, () => decisions.inbox.answer(w.actor, { id, text }));
+    const stored = (id: string) =>
+      system(() => createDecisionStore(prisma).getItem(w.actor.spaceId, id));
+
+    // The judge would time out: his exact "Approve" approves without it.
+    const approval = await card(w, briefCard(["approve", "skip"], "Agency website"));
+    expect(await answer(approval.id, "Approve")).toMatchObject({
+      state: "answered",
+      answer: "Approve",
+    });
+    expect(calls.at(-1)).toEqual({ kind: "decide", input: { briefId, decision: "approve" } });
+    expect(judged).toEqual([]);
+    const decision = await system(async () =>
+      createDecisionStore(prisma).getDecision(
+        w.actor.spaceId,
+        (await stored(approval.id))!.decisionId!,
+      ),
+    );
+    expect(decision).toMatchObject({ choice: "Approve", reason: 'His words: "Approve"' });
+
+    // Words that are not exact and a judge that fails: refused, the card stays open, no change.
+    for (const kind of ["timeout", "error"] as const) {
+      failure = kind;
+      const row = await card(w, briefCard(["approve", "skip"], `Website ${kind}`));
+      const before = calls.length;
+      await expect(answer(row.id, "approve it please")).rejects.toThrow(
+        "could not be read just now",
+      );
+      expect(calls).toHaveLength(before);
+      expect(await stored(row.id)).toMatchObject({ state: "open", answer: null, decisionId: null });
+    }
+    expect(judged).toEqual(["approve it please", "approve it please"]);
+
+    // The same on the directions card (it would have become his "own reference"); "b" is exact.
+    failure = "timeout";
+    const directions = [
+      { id: "d1", letter: "A", title: "A: Forest Vein" },
+      { id: "d2", letter: "B", title: "B: Tea Garden Split" },
+    ];
+    const pick = await card(w, briefCard(["pick"], "Logo"), directions);
+    // N1: the option shows the letter once.
+    expect(pick.options.map((option) => option.label)).toEqual([
+      "A: Forest Vein",
+      "B: Tea Garden Split",
+    ]);
+    await expect(answer(pick.id, "the green one i think")).rejects.toThrow(
+      "could not be read just now",
+    );
+    expect(await answer(pick.id, "b")).toMatchObject({ answer: "B: Tea Garden Split" });
+    expect(calls.at(-1)).toEqual({ kind: "pick", input: { briefId, directionId: "d2" } });
+
+    // No judge configured: his words are a change, as before 1.65 (the log says so).
+    failure = "off";
+    const plain = await card(w, briefCard(["approve", "skip"], "Plain"));
+    await answer(plain.id, "make it shorter");
+    expect(calls.at(-1)).toEqual({
+      kind: "decide",
+      input: { briefId, decision: "change", text: "make it shorter" },
+    });
+    expect(asOwner).not.toHaveBeenCalled();
   });
 });

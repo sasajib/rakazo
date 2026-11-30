@@ -2217,6 +2217,129 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
     }
   }, 60_000);
 
+  // Fork (FORK.md 1.66, live 1130h D1 / N1 / N2): a judge that times out read his typed
+  // "approve" as a change; the cards showed "A: A: Forest Vein"; the decision judge answered the
+  // agent's "Will you approve brief ...?" itself.
+  it("1.66: exact words need no judge, a failed reading is no change, letters once, his card's question is his", async () => {
+    const w = await world("Briefs 1.66");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    const owner = { ownerStartedRun: true, botName: "Chief", config };
+    const asked: string[] = [];
+    const failing =
+      (failure: "timeout" | "error" | "off") => async (input: { message: string }) => {
+        asked.push(input.message);
+        return { answer: failure, ms: 12_000 };
+      };
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const decisionsOf = () =>
+          w.db.prisma.$queryRawUnsafe<Array<{ choice: string; reason: string | null }>>(
+            `SELECT "choice", "reason" FROM "decisions" WHERE "spaceId" = $1 ORDER BY "createdAt"`,
+            w.space.id,
+          );
+        const logo = await w.turn("make me a logo");
+        await briefPromptState(w.deps, logo, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        const draft = await writeBrief(w.deps, logo, { ...BRIEF_ARGS, title: "Logo" }, owner);
+        const id = String(draft.briefId);
+
+        // N2: while its approval card waits, a question of that chat is his (state, not words),
+        // also for a run the brief is not bound to.
+        const later = await w.turn("what else do you need?");
+        expect((await briefContextForDecision(w.deps, later, config))?.cardWaiting).toBe(
+          "approval",
+        );
+        // Without the chat (older callers) the bound draft still counts.
+        expect(
+          (await briefContextForDecision(w.deps, { id: logo.id, delegatedFromRunId: null }, config))
+            ?.cardWaiting,
+        ).toBe("approval");
+
+        // D1: the judge times out (or fails) on words that are not exact: nothing is settled, the
+        // agent is told it could not be read (not a change), the card still waits.
+        for (const failure of ["timeout", "error"] as const) {
+          const run = await w.turn("ok looks fine i guess, go on");
+          const state = await briefPromptState(w.deps, run, {
+            ...owner,
+            gateJudge: judgeOf(answer({ isWork: false })),
+            wordsJudge: failing(failure),
+          });
+          expect(state?.settledByWords).toBeUndefined();
+          expect(state?.wordsUnread).toBe(true);
+          expect(briefInstruction(state)).toContain("could not read his last message");
+          expect((await store.get(id))!.state).toBe("draft");
+        }
+        // No judge configured ("off"): his words stay a normal message, as before 1.65.
+        const off = await w.turn("ok looks fine i guess, go on");
+        const offState = await briefPromptState(w.deps, off, {
+          ...owner,
+          gateJudge: judgeOf(answer({ isWork: false })),
+          wordsJudge: failing("off"),
+        });
+        expect(offState?.wordsUnread).toBeUndefined();
+        expect(await decisionsOf()).toEqual([]);
+
+        // D1: his exact "Approve." settles the card with no judge at all (one that would fail).
+        const judgedBefore = asked.length;
+        const yes = await w.turn("Approve.");
+        const yesState = await briefPromptState(w.deps, yes, {
+          ...owner,
+          wordsJudge: failing("timeout"),
+        });
+        expect(asked).toHaveLength(judgedBefore);
+        expect(yesState?.settledByWords).toMatchObject({ briefId: id, action: "approve" });
+        expect((await store.get(id))!).toMatchObject({
+          state: "locked_by_owner",
+          lockedVia: "text",
+        });
+        expect((await decisionsOf()).at(-1)).toMatchObject({
+          choice: "Approve",
+          reason: 'His words (in the chat): "Approve."',
+        });
+        expect((await briefContextForDecision(w.deps, later, config))?.cardWaiting).toBeUndefined();
+
+        // N1: the agent's titles already carry the letter; it is stored, shown and logged once.
+        await writeBrief(
+          w.deps,
+          yes,
+          {
+            id,
+            directions: [
+              { title: "A: Forest Vein", summary: "Green, organic" },
+              { title: "B: Tea Garden Split", summary: "Two tones" },
+            ],
+          },
+          owner,
+        );
+        expect((await store.get(id))!.directions.map((d) => [d.letter, d.title])).toEqual([
+          ["A", "Forest Vein"],
+          ["B", "Tea Garden Split"],
+        ]);
+        const card = (await w.cards("brief")).at(-1) as { directions?: Array<{ title: string }> };
+        expect(card.directions?.map((d) => d.title)).toEqual(["Forest Vein", "Tea Garden Split"]);
+        // A row stored before 1.66 is read without the doubled letter.
+        await w.db.prisma.$executeRawUnsafe(
+          `UPDATE "briefs" SET "directions" = jsonb_set("directions", '{0,title}', '"A: Forest Vein"') WHERE "id" = $1`,
+          id,
+        );
+        expect((await store.get(id))!.directions[0]!.title).toBe("Forest Vein");
+        // D1: his exact "b" picks B with no judge; the decision names it once.
+        const pickB = await w.turn("b");
+        const pickState = await briefPromptState(w.deps, pickB, {
+          ...owner,
+          wordsJudge: failing("timeout"),
+        });
+        expect(asked).toHaveLength(judgedBefore);
+        expect(pickState?.settledByWords).toMatchObject({ action: "pick" });
+        const picked = (await store.get(id))!;
+        expect(picked.pickedDirection).toBe(picked.directions[1]!.id);
+        expect((await decisionsOf()).at(-1)).toMatchObject({ choice: "B: Tea Garden Split" });
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 60_000);
+
   // Integration 1129 (part 2): the gate no longer holds the run's first model call.
   // FORK.md 1.57 (live 1129f D20): the agent re-briefed while the direction judge was still
   // thinking; the card is built against the brief as it is when the card is made.

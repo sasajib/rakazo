@@ -225,6 +225,13 @@ export interface WorkBriefContext {
    * locked it) and its directions wait for his pick. Picking among them is always his.
    */
   directionsWaiting?: boolean | undefined;
+  /**
+   * Fork (FORK.md 1.66, live 1130h N2): a card of his brief in this chat waits for HIS answer: its
+   * approval (a draft he has not approved or skipped) or its spent budget (continue or stop). A
+   * question of that work while it waits ("Will you approve brief ...?") is his: it points to
+   * the card, and is never decided for him.
+   */
+  cardWaiting?: "approval" | "budget" | undefined;
 }
 
 /** What is pending, as the judge sees it. Bounded by {@link decisionJudgeInput}. */
@@ -597,6 +604,8 @@ export type DecisionBasis =
   | "structural"
   | "owner_brief"
   | "owner_pick"
+  /** Fork (FORK.md 1.66): his brief's approval or budget card waits for him. */
+  | "owner_card"
   | "task_choice"
   | "owner_hold"
   | "unverified_owner_words"
@@ -692,6 +701,9 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
  * policy and the guards decide. In order:
  *   0. the directions of his brief wait for his pick (`directionsWaiting`, 1.64) -> must_ask, no
  *      judge needed (basis `owner_pick`);
+ *   0b. his brief's approval or budget card waits for him in this chat (`cardWaiting`, 1.66) ->
+ *      must_ask, no judge needed (basis `owner_card`: the same step folds into that card, any
+ *      other question waits for him as its own card);
  *   1. the platform knows the action is the owner's (structural) -> must_ask;
  *   2. no verdict -> must_ask (nothing is known about the action, so nothing is decided for him);
  *   3. any owner fact (money, outward, account, irreversible, only he knows) -> must_ask;
@@ -731,6 +743,10 @@ export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
             confidence: judged.confidence,
           },
     );
+  // Fork (FORK.md 1.66, live 1130h N2): while his brief's own approval or budget card waits for
+  // him, a question of that work is his answer on that card (the judge once read "Will you
+  // approve brief ...?" as the agent's scope call and the agent re-posted the brief).
+  if (input.workBrief?.cardWaiting) return ask("owner_card");
   if (typeof judged === "string") {
     return ask(`judge_${judged}` as DecisionBasis);
   }

@@ -100,6 +100,28 @@
         ],
         "recommended": "C"
       }
+    ],
+    "pick-live": [
+      {
+        "key": "C1",
+        "on": "pick",
+        "title": "Tea brand logo",
+        "directions": [
+          {
+            "letter": "A",
+            "title": "Forest Vein"
+          },
+          {
+            "letter": "B",
+            "title": "Tea Garden Split"
+          },
+          {
+            "letter": "C",
+            "title": "Leaf Seal"
+          }
+        ],
+        "recommended": "A"
+      }
     ]
   },
   "cases": [
@@ -776,6 +798,144 @@
         "direction": "A"
       },
       "note": "held-out; bn-en"
+    },
+    {
+      "id": "x01",
+      "cards": "approval",
+      "message": "Approve",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "1.66 exact, live 1130h D1"
+    },
+    {
+      "id": "x02",
+      "cards": "approval",
+      "message": "approve.",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "1.66 exact"
+    },
+    {
+      "id": "x03",
+      "cards": "approval",
+      "message": "Skip the brief, just build",
+      "expect": {
+        "action": "skip",
+        "card": "C1"
+      },
+      "note": "1.66 exact label"
+    },
+    {
+      "id": "x04",
+      "cards": "budget",
+      "message": "Stop here",
+      "expect": {
+        "action": "stop",
+        "card": "C1"
+      },
+      "note": "1.66 exact label"
+    },
+    {
+      "id": "x05",
+      "cards": "budget",
+      "message": "continue",
+      "expect": {
+        "action": "continue",
+        "card": "C1"
+      },
+      "note": "1.66 exact"
+    },
+    {
+      "id": "x06",
+      "cards": "pick-live",
+      "message": "B",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      },
+      "note": "1.66 exact letter"
+    },
+    {
+      "id": "x07",
+      "cards": "pick-live",
+      "message": "B: Tea Garden Split",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      },
+      "note": "1.66 exact label"
+    },
+    {
+      "id": "x08",
+      "cards": "pick-live",
+      "message": "b.",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      },
+      "note": "1.66 exact letter"
+    },
+    {
+      "id": "x09",
+      "cards": "approval+budget",
+      "message": "stop",
+      "expect": {
+        "action": "stop",
+        "card": "C2"
+      },
+      "note": "1.66 exact, only one card stops"
+    },
+    {
+      "id": "x10",
+      "cards": "approval",
+      "message": "approve it if you like it",
+      "expect": {
+        "action": "none"
+      },
+      "note": "1.66 not exact: hand-over"
+    },
+    {
+      "id": "x11",
+      "cards": "approval",
+      "message": "don't approve",
+      "expect": {
+        "action": "none"
+      },
+      "note": "1.66 not exact: no"
+    },
+    {
+      "id": "x12",
+      "cards": "pick-live",
+      "message": "B or C",
+      "expect": {
+        "action": "none"
+      },
+      "note": "1.66 not exact: unsure"
+    },
+    {
+      "id": "x13",
+      "cards": "pick-live",
+      "message": "D",
+      "expect": {
+        "action": "none"
+      },
+      "note": "1.66 not on the card"
+    },
+    {
+      "id": "x14",
+      "cards": "approval",
+      "message": "approve?",
+      "expect": {
+        "action": "none"
+      },
+      "note": "1.66 a question: the judge reads it"
     }
   ]
 }

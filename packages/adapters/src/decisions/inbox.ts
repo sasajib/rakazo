@@ -18,6 +18,7 @@ import type { MessageBlock } from "@rakazo/contracts";
 import type { InboxAsker, InboxCard, InboxKind, InboxOption, ResolvedDecision } from "@rakazo/core";
 import {
   ATTENTION_INBOX_KINDS,
+  exactBriefInboxOption,
   inboxCardOf,
   inboxCompareText,
   inboxItemPushesNow,
@@ -59,7 +60,12 @@ export interface InboxDeps {
         item: InboxItemRow,
         text: string,
         options: { judgeOptions?: DecisionJudgeOptions | undefined },
-      ) => Promise<{ optionId: string; quote: string } | undefined>)
+      ) => Promise<
+        | { optionId: string; quote: string }
+        /** Fork (FORK.md 1.66): the judge failed; nothing may be read as a change. */
+        | { unread: true; failure?: string | undefined }
+        | undefined
+      >)
     | undefined;
   judge?: DecisionJudgeOptions | undefined;
   config?: DecisionsConfig | undefined;
@@ -361,10 +367,8 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
   const store = createDecisionStore(deps.prisma);
   const now = deps.now?.() ?? new Date();
   const { card } = input;
-  const known = await store.findByAsker(input.spaceId, {
-    messageId: input.messageId ?? undefined,
-    refId: card.refId,
-  });
+  const probe = { messageId: input.messageId ?? undefined, refId: card.refId };
+  const known = await store.findByAsker(input.spaceId, probe);
   if (known) return { item: known, outcome: "known" };
   const askerWorkItemId = input.workItemId ?? card.workItemId ?? undefined;
   const asker: InboxAsker = {
@@ -483,6 +487,9 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
               )
               .sort((a, b) => b.confidence - a.confidence)[0];
       const target = same ? candidates.find((candidate) => candidate.id === same.id) : undefined;
+      // Fork (FORK.md 1.66, 46g): another tracker of this very card may have filed it meanwhile.
+      const filed = target ? await store.findByAsker(input.spaceId, probe) : undefined;
+      if (filed) return { item: filed, outcome: "known" };
       if (target) {
         const merged = await store.updateItem(
           input.spaceId,
@@ -512,7 +519,11 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
   }
   const deadlineHours =
     !card.ownerOnly && rule === "propose_default" && recommended ? verdict?.deadlineHours : null;
-  const item = await store.insertItem({
+  // Fork (FORK.md 1.66, journey 46g): two trackers of the same card (the run's own filing in the
+  // worker, a reconcile pass from the API's list) both passed the check above while the other
+  // was still embedding / judging, and the card was filed twice. The insert is serialised per
+  // card (a transaction lock on its message / ref id) and checks again under the lock.
+  const filed = await insertItemOnce(deps.prisma, input.spaceId, probe, {
     spaceId: input.spaceId,
     userId: input.userId,
     kind: card.kind,
@@ -535,6 +546,8 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
     embedding,
     createdAt: input.askedAt,
   });
+  if (!filed.created) return { item: filed.item, outcome: "known" };
+  const item = filed.item;
   if (item.workItemId)
     await deps.prisma.workItem
       .updateMany({
@@ -553,6 +566,36 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
     "run.id": input.runId ?? undefined,
   });
   return { item, outcome: "created" };
+}
+
+/**
+ * Fork (FORK.md 1.66, journey 46g): insert an inbox item unless one already tracks this card
+ * (its message id or ref id), checked again under a transaction lock on that key so that two
+ * concurrent trackers of the same card file it once. No key: a plain insert.
+ */
+export async function insertItemOnce(
+  prisma: PrismaClient,
+  spaceId: string,
+  probe: { messageId?: string | undefined; refId?: string | undefined },
+  input: Parameters<DecisionStore["insertItem"]>[0],
+): Promise<{ item: InboxItemRow; created: boolean }> {
+  const key = probe.refId ?? probe.messageId;
+  if (!key) return { item: await createDecisionStore(prisma).insertItem(input), created: true };
+  const { embedding, ...row } = input;
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRawUnsafe(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS "locked"`,
+      `inbox-card:${spaceId}:${key}`,
+    );
+    const store = createDecisionStore(tx as never);
+    const again = await store.findByAsker(spaceId, probe);
+    if (again) return { item: again, created: false };
+    // The vector is set after the transaction: a database without pgvector fails that statement.
+    return { item: await store.insertItem(row), created: true };
+  }, THREAD_LOCK_TRANSACTION_OPTIONS);
+  if (result.created && embedding?.length)
+    await createDecisionStore(prisma).setItemEmbedding(result.item.id, embedding);
+  return result;
 }
 
 /** The cards of one stored message that still wait on the person. */
@@ -775,6 +818,25 @@ export interface AnswerInput {
   answeredMessageId?: string | undefined;
 }
 
+/**
+ * Fork (FORK.md 1.66, live 1130h D1): what he is told when his typed answer on a brief card could
+ * not be read (the judge timed out or failed). The card stays open; nothing was changed.
+ */
+export const INBOX_UNREAD_ANSWER =
+  "Your answer could not be read just now, so nothing was changed: tap one of the options, or type it again.";
+
+/**
+ * Fork (FORK.md 1.66, live 1130h D1): what a typed answer on a brief card that chose none of its
+ * options does (the API's `attention` hook), as the decision log names it.
+ */
+function briefTextChoice(blockKind: string): string {
+  return blockKind === "brief_directions"
+    ? "None of them: his own reference"
+    : blockKind === "brief_budget"
+      ? "His words to the agent"
+      : "Change the brief";
+}
+
 /** Fork (FORK.md 1.60): what he is told when an answer to an attention card was refused. */
 export const INBOX_REFUSED_ANSWER =
   "Pick one of the options: this answer could not be applied to the card.";
@@ -807,19 +869,40 @@ export async function answerInboxItem(
   // Fork (FORK.md 1.65): his typed words on a brief card are read by the platform. When they
   // clearly choose one of its options ("approve", "B", "stop") they are that option; anything
   // else goes on as before (a change of the brief, his own reference, his words to the chat).
-  const words =
-    deps.briefWords &&
-    item.kind === "brief" &&
-    !input.optionId &&
-    input.text?.trim() &&
-    input.via !== "default"
-      ? await deps.briefWords(item, input.text, { judgeOptions: deps.judge }).catch(() => undefined)
+  // Fork (FORK.md 1.66, live 1130h D1): a whole answer that is exactly one of the card's options
+  // ("approve", "Skip", "B") is that option with no judge; when the judge fails on any other
+  // answer the card stays open and he is asked again: a failed reading is never a change.
+  const typed =
+    item.kind === "brief" && !input.optionId && input.via !== "default"
+      ? input.text?.trim() || undefined
       : undefined;
+  const exactOption = typed ? exactBriefInboxOption(item, typed) : undefined;
+  const read =
+    typed && !exactOption && deps.briefWords
+      ? await deps.briefWords(item, typed, { judgeOptions: deps.judge }).catch((error: unknown) => {
+          getLogger().warn("inbox.brief_words_failed", { error: String(error).slice(0, 200) });
+          return { unread: true as const, failure: "error" };
+        })
+      : undefined;
+  if (read && "unread" in read) {
+    itemLog(deps, "inbox.answer_unread", {
+      "inbox.item_id": item.id,
+      "inbox.block_kind": item.blockKind,
+      "inbox.via": input.via,
+      "brief.words_failure": read.failure ?? "",
+    });
+    throw new InboxError("bad_option", INBOX_UNREAD_ANSWER);
+  }
+  const words = exactOption ? { optionId: exactOption, quote: typed ?? "" } : read;
   const optionId = input.optionId ?? words?.optionId;
   const option = optionId ? item.options.find((candidate) => candidate.id === optionId) : undefined;
   if (input.optionId && !option && item.kind !== "prose")
     throw new InboxError("bad_option", "That is not one of the options.");
   const label = option?.label ?? input.text ?? input.optionId ?? "";
+  // Fork (FORK.md 1.66, live 1130h D1 c): the decision log names what was applied. A typed
+  // brief answer that chose no option was a change (or his reference / his words to the chat),
+  // never his raw words shown as if they were the choice.
+  const appliedChoice = typed && !option ? briefTextChoice(item.blockKind) : label;
   // A memory check is answered into the ledger, not into a chat (memory-check.ts).
   const memoryAnswers =
     item.kind === "memory"
@@ -891,14 +974,16 @@ export async function answerInboxItem(
     rule: item.rule,
     source: "inbox",
     question: item.question,
-    choice: label,
+    choice: appliedChoice,
     reason:
       input.via === "default"
         ? "No answer by the deadline; the recommended default applied."
-        : words
+        : words || typed
           ? `His words: "${input.text?.trim().slice(0, 300) ?? ""}"`
           : null,
-    alternatives: item.options.map((candidate) => candidate.label).filter((name) => name !== label),
+    alternatives: item.options
+      .map((candidate) => candidate.label)
+      .filter((name) => name !== appliedChoice),
     reversible: input.via === "default",
     inboxItemId: item.id,
     workItemId: item.workItemId,

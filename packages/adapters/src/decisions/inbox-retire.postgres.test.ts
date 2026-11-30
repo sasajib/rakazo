@@ -1396,4 +1396,41 @@ describePostgres("one card per subject, one asker's part settled alone (PostgreS
     expect(content).toContain("Ashgrove Wick landing page");
     expect(first.outcome).toBe("created");
   });
+
+  // Fork (FORK.md 1.66, journey 46g flake): the run's own filing (worker) and a reconcile pass
+  // (the API's list) tracked the same question card at once; both found nothing yet and the card
+  // was filed twice. The same card tracked concurrently is one item.
+  it("1.66: the same card tracked concurrently is filed once", async () => {
+    for (const kind of ["ask", "prose"] as const) {
+      const w = await space();
+      answer = () => ({ same: [] });
+      const messageId = randomUUID();
+      const track = () =>
+        system(() =>
+          trackInboxCard(deps(), {
+            spaceId: w.spaceId,
+            userId: w.userId,
+            botId: w.a.botId,
+            threadId: w.a.threadId,
+            messageId,
+            card: {
+              kind,
+              blockKind: kind,
+              question: "Which city should I use?",
+              options: kind === "ask" ? [{ id: "o1", label: "Dhaka" }] : [],
+              ownerOnly: false,
+            },
+          }),
+        );
+      const results = await Promise.all([track(), track(), track(), track()]);
+      const ids = new Set(results.map((result) => result.item.id));
+      expect(ids.size).toBe(1);
+      expect(results.filter((result) => result.outcome === "created")).toHaveLength(1);
+      const open = await system(() =>
+        createDecisionStore(prisma).listItems(w.spaceId, { state: "open" }),
+      );
+      expect(open).toHaveLength(1);
+      expect(open[0]!.askers).toHaveLength(1);
+    }
+  });
 });

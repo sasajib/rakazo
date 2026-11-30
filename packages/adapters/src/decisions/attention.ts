@@ -11,6 +11,7 @@
  * something, and at most one digest entry per pass.
  */
 import type { InboxAsker, InboxOption } from "@rakazo/core";
+import { stripDirectionMarker } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { createBriefStore } from "../briefs/store.js";
@@ -47,7 +48,12 @@ export function attentionCard(
           // One tap picks a direction; free text is his own reference instead.
           options: directions.map((direction) => ({
             id: direction.id,
-            label: `${direction.letter}: ${direction.title}`.slice(0, 120),
+            // Fork (FORK.md 1.66, live 1130h N1): never "A: A: Forest Vein".
+            label:
+              `${direction.letter}: ${stripDirectionMarker(direction.title, direction.letter)}`.slice(
+                0,
+                120,
+              ),
           })),
           recommended: null,
         };

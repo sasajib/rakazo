@@ -13,7 +13,13 @@ import type {
   BriefWordsDecision,
   BriefWordsFailure,
 } from "@rakazo/core";
-import { decideBriefWords } from "@rakazo/core";
+import {
+  briefInboxCard,
+  briefInboxOptionOf,
+  decideBriefWords,
+  exactBriefWords,
+  stripDirectionMarker,
+} from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import type { DecisionJudgeOptions } from "../decisions/judge.js";
 import { judgeBriefWords } from "../decisions/judge.js";
@@ -84,7 +90,10 @@ export async function openBriefCards(
           key,
           on: "pick",
           title: row.title,
-          directions: row.directions.map((d) => ({ letter: d.letter, title: d.title })),
+          directions: row.directions.map((d) => ({
+            letter: d.letter,
+            title: stripDirectionMarker(d.title, d.letter),
+          })),
           recommended: row.recommendedDirection,
           row,
         });
@@ -95,13 +104,28 @@ export async function openBriefCards(
   return cards.slice(0, 6);
 }
 
-/** Reads his words against the cards: a decision, never a throw (a failure is no action). */
+/**
+ * Reads his words against the cards: a decision, never a throw (a failure is no action).
+ * Fork (FORK.md 1.66, live 1130h D1): a whole message that is exactly one of the cards' own
+ * answers ("approve", "skip", "stop", "B") is settled without the judge (`basis exact`); a judge
+ * that fails is `basis judge_failed` with `failure` set ("off" = no judge configured).
+ */
 export async function readBriefWords(
   input: { message: string; cards: readonly BriefWordsCard[]; agentLast?: string | undefined },
   options: { judge?: BriefWordsJudge | undefined; judgeOptions?: DecisionJudgeOptions } = {},
-): Promise<BriefWordsDecision & { ms: number }> {
+): Promise<BriefWordsDecision & { ms: number; failure?: BriefWordsFailure | undefined }> {
   if (!input.cards.length || !input.message.trim())
     return { action: "none", basis: "judge_none", ms: 0 };
+  const exact = exactBriefWords(input.message, input.cards);
+  if (exact) {
+    getLogger().info("brief.words_read", {
+      "brief.words_action": exact.action,
+      "brief.words_basis": exact.basis,
+      "brief.cards": input.cards.length,
+      "judge.ms": 0,
+    });
+    return { ...exact, ms: 0 };
+  }
   try {
     const judged = await (options.judge ?? ((i) => judgeBriefWords(i, options.judgeOptions)))(
       input,
@@ -111,16 +135,18 @@ export async function readBriefWords(
       cards: input.cards,
       message: input.message,
     });
+    const failure = typeof judged.answer === "string" ? judged.answer : undefined;
     getLogger().info("brief.words_read", {
       "brief.words_action": decision.action,
       "brief.words_basis": decision.basis,
       "brief.cards": input.cards.length,
       "judge.ms": judged.ms,
+      ...(failure ? { "brief.words_failure": failure } : {}),
     });
-    return { ...decision, ms: judged.ms };
+    return { ...decision, ms: judged.ms, ...(failure ? { failure } : {}) };
   } catch (error) {
     getLogger().warn("brief.words_failed", { error: String(error).slice(0, 200) });
-    return { action: "none", basis: "judge_failed", ms: 0 };
+    return { action: "none", basis: "judge_failed", ms: 0, failure: "error" };
   }
 }
 
@@ -143,10 +169,12 @@ export function briefWordsChoice(
       choice: action === "stop" ? "Stop here" : "Continue",
       alternatives: [action === "stop" ? "Continue" : "Stop here"],
     };
-  const labels = card.row.directions.map((d) => `${d.letter}: ${d.title}`);
+  const shown = (d: { letter: string; title: string }) =>
+    `${d.letter}: ${stripDirectionMarker(d.title, d.letter)}`;
+  const labels = card.row.directions.map(shown);
   const picked = card.row.directions.find((d) => d.letter === letter);
   const choice = picked
-    ? `${picked.letter}: ${picked.title}`
+    ? shown(picked)
     : `None of them; his reference: ${(reference ?? "").slice(0, 200)}`;
   return {
     question: `Pick a direction for "${card.title}".`,
@@ -154,6 +182,20 @@ export function briefWordsChoice(
     alternatives: labels.filter((label) => label !== choice),
   };
 }
+
+/**
+ * Fork (FORK.md 1.66, live 1130h D1): his words may answer a waiting card, but the judge that
+ * reads them failed (timeout, error, unreadable): nothing was settled and nothing may be read as
+ * a change; the agent asks him to tap the card or say it again.
+ */
+export interface BriefWordsUnread {
+  unread: true;
+  failure: BriefWordsFailure;
+}
+
+/** The prompt line for {@link BriefWordsUnread}. */
+export const BRIEF_WORDS_UNREAD_NOTE =
+  "The platform could not read his last message against the brief card that waits for him (its reader did not answer in time): nothing on that card was approved, skipped, picked, changed or stopped. Do not take his words as a change of the brief and do not rewrite or re-post it. In one line, tell him his answer could not be read just now and ask him to tap it on the card or say it again.";
 
 export interface BriefWordsSettled {
   briefId: string;
@@ -186,7 +228,7 @@ export async function settleBriefByOwnerWords(
     judge?: BriefWordsJudge | undefined;
     judgeOptions?: DecisionJudgeOptions | undefined;
   },
-): Promise<BriefWordsSettled | undefined> {
+): Promise<BriefWordsSettled | BriefWordsUnread | undefined> {
   try {
     if (!isOwnWordsNonce(input.source.clientNonce)) return undefined;
     const cards = await openBriefCards(deps, input.live, input.source.createdAt, run.userId);
@@ -195,6 +237,16 @@ export async function settleBriefByOwnerWords(
       { message: input.text, cards, agentLast: input.agentLast },
       { judge: input.judge, judgeOptions: input.judgeOptions },
     );
+    // Fork (FORK.md 1.66, live 1130h D1): a judge that failed read nothing; "off" (no judge
+    // configured) leaves his words a normal message, as before 1.65.
+    if (read.basis === "judge_failed" && read.failure && read.failure !== "off") {
+      getLogger().info("brief.words_unread", {
+        "run.id": run.id,
+        "brief.words_failure": read.failure,
+        "brief.cards": cards.length,
+      });
+      return { unread: true, failure: read.failure };
+    }
     if (read.action === "none" || !read.card || !read.quote) return undefined;
     const card = cards.find((candidate) => candidate.key === read.card?.key);
     if (!card) return undefined;
@@ -278,6 +330,8 @@ export async function settleBriefByOwnerWords(
  * Fork (FORK.md 1.65): his typed answer on a brief card in Waiting on you. Returns the card's
  * option his words clearly choose, or undefined: then the answer goes on as before (a change of
  * the brief, his own reference for directions, his words to the agent's chat for a budget card).
+ * Fork (FORK.md 1.66, live 1130h D1): an exact answer ("approve", "B") needs no judge; a judge
+ * that failed is `{ unread }`, never undefined (undefined would make "approve" a change).
  */
 export async function briefWordsInboxOption(
   item: {
@@ -287,38 +341,13 @@ export async function briefWordsInboxOption(
   },
   text: string,
   options: { judge?: BriefWordsJudge | undefined; judgeOptions?: DecisionJudgeOptions } = {},
-): Promise<{ optionId: string; quote: string } | undefined> {
-  const on =
-    item.blockKind === "brief_directions"
-      ? "pick"
-      : item.blockKind === "brief_budget"
-        ? "budget"
-        : item.blockKind === "brief_approval"
-          ? "approval"
-          : undefined;
-  if (!on || !text.trim()) return undefined;
-  const directions =
-    on === "pick"
-      ? item.options.flatMap((option) => {
-          const match = /^([A-Z])\s*:\s*(.*)$/.exec(option.label);
-          return match ? [{ id: option.id, letter: match[1]!, title: match[2]! }] : [];
-        })
-      : [];
-  if (on === "pick" && !directions.length) return undefined;
-  const card: BriefWordsCard = {
-    key: "C1",
-    on,
-    title: item.title,
-    ...(on === "pick" ? { directions } : {}),
-  };
-  const read = await readBriefWords({ message: text, cards: [card] }, options);
+): Promise<{ optionId: string; quote: string } | BriefWordsUnread | undefined> {
+  const shape = briefInboxCard(item);
+  if (!shape || !text.trim()) return undefined;
+  const read = await readBriefWords({ message: text, cards: [shape.card] }, options);
+  if (read.basis === "judge_failed" && read.failure && read.failure !== "off")
+    return { unread: true, failure: read.failure };
   if (read.action === "none" || !read.quote) return undefined;
-  const optionId =
-    read.action === "pick"
-      ? directions.find((d) => d.letter === read.direction)?.id
-      : read.action === "own_reference"
-        ? undefined
-        : read.action;
-  if (!optionId || !item.options.some((option) => option.id === optionId)) return undefined;
-  return { optionId, quote: read.quote };
+  const optionId = briefInboxOptionOf(item, shape.directions, read);
+  return optionId ? { optionId, quote: read.quote } : undefined;
 }

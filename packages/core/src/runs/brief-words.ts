@@ -62,6 +62,8 @@ export type BriefWordsFailure = "timeout" | "error" | "off" | "invalid";
 
 export type BriefWordsBasis =
   | "clear"
+  /** Fork (FORK.md 1.66, live 1130h D1): his whole message is one of the card's own answers. */
+  | "exact"
   | "judge_none"
   | "judge_failed"
   | "low_confidence"
@@ -263,4 +265,154 @@ export function decideBriefWords(input: {
     quote: judged.quote,
     confidence: judged.confidence,
   };
+}
+
+// --- Fork (FORK.md 1.66, live 1130h D1 / N1) ---------------------------------------------------
+
+/**
+ * Fork (FORK.md 1.66, live 1130h N1): a direction's title without a leading marker of its own
+ * letter ("A: Forest Vein", "Direction A - Forest Vein", "(A) Forest Vein" -> "Forest Vein"):
+ * the cards add the letter themselves, and showed "A: A: Forest Vein". A title that is only the
+ * marker, or whose letter is another word ("A-Frame", "A.I. tools"), is kept as it is.
+ */
+export function stripDirectionMarker(title: string, letter: string): string {
+  const own = letter.trim();
+  if (!/^[A-Za-z]$/.test(own)) return title;
+  const marker = new RegExp(
+    `^\\s*(?:(?:direction|option|concept|route)\\s+)?\\(?${own}(?:\\s*[:)\\]]|[.\\-\u2013\u2014](?=\\s)|\\s+[-\u2013\u2014:](?=\\s))\\s*`,
+    "i",
+  );
+  const rest = title.replace(marker, "");
+  return rest.trim() && rest !== title ? rest.trim() : title;
+}
+
+/** What his whole message must be, letters and digits compared, for each action of a card. */
+const EXACT_WORDS: Record<
+  Exclude<BriefWordsChosen, "pick" | "own_reference">,
+  readonly string[]
+> = {
+  approve: ["approve", "approved"],
+  skip: ["skip", "skip it", "skip the brief", "skip the brief just build"],
+  continue: ["continue"],
+  stop: ["stop", "stop here"],
+};
+
+/**
+ * Fork (FORK.md 1.66, live 1130h D1): his WHOLE message is exactly one of a card's own answers
+ * (an action's label or word, or a direction's letter or label), case, spacing and punctuation
+ * aside: "approve", "Approve!", "skip", "stop", "B", "b.", "B: Monogram". That is certain and
+ * needs no judge (a judge that timed out once turned a typed "approve" into a change). Any other
+ * message, a question ("approve?"), or one that fits more than one card, is undefined: the judge
+ * reads it.
+ */
+export function exactBriefWords(
+  message: string,
+  cards: readonly BriefWordsCard[],
+): BriefWordsDecision | undefined {
+  if (/[?\uff1f\u061f]/.test(message)) return undefined;
+  const said = briefWordsNormal(message);
+  if (!said || said.length > 60) return undefined;
+  const hits: BriefWordsDecision[] = [];
+  for (const card of cards) {
+    if (card.on === "pick") {
+      for (const direction of card.directions ?? []) {
+        const title = briefWordsNormal(stripDirectionMarker(direction.title, direction.letter));
+        const letter = direction.letter.toLowerCase();
+        const forms = [letter, `${letter} ${title}`, `direction ${letter}`, `option ${letter}`];
+        if (title.length > 2) forms.push(title);
+        if (forms.includes(said))
+          hits.push({
+            action: "pick",
+            basis: "exact",
+            card,
+            direction: direction.letter,
+            quote: message.trim(),
+            confidence: 1,
+          });
+      }
+      continue;
+    }
+    for (const action of BRIEF_WORDS_CARD_ACTIONS[card.on]) {
+      if (action === "pick" || action === "own_reference") continue;
+      if (EXACT_WORDS[action].includes(said))
+        hits.push({ action, basis: "exact", card, quote: message.trim(), confidence: 1 });
+    }
+  }
+  const distinct = new Set(hits.map((hit) => `${hit.card?.key}:${hit.action}:${hit.direction}`));
+  return distinct.size === 1 ? hits[0] : undefined;
+}
+
+/** The card kind of a brief item in Waiting on you, from its block kind. */
+export function briefInboxCardOn(blockKind: string): BriefWordsCardOn | undefined {
+  return blockKind === "brief_directions"
+    ? "pick"
+    : blockKind === "brief_budget"
+      ? "budget"
+      : blockKind === "brief_approval"
+        ? "approval"
+        : undefined;
+}
+
+/**
+ * A brief item of Waiting on you as the reader sees it: one card, its directions read from the
+ * option labels ("B: Monogram"), each with the option id it answers with.
+ */
+export function briefInboxCard(item: {
+  blockKind: string;
+  title: string;
+  options: ReadonlyArray<{ id: string; label: string }>;
+}):
+  | { card: BriefWordsCard; directions: Array<{ id: string; letter: string; title: string }> }
+  | undefined {
+  const on = briefInboxCardOn(item.blockKind);
+  if (!on) return undefined;
+  const directions =
+    on === "pick"
+      ? item.options.flatMap((option) => {
+          const match = /^([A-Z])\s*:\s*(.*)$/.exec(option.label);
+          return match
+            ? [
+                {
+                  id: option.id,
+                  letter: match[1]!,
+                  title: stripDirectionMarker(match[2]!, match[1]!),
+                },
+              ]
+            : [];
+        })
+      : [];
+  if (on === "pick" && !directions.length) return undefined;
+  return {
+    card: { key: "C1", on, title: item.title, ...(on === "pick" ? { directions } : {}) },
+    directions,
+  };
+}
+
+/** The option id a reading of a brief item answers with, if it is one of the item's options. */
+export function briefInboxOptionOf(
+  item: { options: ReadonlyArray<{ id: string }> },
+  directions: ReadonlyArray<{ id: string; letter: string }>,
+  decision: Pick<BriefWordsDecision, "action" | "direction">,
+): string | undefined {
+  const optionId =
+    decision.action === "pick"
+      ? directions.find((d) => d.letter === decision.direction)?.id
+      : decision.action === "own_reference" || decision.action === "none"
+        ? undefined
+        : decision.action;
+  return optionId && item.options.some((option) => option.id === optionId) ? optionId : undefined;
+}
+
+/**
+ * Fork (FORK.md 1.66, live 1130h D1): his typed answer on a brief item is exactly one of its
+ * options (see {@link exactBriefWords}): that option's id, with no judge; else undefined.
+ */
+export function exactBriefInboxOption(
+  item: { blockKind: string; title: string; options: ReadonlyArray<{ id: string; label: string }> },
+  text: string,
+): string | undefined {
+  const shape = briefInboxCard(item);
+  if (!shape) return undefined;
+  const exact = exactBriefWords(text, [shape.card]);
+  return exact ? briefInboxOptionOf(item, shape.directions, exact) : undefined;
 }

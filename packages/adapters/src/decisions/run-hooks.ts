@@ -89,7 +89,14 @@ const readAgentStandingOf = (ctx: RunContext) => async (botId: string) =>
 const workBriefOf = (ctx: RunContext) => () =>
   briefContextForDecision(
     { prisma: ctx.deps.prisma },
-    { id: ctx.runId, delegatedFromRunId: ctx.run.delegatedFromRunId ?? null },
+    {
+      id: ctx.runId,
+      delegatedFromRunId: ctx.run.delegatedFromRunId ?? null,
+      // Fork (FORK.md 1.66, live 1130h N2): his brief cards waiting in this chat.
+      threadId: ctx.thread.id,
+      botId: ctx.bot.id,
+      userId: ctx.run.userId,
+    },
   );
 
 const inboxDeps = (ctx: RunContext) => ({

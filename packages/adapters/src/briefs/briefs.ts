@@ -44,6 +44,7 @@ import {
   BOT_MESSAGE_MAX_LENGTH,
   briefGateJudgeInput,
   decideBriefGate,
+  stripDirectionMarker,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -71,7 +72,7 @@ import { briefConfig } from "./config.js";
 import type { Judged, JudgeOptions } from "./judge.js";
 import { judgeBriefGate } from "./judge.js";
 import type { BriefWordsJudge, BriefWordsSettled } from "./owner-words.js";
-import { settleBriefByOwnerWords } from "./owner-words.js";
+import { BRIEF_WORDS_UNREAD_NOTE, settleBriefByOwnerWords } from "./owner-words.js";
 import type { BriefRow, BriefStore, ChangeRow, GateRow } from "./store.js";
 import { createBriefStore } from "./store.js";
 
@@ -680,6 +681,8 @@ export interface GateState {
 export interface BriefPromptState {
   /** Fork (FORK.md 1.65): a card his own words settled before this run (owner-words.ts). */
   settledByWords?: BriefWordsSettled | undefined;
+  /** Fork (FORK.md 1.66, live 1130h D1): his words may answer a card, but could not be read. */
+  wordsUnread?: boolean | undefined;
   gate?: GateState | undefined;
   /** Briefs this run works under (locked, or skipped by the owner), newest first. */
   active: Array<{ brief: BriefRow; budget: BudgetState }>;
@@ -1189,6 +1192,7 @@ export async function briefPromptState(
     // that waits for him in this chat. The platform reads them here, before the run; an agent's
     // tool call never can (1.64 D5). Only when such a card is open: no judge otherwise.
     let settledByWords: BriefWordsSettled | undefined;
+    let wordsUnread = false;
     if (source && text && !cardReply && source.role === "user") {
       const open = await store.liveInChat(run.threadId, run.botId, since);
       if (
@@ -1200,7 +1204,7 @@ export async function briefPromptState(
         )
       ) {
         const before = await recentTurns(deps.prisma, run.threadId, source.createdAt, 2);
-        settledByWords = await settleBriefByOwnerWords(deps, store, run, {
+        const words = await settleBriefByOwnerWords(deps, store, run, {
           text,
           source,
           via: options.voiceCall || nonce.startsWith("call:") ? "voice" : "text",
@@ -1210,6 +1214,9 @@ export async function briefPromptState(
           judge: options.wordsJudge,
           judgeOptions: options.wordsJudgeOptions,
         });
+        // Fork (FORK.md 1.66, live 1130h D1): a failed reading settles nothing and is no change.
+        if (words && "unread" in words) wordsUnread = true;
+        else settledByWords = words;
       }
     }
     if (source && text && !cardReply && !settledByWords) {
@@ -1367,7 +1374,15 @@ export async function briefPromptState(
             ? [{ brief: row, on: "budget" }]
             : [],
     );
-    if (!gate && !active.length && !pending && !waiting.length && !pivot && !settledByWords)
+    if (
+      !gate &&
+      !active.length &&
+      !pending &&
+      !waiting.length &&
+      !pivot &&
+      !settledByWords &&
+      !wordsUnread
+    )
       return undefined;
     return {
       gate,
@@ -1377,6 +1392,7 @@ export async function briefPromptState(
       pivot,
       config,
       ...(settledByWords ? { settledByWords } : {}),
+      ...(wordsUnread ? { wordsUnread } : {}),
     };
   } catch (error) {
     getLogger().warn("brief.prompt_state_failed", { error: String(error) });
@@ -1433,7 +1449,8 @@ export async function sendLateScopeLine(
  */
 export async function briefContextForDecision(
   deps: Pick<BriefDeps, "prisma">,
-  run: Pick<BriefRun, "id" | "delegatedFromRunId">,
+  run: Pick<BriefRun, "id" | "delegatedFromRunId"> &
+    Partial<Pick<BriefRun, "threadId" | "botId" | "userId">>,
   config: BriefConfig = briefConfig(),
 ): Promise<WorkBriefContext | undefined> {
   if (!config.gate) return undefined;
@@ -1450,7 +1467,28 @@ export async function briefContextForDecision(
     const locked = bound.find(
       (row) => row.state !== "superseded" && (row.state !== "draft" || row.skipped),
     );
-    if (!gate && !locked) return undefined;
+    // Fork (FORK.md 1.66, live 1130h N2): a card of his brief that waits for HIM in this chat
+    // (bound to this run, or live in its chat): his approval of a posted draft, or his answer on
+    // the spent budget. The state decides, not the question's wording.
+    const inChat =
+      run.threadId && run.botId
+        ? await store.liveInChat(
+            run.threadId,
+            run.botId,
+            new Date(Date.now() - config.liveHours * 3_600_000),
+          )
+        : [];
+    const candidates = [...bound, ...inChat].filter(
+      (row) => row.state !== "superseded" && (!run.userId || row.userId === run.userId),
+    );
+    const cardWaiting: WorkBriefContext["cardWaiting"] = candidates.some(
+      (row) => row.state === "draft" && !row.skipped && Boolean(row.messageId),
+    )
+      ? "approval"
+      : candidates.some((row) => row.state !== "draft" && row.budgetAskedAt && !row.budgetStoppedAt)
+        ? "budget"
+        : undefined;
+    if (!gate && !locked && !cardWaiting) return undefined;
     return {
       ...(gate && !gate.soft ? { gate: gate.verdict } : {}),
       ...(locked
@@ -1468,6 +1506,7 @@ export async function briefContextForDecision(
       (locked.gate === "owner_brief" || locked.state === "locked_by_owner")
         ? { directionsWaiting: true }
         : {}),
+      ...(cardWaiting ? { cardWaiting } : {}),
     };
   } catch (error) {
     getLogger().warn("brief.decision_context_failed", { error: String(error) });
@@ -1529,6 +1568,7 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
   const lines: string[] = [];
   // Fork (FORK.md 1.65): his own words settled a card before this run; the run carries it on.
   if (state.settledByWords) lines.push(state.settledByWords.note);
+  if (state.wordsUnread) lines.push(BRIEF_WORDS_UNREAD_NOTE);
   if (state.pivot)
     lines.push(
       state.pivot.scope
@@ -1710,11 +1750,16 @@ function cleanDirections(raw: unknown): BriefDirection[] {
       ];
     })
     .slice(0, 6)
-    .map((direction, i) => ({
-      ...direction,
-      id: `d${i + 1}`,
-      letter: String.fromCharCode(65 + i),
-    }));
+    .map((direction, i) => {
+      const letter = String.fromCharCode(65 + i);
+      // Fork (FORK.md 1.66, live 1130h N1): the card adds the letter ("A: A: Forest Vein").
+      return {
+        ...direction,
+        title: stripDirectionMarker(direction.title, letter),
+        id: `d${i + 1}`,
+        letter,
+      };
+    });
 }
 
 export interface BriefWriteOptions {

@@ -3,8 +3,11 @@ import type { BriefWordsAnswer, BriefWordsCard } from "./brief-words.js";
 import {
   briefWordsJudgeInput,
   decideBriefWords,
+  exactBriefInboxOption,
+  exactBriefWords,
   parseBriefWordsAnswer,
   quoteIsHis,
+  stripDirectionMarker,
 } from "./brief-words.js";
 
 const approval: BriefWordsCard = { key: "C1", on: "approval", title: "Agency website" };
@@ -124,5 +127,107 @@ describe("brief words (FORK.md 1.65): his own words settle a brief card only whe
       open_cards: [{ key: "C2", kind: "pick", directions: [{ letter: "A" }, {}, {}] }],
       agent_last_message: "Which one?",
     });
+  });
+});
+
+// Fork (FORK.md 1.66, live 1130h D1 / N1).
+describe("brief words 1.66: exact answers need no judge; direction titles carry no letter", () => {
+  it("D1: a whole message that is exactly one of a card's answers settles it", () => {
+    for (const message of ["approve", "Approve", "  APPROVE! ", "approve."])
+      expect(exactBriefWords(message, [approval])).toMatchObject({
+        action: "approve",
+        basis: "exact",
+        card: { key: "C1" },
+        confidence: 1,
+      });
+    expect(exactBriefWords("Skip the brief, just build", [approval])).toMatchObject({
+      action: "skip",
+    });
+    expect(exactBriefWords("skip", [approval, pick, budget])).toMatchObject({ action: "skip" });
+    expect(exactBriefWords("stop", [budget])).toMatchObject({
+      action: "stop",
+      card: { key: "C3" },
+    });
+    expect(exactBriefWords("Stop here.", [budget])).toMatchObject({ action: "stop" });
+    expect(exactBriefWords("continue", [approval, budget])).toMatchObject({ action: "continue" });
+    for (const message of ["B", "b.", "B: Monogram", "monogram", "Option B"])
+      expect(exactBriefWords(message, [pick])).toMatchObject({
+        action: "pick",
+        direction: "B",
+        basis: "exact",
+      });
+  });
+
+  it("D1: anything else is left to the judge (never guessed)", () => {
+    for (const message of [
+      "approve koro",
+      "approve but change the audience",
+      "don't approve",
+      "yes",
+      "ok",
+      "go",
+      "if you think it is good, approve it",
+      "stop",
+      "D",
+      "B or C",
+      "approve?",
+      "B?",
+    ])
+      expect(exactBriefWords(message, [approval, pick])).toBeUndefined();
+    // A word that fits two cards is not exact.
+    const second: BriefWordsCard = { key: "C4", on: "approval", title: "Other" };
+    expect(exactBriefWords("approve", [approval, second])).toBeUndefined();
+  });
+
+  it("D1: a brief item of Waiting on you maps an exact answer to its option id", () => {
+    const item = {
+      blockKind: "brief_approval",
+      title: "Agency website",
+      options: [
+        { id: "approve", label: "Approve" },
+        { id: "skip", label: "Skip the brief, just build" },
+      ],
+    };
+    expect(exactBriefInboxOption(item, "approve")).toBe("approve");
+    expect(exactBriefInboxOption(item, "Skip")).toBe("skip");
+    expect(exactBriefInboxOption(item, "approve it")).toBeUndefined();
+    const directions = {
+      blockKind: "brief_directions",
+      title: "Logo",
+      options: [
+        { id: "d1", label: "A: A: Forest Vein" },
+        { id: "d2", label: "B: Tea Garden Split" },
+      ],
+    };
+    expect(exactBriefInboxOption(directions, "b")).toBe("d2");
+    expect(exactBriefInboxOption(directions, "Forest Vein")).toBe("d1");
+    expect(exactBriefInboxOption(directions, "B ta nao")).toBeUndefined();
+    const budgetItem = {
+      blockKind: "brief_budget",
+      title: "Deck",
+      options: [
+        { id: "continue", label: "Continue" },
+        { id: "stop", label: "Stop here" },
+      ],
+    };
+    expect(exactBriefInboxOption(budgetItem, "STOP")).toBe("stop");
+    expect(exactBriefInboxOption({ ...budgetItem, blockKind: "stalled_work" }, "stop")).toBe(
+      undefined,
+    );
+  });
+
+  it("N1: a leading marker of the direction's own letter is dropped", () => {
+    expect(stripDirectionMarker("A: Forest Vein", "A")).toBe("Forest Vein");
+    expect(stripDirectionMarker("B: Tea Garden Split", "B")).toBe("Tea Garden Split");
+    expect(stripDirectionMarker("Direction C - Mascot", "C")).toBe("Mascot");
+    expect(stripDirectionMarker("(A) Wordmark", "A")).toBe("Wordmark");
+    expect(stripDirectionMarker("a. wordmark", "A")).toBe("wordmark");
+    expect(stripDirectionMarker("Option B: Monogram", "B")).toBe("Monogram");
+    // Kept: another letter, a word that starts with the letter, only the marker.
+    expect(stripDirectionMarker("B: Monogram", "A")).toBe("B: Monogram");
+    expect(stripDirectionMarker("A-Frame cabin", "A")).toBe("A-Frame cabin");
+    expect(stripDirectionMarker("A.I. tools", "A")).toBe("A.I. tools");
+    expect(stripDirectionMarker("A Team", "A")).toBe("A Team");
+    expect(stripDirectionMarker("A:", "A")).toBe("A:");
   });
 });

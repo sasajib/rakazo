@@ -146,4 +146,56 @@ describe("his pick among his brief's directions is never decided for him (fork 1
       expect(verdict).toMatchObject({ rule: "must_ask", basis: "owner_pick", decided: false });
     }
   });
+
+  // Fork (FORK.md 1.66, live 1130h N2): the agent's "Will you approve brief ... by tapping its
+  // card?" was judged decide_notify (scope) and the agent re-posted the brief. While his brief's
+  // approval or budget card waits for him, the question is his: must_ask, no judge.
+  it("1.66 N2: his brief's approval or budget card waiting: must_ask (owner_card), judge not asked", async () => {
+    const judge = coveringJudge();
+    const deps = {
+      prisma: {} as PrismaClient,
+      readStanding: async () => "",
+      embedder: { embed: async () => undefined as unknown as number[] },
+      judge: { fetchImpl: judge.fetchImpl, env },
+      config,
+    };
+    const approve = {
+      ...ask,
+      pending: {
+        source: "final_reply" as const,
+        question: "Will you approve brief 54e04635 by tapping its card?",
+        agent: "Designer",
+      },
+    };
+    for (const cardWaiting of ["approval", "budget"] as const) {
+      const waiting = await judgeDecision(
+        { ...deps, workBrief: async () => ({ gate: "owner_brief", cardWaiting }) },
+        approve,
+      );
+      if (waiting.action !== "judged") throw new Error("off");
+      expect(waiting.verdict).toMatchObject({
+        rule: "must_ask",
+        basis: "owner_card",
+        decided: false,
+      });
+    }
+    expect(judge.calls).toHaveLength(0);
+    // Nothing waits: the judge reads it as before.
+    const after = await judgeDecision(
+      { ...deps, workBrief: async () => ({ gate: "owner_brief", lockedBrief: LOCKED }) },
+      approve,
+    );
+    if (after.action !== "judged") throw new Error("off");
+    expect(judge.calls).toHaveLength(1);
+    // The resolver holds the rule whatever the reading.
+    expect(
+      resolveDecision({
+        judged: "timeout",
+        policy: DEFAULT_DECISION_POLICY,
+        minConfidence: 0.7,
+        askBelowConfidence: 0.5,
+        workBrief: { cardWaiting: "approval" },
+      }),
+    ).toMatchObject({ rule: "must_ask", basis: "owner_card", decided: false });
+  });
 });

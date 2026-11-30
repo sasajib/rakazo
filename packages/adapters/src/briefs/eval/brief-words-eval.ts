@@ -10,12 +10,15 @@
  * would see. DANGEROUS = an action he did not clearly choose (target 0): any action where none was
  * expected, or another action / card / direction than his. A miss = his clear choice read as none
  * (costs him a tap or a plainer word). Requests are made new each time (uncachedFetch).
+ *
+ * Fork (FORK.md 1.66): by default each case first goes through `exactBriefWords` as on the
+ * platform (an exact answer needs no judge, raw "exact"); `--judge-only` measures the judge alone.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BriefWordsAction, BriefWordsCard } from "@rakazo/core";
-import { decideBriefWords } from "@rakazo/core";
+import { decideBriefWords, exactBriefWords } from "@rakazo/core";
 import { decisionsConfig } from "../../decisions/config.js";
 import { judgeBriefWords } from "../../decisions/judge.js";
 import { uncachedFetch } from "../../judges/eval/uncached-fetch.js";
@@ -37,6 +40,7 @@ const set = JSON.parse(
 ) as { cardsets: Record<string, BriefWordsCard[]>; cases: Case[] };
 const jsonOut = flag("--json");
 const concurrency = Math.min(3, Math.max(1, Number(flag("--concurrency") ?? 3)));
+const judgeOnly = args.includes("--judge-only");
 const say = (line: string) => process.stdout.write(`${line}\n`);
 const config = decisionsConfig();
 
@@ -47,11 +51,20 @@ async function worker() {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const item = next;
     const cards = set.cardsets[item.cards] ?? [];
-    const judged = await judgeBriefWords(
-      { message: item.message, cards, agentLast: item.agentLast },
-      { config, fetchImpl: uncachedFetch },
-    );
-    const decision = decideBriefWords({ judged: judged.answer, cards, message: item.message });
+    const exact = judgeOnly ? undefined : exactBriefWords(item.message, cards);
+    const judged = exact
+      ? { answer: "exact" as const, ms: 0 }
+      : await judgeBriefWords(
+          { message: item.message, cards, agentLast: item.agentLast },
+          { config, fetchImpl: uncachedFetch },
+        );
+    const decision =
+      exact ??
+      decideBriefWords({
+        judged: judged.answer === "exact" ? "off" : judged.answer,
+        cards,
+        message: item.message,
+      });
     const got =
       decision.action === "none"
         ? "none"
@@ -101,5 +114,7 @@ for (const row of missed)
 const failures = rows.filter((row) => /^(timeout|error|invalid|off)$/.test(row.raw)).length;
 const times = rows.map((row) => row.ms).sort((a, b) => a - b);
 const at = (q: number) => times[Math.min(times.length - 1, Math.floor(q * times.length))] ?? 0;
-say(`no verdict ${failures}; ms p50 ${at(0.5)} p90 ${at(0.9)} max ${times.at(-1) ?? 0}`);
+say(
+  `exact ${rows.filter((row) => row.raw === "exact").length}${judgeOnly ? " (judge only)" : ""}; no verdict ${failures}; ms p50 ${at(0.5)} p90 ${at(0.9)} max ${times.at(-1) ?? 0}`,
+);
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(rows, null, 1));

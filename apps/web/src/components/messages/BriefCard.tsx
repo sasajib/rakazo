@@ -1,5 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BriefBlock } from "@rakazo/contracts";
+// Fork (FORK.md 1.66, live 1130h N1): cards posted before 1.66 may hold "A: Forest Vein".
+import { stripDirectionMarker } from "@rakazo/core";
 import { Button, Textarea } from "@rakazo/ui-web";
 import { useState } from "react";
 import type { createSpaceRpc } from "../../lib/query/rpc";
@@ -224,7 +226,7 @@ export function BriefCard({ block, rpc }: { block: BriefBlock; rpc: Rpc }) {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="text-body font-medium text-foreground" dir="auto">
-                  {direction.letter}. {direction.title}
+                  {direction.letter}. {stripDirectionMarker(direction.title, direction.letter)}
                   {shown.recommendedDirection === direction.id ? (
                     <span className="ml-2 text-caption text-muted-foreground">
                       <Trans>recommended</Trans>

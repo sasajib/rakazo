@@ -464,6 +464,10 @@ export function createDecisionStore(prisma: Sql) {
       await setEmbedding("owner_inbox_items", id, input.embedding);
       return toItem(rows[0] ?? { id, ...input });
     },
+    /** Fork (FORK.md 1.66): an item's vector, set after its insert (see `insertItemOnce`). */
+    async setItemEmbedding(id: string, vector: readonly number[] | undefined): Promise<void> {
+      await setEmbedding("owner_inbox_items", id, vector);
+    },
     async getItem(spaceId: string, id: string): Promise<InboxItemRow | undefined> {
       const rows = await q(
         `SELECT ${ITEM_COLUMNS} FROM "owner_inbox_items" WHERE "spaceId" = $1 AND "id" = $2`,
