@@ -139,15 +139,43 @@ export function briefResultsOf(
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
   const max = Math.max(1, acceptance.length);
+  const flats = acceptance.map(flat);
+  // Fork (FORK.md 1.58, live 1129g D21): the words of a point, matched loosely: the share of the
+  // point's words the given text carries (and of the text's words found in the point); the best
+  // point wins when it is clear of the next one.
+  const wordsOf = (text: string) => new Set(text.split(" ").filter((word) => word.length > 1));
+  const fuzzy = (words: string): number | undefined => {
+    const given = wordsOf(words);
+    if (!given.size) return undefined;
+    const scores = flats.map((text) => {
+      const own = wordsOf(text);
+      if (!own.size) return 0;
+      const shared = [...given].filter((word) => own.has(word)).length;
+      return Math.min(shared / own.size, shared / given.size) * 0.5 + (shared / own.size) * 0.5;
+    });
+    const ranked = scores
+      .map((score, index) => ({ score, index }))
+      .sort((a, b) => b.score - a.score);
+    const best = ranked[0];
+    const next = ranked[1]?.score ?? 0;
+    return best && best.score >= 0.5 && best.score - next >= 0.15 ? best.index + 1 : undefined;
+  };
   const pointOf = (value: unknown): number | undefined => {
     if (typeof value === "number") return Number.isInteger(value) ? value : undefined;
     if (typeof value !== "string") return undefined;
-    const numbered = /^\s*(?:point\s*)?#?\s*(\d{1,2})\s*[.):]?\s*$/i.exec(value);
-    if (numbered) return Number(numbered[1]);
     const words = flat(value);
     if (!words) return undefined;
-    const index = acceptance.findIndex((text) => flat(text) === words);
-    return index >= 0 ? index + 1 : undefined;
+    // The point's own words, exactly (a point that itself starts with a number stays itself).
+    const exact = flats.indexOf(words);
+    if (exact >= 0) return exact + 1;
+    // A leading number with any separator: "1", "1.", "1)", "1 -", "1:", "#1", "point 1", "no. 1",
+    // then anything (the point's words copied from the brief, a paraphrase): the number names it.
+    const numbered =
+      /^\s*(?:(?:point|item|criterion|no\.?|nr\.?)\s*)?[#(]?\s*(\d{1,2})(?!\d)(?:\s*[.):\-–—]+|\s+|$)/i.exec(
+        value,
+      );
+    if (numbered) return Number(numbered[1]);
+    return fuzzy(words);
   };
   return list
     .flatMap((item) => {
@@ -1660,10 +1688,28 @@ export async function writeBrief(
     ).catch(() => undefined);
     await bindRun(deps, store, row, run);
     const open = results.filter((result) => !result.met).map((result) => result.point);
+    // Fork (FORK.md 1.58, D21): an entry that named no point is said, never dropped silently.
+    let given = 0;
+    try {
+      const list = typeof args.results === "string" ? JSON.parse(args.results) : args.results;
+      given = Array.isArray(list) ? Math.min(list.length, 8) : 0;
+    } catch {
+      given = 0;
+    }
+    const missing = row.acceptance
+      .map((_, index) => index + 1)
+      .filter((point) => !results.some((result) => result.point === point));
+    const leftOut =
+      given > results.length
+        ? ` ${given - results.length} entr${given - results.length === 1 ? "y" : "ies"} named no point and ${given - results.length === 1 ? "was" : "were"} left out.`
+        : "";
+    const unanswered = missing.length
+      ? ` No result yet for point${missing.length === 1 ? "" : "s"} ${missing.join(", ")}: send them by number.`
+      : "";
     return {
       ok: true,
       briefId: row.id,
-      note: `Recorded. In your report say it by number: ${open.length ? `points ${open.join(", ")} not met and why` : "every point is met"}.`,
+      note: `Recorded. In your report say it by number: ${open.length ? `points ${open.join(", ")} not met and why` : "every point is met"}.${leftOut}${unanswered}`,
     };
   }
 

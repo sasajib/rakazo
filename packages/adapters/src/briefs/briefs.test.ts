@@ -364,3 +364,41 @@ describe("brief results (live 1129f N13)", () => {
     ).toEqual([]);
   });
 });
+
+// FORK.md 1.58 (live 1129g D21): the brief shows its points numbered ("Done means: 1. ..."), so
+// agents copy "1. <text>" or "1 <text>"; both were refused on the first try.
+describe("brief results (live 1129g D21)", () => {
+  const acceptance = [
+    "index.html exists next to logo.svg and loads logo.svg",
+    "The page reads well on a phone",
+    "3 colour variants of the logo are exported",
+  ];
+  it("reads a leading number with any separator, and the point's words loosely", () => {
+    const point = (value: unknown) =>
+      briefResultsOf([{ point: value, met: true }], acceptance)[0]?.point;
+    // The exact live forms.
+    expect(point("1 index.html exists and references logo.svg")).toBe(1);
+    expect(point("1. index.html exists next to logo.svg and loads logo.svg")).toBe(1);
+    for (const form of [
+      "1.",
+      "1)",
+      "1 -",
+      "1:",
+      "#1",
+      "point 1",
+      "Point 1:",
+      "(1)",
+      "1 - done",
+      "2) phone ok",
+    ])
+      expect(point(form)).toBe(form.includes("2") ? 2 : 1);
+    // A point that itself starts with a number is matched by its words first.
+    expect(point("3 colour variants of the logo are exported")).toBe(3);
+    // Its words without the number, reworded a little.
+    expect(point("page reads well on a phone")).toBe(2);
+    expect(point("index.html loads logo.svg")).toBe(1);
+    // Nothing like any point, or out of range: left out (the refusal lists the points).
+    expect(point("deployed to production")).toBeUndefined();
+    expect(point("9. something")).toBeUndefined();
+  });
+});
