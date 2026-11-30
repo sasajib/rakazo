@@ -293,7 +293,14 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("picks_task", 1), ("task_choice", 1),
             ("retireCardsOfOwnerEndedWork(", 2), ("work_ended_by_owner", 1),
             ("noteRunsStoppedByOwner(", 2), ("RUN_STOPPED_BY_OWNER_REASON", 2),
-            ("linkEarlierCards(", 1)]
+            ("linkEarlierCards(", 1),
+            # live fixes 1129f (1.57): his stop point is his to lift, the judge never invents his
+            # consent, per-agent workstream cap + quiet parking, the taste bar, one card per brief
+            # step, the direction card against the brief as it is, readable results
+            ("passes_owner_hold", 3), ("unverified_owner_words", 2), ("ownerMessagesOf(", 1),
+            ("includeCapParked", 2), ("tasteMinConfidence", 3), ("briefAwaitingOwnerIn(", 2),
+            ("inbox.merged_into_brief", 1), ("direction.rebriefed_before_card", 1),
+            ("briefResultsOf(", 2)]
 results = []
 
 

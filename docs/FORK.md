@@ -3338,6 +3338,46 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   (D13) queue a task behind a running one and edit it within 3 s: the Work page shows the edited title.
 - **Likely upstream conflicts:** none upstream (fork files).
 
+### 1.57 Live fixes 2026-11-29 (f): his stop point is his, no second card per brief step, the taste bar, quiet per-agent parking
+- **Why:** the live test of `main-1129f` with `BRIEF_GATE=1` (`LIVE-TEST-1129f.md`, D16-D20, N13).
+- **What:** (D17) the decision judge reads two more fields: `passes_owner_hold` (his own words set a stop or hold point
+  - "stop after X", "wait for me", "I'll say continue" - and the question is whether to go past it, nothing of his
+  lifted it; a skip, an approval or a platform message lifts nothing) -> `resolveDecision` must_ask basis `owner_hold`,
+  whatever covers it; and `owner_quote` (his exact words when the choice rests on them): a decide whose quote is not in
+  the owner messages given (`ownerWords` = his request + his later messages) asks him, basis
+  `unverified_owner_words`. The judge input gains `owner_messages` (his last 4 chat messages since the work's
+  request, 300 chars each). The skip message adds "Any stop or check-in I asked for in my request still stands."
+  +14 eval cases (`live-1129f-hold` 8 involve, `live-1129f-nohold` 6 decide). Missing fields = false / empty.
+  (D18) the workstream cap counts per agent (the stalest topic of the SAME agent is parked, never another agent's);
+  `ownerAttentionItems` lists cap-parked streams only with `includeCapParked` (off by default), so parking files no
+  inbox card and no digest entry by itself (the Work page shows it; the one chat line per window stays).
+  (D16) `decideBriefGate`: a reading with `taste: high` is held to `tasteMinConfidence` (0.5), not the size bar
+  (`minConfidence` 0.75); taste `none` never makes it his (D2 kept). +10 gate eval cases (3 live D16 prompts,
+  paraphrased; 7 small taste-adjacent controls).
+  (D19) a question of the brief's own step (decision basis `owner_brief`) while a brief of the same chat and agent
+  waits on him (approval, pick, budget; `briefAwaitingOwnerIn`) is merged into the brief card: no prose card, and an
+  `ask_user` gets a tool result saying it is on the brief card. Any other question, or no verdict, is filed as before.
+  (D20) `detectDirectionChange` re-reads the affected briefs after the judge answered; a brief the agent superseded
+  meanwhile is left off the card (no hold, no "adapt"); log `direction.rebriefed_before_card`.
+  (N13) `brief_write {results}` reads a point as its number, a numbered text ("1.", "point 2") or the point's own
+  words, `met: "true"`, and a results list sent as JSON text (`briefResultsOf`); the refusal lists the numbered points.
+- **Files/seams:** `core/decisions/decision-policy.ts`, `core/runs/brief-gate.ts`, `decisions/{decide,run-hooks}.ts`,
+  `decisions/eval/{decision-eval.ts,decision-eval-set.json}`, `briefs/{briefs,config,pivot}.ts`,
+  `briefs/eval/gate-eval-set.json`, `work-ledger/{ledger,links}.ts`, the three compose anchors.
+- **Migration:** none.
+- **Env:** `BRIEF_GATE_TASTE_MIN_CONFIDENCE` (default 0.5; set it to the `BRIEF_GATE_MIN_CONFIDENCE` value to undo D16).
+- **Guarding tests:** core `decisions.test.ts` ("asks him whether to go past a stop point ..."), core
+  `brief-gate.test.ts` ("live D16 ..."), `work-ledger/ledger.postgres` ("live D18 ..."), `links.postgres` (attention
+  case), `briefs.postgres` ("live D20 ..."), `briefs.test.ts` ("brief results (live 1129f N13)"), journeys 46k, 46l.
+- **Live verify:** (D17) "build only the logo, then stop and tell me; I will say continue": after Skip the agent's
+  "shall I go on?" is a card (`decision.judged rule=must_ask basis=owner_hold`), nothing built past the logo.
+  (D18) a new agent's sixth topic parks none of another agent's workstreams; 0 `parked_workstream` inbox cards and 0
+  digest entries from parking. (D16) "design a logo and a landing page for my new brand, pick the style" ->
+  `brief.gate owner_brief` even at a stated 0.6. (D19) one card per brief step; after Skip 0 open cards of it.
+  (D20) a direction change while the agent re-briefs: the card lists no superseded brief. (N13) the first
+  `brief_write {results}` passes.
+- **Likely upstream conflicts:** none upstream (fork files).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the
