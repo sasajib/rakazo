@@ -1,5 +1,5 @@
 # Tool surface: messaging-channel
-51 tools, 61252 bytes of definitions
+51 tools, 61288 bytes of definitions
 
 ## add_mcp_server
 Connect a remote MCP tool server to this Space when the user asks you to add one and provides the details (URL, optional token/headers). The server is created immediately and an approval card appears in the chat; its tools reach you once the user approves it there. Do not invent endpoints; only use details the user provided. Local (stdio) servers can only be added by an admin in Settings.
@@ -182,7 +182,7 @@ Create a full, regular bot — the same kind the user creates from the + button.
 schema 15dd004eaef9 (995 bytes)
 
 ## update_bot
-Read or change your own settings. Call with no fields to read them and the models and thinking levels you can pick. Long instructions come in pages; follow instructionsNextOffset before replacing them. If a read comes back with contextTruncated, it was shortened: say so, do not rewrite. Pass fields to change them, only when the user asks; setting your name, description and first instructions when you have none is fine. Never claim a change without calling this.
+Read or change your own settings. Call with no fields to read them and the models and thinking levels you can pick; read another bot's with list_fleet. Long instructions come in pages; follow instructionsNextOffset before replacing them. If a read comes back with contextTruncated, it was shortened: say so, do not rewrite. Pass fields to change them, only when the user asks; setting your name, description and first instructions when you have none is fine. Never claim a change without calling this.
 schema b52104c5dfbb (2257 bytes)
 
 ## update_group

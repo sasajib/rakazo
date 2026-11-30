@@ -3916,6 +3916,7 @@ Tell him: stale web tabs keep the old bundle until reloaded.
 - **Conflict (1):** `adapters/src/tools/builtin-tool-bridge.test.ts`, the listed-tools byte cap: upstream #7235 adds
   "read another bot's with list_fleet" to `update_bot` (+36; upstream cap 38_343 -> 38_379); the fork's cap stays
   51_230 (measured 51_181: 1.64's brief_write -36 and this +36). `builtin-fleet.tool-definition.ts` auto-merged.
+  The 4 prompt-surface tool snapshots take the same update_bot line (+36 bytes each; nothing else changed).
 - **Upstream added:** a chat is marked read for the person who writes in it (#7247, `db/threads/{messages,
   thread-reads}.ts`); update_bot points to list_fleet for another bot's settings (#7235); the Exact alpha is named
   "Rakazo Exact" (#7249, docs + app.json + release workflow); feature-map gaps are reported, not failed (#7246).
