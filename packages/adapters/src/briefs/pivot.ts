@@ -15,7 +15,7 @@
  * Low confidence, a timeout or an error = a normal message.
  */
 import { randomUUID } from "node:crypto";
-import type { DirectionChangeAction, DirectionChangeBlock, MessageBlock } from "@rakazo/contracts";
+import type { DirectionChangeAction, DirectionChangeBlock } from "@rakazo/contracts";
 import type { PivotWorkCandidate } from "@rakazo/core";
 import { ACTIVE_RUN_STATUSES, decidePivot, pivotJudgeInput } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -35,8 +35,11 @@ import { parseStandingOrders, setStandingOrder } from "../memory/standing-orders
 import type { BriefDeps, BriefPromptState, BriefRun, StandingAccess } from "./briefs.js";
 import {
   briefText,
+  directionChangeBlock,
+  isChangeCard,
   messageText,
   postBriefCardMessage,
+  replaceBriefRow,
   resetBriefHoldCache,
   updateCard,
 } from "./briefs.js";
@@ -221,39 +224,6 @@ async function workCandidates(
   return { candidates, byKey };
 }
 
-export function directionChangeBlock(row: ChangeRow): DirectionChangeBlock {
-  const open = row.items.length;
-  return {
-    kind: "direction_change",
-    changeId: row.id,
-    statement: row.statement,
-    ...(row.previous ? { previous: row.previous } : {}),
-    key: row.key,
-    items: row.items.map((item) => ({
-      id: item.id,
-      type: item.type,
-      title: item.title,
-      ...(item.agent ? { agent: item.agent } : {}),
-      recommended: item.recommended,
-      ...(item.reason ? { reason: item.reason } : {}),
-      ...(item.action ? { action: item.action } : {}),
-    })),
-    status: row.status,
-    ...(row.status === "pending"
-      ? {
-          spoken:
-            `I recorded the new direction: ${row.statement}. It affects ${open} piece${open === 1 ? "" : "s"} of open work; I would adapt ${open === 1 ? "it" : "them"}. Shall I?`.slice(
-              0,
-              600,
-            ),
-        }
-      : {}),
-  };
-}
-
-const isChangeCard = (id: string) => (block: MessageBlock) =>
-  block.kind === "direction_change" && block.changeId === id;
-
 /**
  * Reads one message of the owner for a change of direction and acts on it. Returns what the
  * run's prompt says, or undefined when the message is a normal message. Never throws.
@@ -417,12 +387,23 @@ export async function detectDirectionChange(
   // (iii) hold the expensive and outward steps of the affected briefs until he chooses.
   for (const item of items)
     if (item.type === "brief") await store.update(item.refId, { holdChangeId: change.id });
+  // Fork (FORK.md 1.58, live 1129g D22): a brief replaced between the re-read above and the
+  // change's insert is taken off it now (a later replacement does it in its own transaction).
+  for (const item of items) {
+    if (item.type !== "brief") continue;
+    const now = await store.get(item.refId).catch(() => undefined);
+    if (!now || now.state === "superseded") {
+      await store.update(item.refId, { holdChangeId: null }).catch(() => undefined);
+      await replaceBriefRow(deps, item.refId, undefined);
+    }
+  }
   resetBriefHoldCache();
+  const current = (await store.change(change.id)) ?? change;
 
   const messageId = await postBriefCardMessage(
     deps,
-    change,
-    directionChangeBlock(change),
+    current,
+    directionChangeBlock(current),
     `pivot:${change.id}:card`,
     { id: run.id, lease: input.lease },
   );

@@ -1427,6 +1427,98 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
     }
   }, 60_000);
 
+  it("live 1129g D22: a brief replaced AFTER the direction card is taken off it; the card retires when none is left", async () => {
+    const w = await world("Briefs pivot after");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const standing = standingDoc(
+          "# Standing orders\n\n- [decision positioning] 2026-11-24: We sell kites.\n",
+        );
+        const write = async (text: string, title: string) => {
+          const turn = await w.turn(text);
+          const id = String(
+            (
+              await writeBrief(
+                w.deps,
+                turn,
+                { title, goal: title, done_when: ["It exists"] },
+                { ownerStartedRun: true, config },
+              )
+            ).briefId,
+          );
+          return { turn, id };
+        };
+        const site = await write("design the kite site", "Kite shop site");
+        const logo = await write("design the kite logo", "Kite logo");
+        const pivotText = "we are a children's toy company now";
+        const pivot = await w.turn(pivotText);
+        const state = await detectDirectionChange(w.deps, pivot, {
+          store,
+          text: pivotText,
+          sourceMessageId: pivot.sourceMessageId!,
+          recent: [],
+          standing,
+          config,
+          judge: async (input: string) => {
+            const keys = JSON.parse(input).open_work as Array<{ key: string }>;
+            return {
+              answer: {
+                directionChange: true,
+                confidence: 0.95,
+                replacesKey: "positioning",
+                key: "positioning",
+                statement: "We are a children's toy company.",
+                affected: keys.map((entry) => ({
+                  key: entry.key,
+                  action: "adapt" as const,
+                  reason: "",
+                })),
+                reason: "",
+              },
+              ms: 9,
+              model: "test",
+            };
+          },
+        });
+        expect(state?.affected).toBe(2);
+        const cardOf = async () => {
+          const change = (await store.change(state!.changeId))!;
+          const message = await w.db.prisma.message.findFirst({ where: { id: change.messageId! } });
+          const block = (
+            message?.blocks as Array<{
+              kind: string;
+              items?: Array<{ title: string }>;
+              status?: string;
+            }>
+          ).find((entry) => entry.kind === "direction_change");
+          return { change, block };
+        };
+        // 6 s later the agent re-briefs the logo (v2 replaces v1): the card no longer lists it.
+        await writeBrief(
+          w.deps,
+          await w.turn("re-brief the logo for the toy company"),
+          { id: logo.id, title: "Toy logo", goal: "A toy logo.", done_when: ["Logo exists"] },
+          { ownerStartedRun: true, config },
+        );
+        expect((await store.get(logo.id))!.state).toBe("superseded");
+        let card = await cardOf();
+        expect(card.change.status).toBe("pending");
+        expect(card.change.items.map((item) => item.refId)).toEqual([site.id]);
+        expect(card.block?.items?.map((item) => item.title)).toEqual(["Kite shop site"]);
+        // The last listed brief replaced too: nothing is left to decide, the card is decided.
+        await supersedeBrief(w.deps, (await store.get(site.id))!);
+        card = await cardOf();
+        expect(card.change.items).toEqual([]);
+        expect(card.change.status).toBe("decided");
+        expect(card.block?.status).toBe("decided");
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 60_000);
+
   it("a slow gate judge does not hold the first model call; its verdict reaches the first call that needs it", async () => {
     const w = await world("Late gate");
     const SLOW_MS = 1_500;

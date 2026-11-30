@@ -30,6 +30,7 @@ import type {
   BriefQuestion,
   BriefReference,
   BriefSpent,
+  DirectionChangeBlock,
   MessageBlock,
 } from "@rakazo/contracts";
 import type {
@@ -61,7 +62,7 @@ import type { BriefConfig } from "./config.js";
 import { briefConfig } from "./config.js";
 import type { Judged, JudgeOptions } from "./judge.js";
 import { judgeBriefGate } from "./judge.js";
-import type { BriefRow, BriefStore, GateRow } from "./store.js";
+import type { BriefRow, BriefStore, ChangeRow, GateRow } from "./store.js";
 import { createBriefStore } from "./store.js";
 
 type Events = { notify(threadId: string, seq: number): Promise<void> };
@@ -454,6 +455,100 @@ async function postCard(
   });
   await deps.events?.notify(target.threadId, event.seq).catch(() => undefined);
   return message.id;
+}
+
+// --- Direction cards follow their briefs (FORK.md 1.58, live 1129g D22) ---------------------
+
+/** The chat card of a direction change. */
+export function directionChangeBlock(row: ChangeRow): DirectionChangeBlock {
+  const open = row.items.length;
+  return {
+    kind: "direction_change",
+    changeId: row.id,
+    statement: row.statement,
+    ...(row.previous ? { previous: row.previous } : {}),
+    key: row.key,
+    items: row.items.map((item) => ({
+      id: item.id,
+      type: item.type,
+      title: item.title,
+      ...(item.agent ? { agent: item.agent } : {}),
+      recommended: item.recommended,
+      ...(item.reason ? { reason: item.reason } : {}),
+      ...(item.action ? { action: item.action } : {}),
+    })),
+    status: row.status,
+    ...(row.status === "pending"
+      ? {
+          spoken:
+            `I recorded the new direction: ${row.statement}. It affects ${open} piece${open === 1 ? "" : "s"} of open work; I would adapt ${open === 1 ? "it" : "them"}. Shall I?`.slice(
+              0,
+              600,
+            ),
+        }
+      : {}),
+  };
+}
+
+export const isChangeCard = (id: string) => (block: MessageBlock) =>
+  block.kind === "direction_change" && block.changeId === id;
+
+/**
+ * Fork (FORK.md 1.58, live 1129g D22): a brief is replaced (a new version, a newer draft, or
+ * dropped). In ONE transaction with that update, every pending direction change that lists it
+ * loses that item; a change with nothing left is decided (no card waits on him) and its inbox
+ * item retires with the reason. Its chat card is redrawn after the commit.
+ */
+export async function replaceBriefRow(
+  deps: BriefDeps,
+  briefId: string,
+  /** Undefined = the brief was already replaced (a change recorded after it): only the cards. */
+  patch: Parameters<BriefStore["update"]>[1] | undefined,
+): Promise<void> {
+  const reason = "Nothing left to decide: the brief it named was replaced by a newer version.";
+  const changed = await deps.prisma.$transaction(async (tx) => {
+    if (patch) await createBriefStore(tx).update(briefId, patch);
+    const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT "id" FROM "direction_changes" WHERE "status" = 'pending' AND "items" @> $1::jsonb FOR UPDATE`,
+      JSON.stringify([{ type: "brief", refId: briefId }]),
+    );
+    const out: ChangeRow[] = [];
+    const store = createBriefStore(tx);
+    for (const { id } of rows) {
+      const change = await store.change(id);
+      if (change?.status !== "pending") continue;
+      const items = change.items.filter(
+        (item) => !(item.type === "brief" && item.refId === briefId),
+      );
+      const empty = items.length === 0;
+      await store.updateChange(id, { items, ...(empty ? { status: "decided" as const } : {}) }, [
+        "pending",
+      ]);
+      if (empty && change.inboxItemId)
+        await tx.$executeRawUnsafe(
+          `UPDATE "owner_inbox_items" SET "state" = 'retired', "retiredReason" = $2, "updatedAt" = now()
+            WHERE "id" = $1 AND "state" = 'open'`,
+          change.inboxItemId,
+          reason,
+        );
+      getLogger().info("direction.brief_replaced", {
+        "direction.id": id,
+        "brief.id": briefId,
+        "direction.items_left": items.length,
+        "direction.retired": empty,
+      });
+      out.push({ ...change, items, ...(empty ? { status: "decided" as const } : {}) });
+    }
+    return out;
+  });
+  for (const change of changed)
+    await updateCard(
+      deps,
+      change,
+      change.messageId,
+      isChangeCard(change.id),
+      directionChangeBlock(change),
+    ).catch(() => undefined);
 }
 
 /** Replaces the card block of `messageId` that `matches`. */
@@ -1826,7 +1921,7 @@ export async function writeBrief(
   row.workItemId = (await workLink(() => linkBriefToWork(deps.prisma, row))) ?? row.workItemId;
   if (revises) {
     // The newer version takes the old one's place: it no longer binds or covers anything.
-    await store.update(revises.id, {
+    await replaceBriefRow(deps, revises.id, {
       state: "superseded",
       supersededById: row.id,
       holdChangeId: null,
@@ -1846,7 +1941,7 @@ export async function writeBrief(
     );
     for (const old of live)
       if (old.id !== row.id && old.state === "draft" && !old.skipped && ownerLocks) {
-        await store.update(old.id, { state: "superseded", supersededById: row.id });
+        await replaceBriefRow(deps, old.id, { state: "superseded", supersededById: row.id });
         await refreshBriefCard(deps, old.id, "brief", "replaced").catch(() => undefined);
       }
   }
@@ -2352,7 +2447,7 @@ export async function supersedeBrief(
 ): Promise<BriefRow> {
   const store = createBriefStore(deps.prisma);
   if (row.state !== "superseded") {
-    await store.update(row.id, { state: "superseded", supersededById: byBriefId ?? null });
+    await replaceBriefRow(deps, row.id, { state: "superseded", supersededById: byBriefId ?? null });
     await refreshBriefCard(deps, row.id, "brief", "replaced").catch(() => undefined);
     getLogger().info("brief.superseded", { "brief.id": row.id });
   }
