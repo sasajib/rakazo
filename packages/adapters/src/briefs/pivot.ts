@@ -323,9 +323,23 @@ export async function detectDirectionChange(
   if (!decision.pivot || !decision.key || !decision.statement) return undefined;
 
   const previous = entries.find((entry) => entry.key === decision.replacesKey)?.text ?? null;
+  // Fork (FORK.md 1.57, live D20): the judge thinks for seconds while the run goes on; a brief the
+  // agent replaced meanwhile (its new version already follows his message) is re-read here and
+  // left off the card, so the card never recommends adapting a brief that no longer exists.
+  const replacedMeanwhile = new Set<string>();
+  for (const work of byKey.values()) {
+    if (work.type !== "brief") continue;
+    const now = await store.get(work.refId).catch(() => undefined);
+    if (!now || now.state === "superseded") replacedMeanwhile.add(work.refId);
+  }
+  if (replacedMeanwhile.size)
+    getLogger().info("direction.rebriefed_before_card", {
+      "run.id": run.id,
+      "direction.replaced_briefs": replacedMeanwhile.size,
+    });
   const items: StoredChangeItem[] = (decision.affected ?? []).flatMap((entry) => {
     const work = byKey.get(entry.key);
-    if (!work) return [];
+    if (!work || replacedMeanwhile.has(work.refId)) return [];
     return [
       {
         ...work,

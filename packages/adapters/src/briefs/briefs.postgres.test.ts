@@ -1350,6 +1350,83 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
   }, 120_000);
 
   // Integration 1129 (part 2): the gate no longer holds the run's first model call.
+  // FORK.md 1.57 (live 1129f D20): the agent re-briefed while the direction judge was still
+  // thinking; the card is built against the brief as it is when the card is made.
+  it("live D20: a brief the agent already replaced is not put on the direction card", async () => {
+    const w = await world("Briefs pivot late");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const standing = standingDoc(
+          "# Standing orders\n\n- [decision positioning] 2026-11-24: We sell kites.\n",
+        );
+        const site = await w.turn("design the kite site");
+        const kept = String(
+          (
+            await writeBrief(
+              w.deps,
+              site,
+              { title: "Kite shop site", goal: "Sell kites.", done_when: ["Home exists"] },
+              { ownerStartedRun: true, config },
+            )
+          ).briefId,
+        );
+        const other = await w.turn("design the kite logo");
+        const replaced = String(
+          (
+            await writeBrief(
+              w.deps,
+              other,
+              { title: "Kite logo", goal: "A kite logo.", done_when: ["Logo exists"] },
+              { ownerStartedRun: true, config },
+            )
+          ).briefId,
+        );
+        const pivot = await w.turn("we are a children's toy company now");
+        const state = await detectDirectionChange(w.deps, pivot, {
+          store,
+          text: "we are a children's toy company now",
+          sourceMessageId: pivot.sourceMessageId!,
+          recent: [],
+          standing,
+          config,
+          judge: async (input: string) => {
+            const keys = (JSON.parse(input).open_work as Array<{ key: string; title: string }>).map(
+              (entry) => entry,
+            );
+            // While the judge thinks, the agent writes its brief v2: v1 is superseded.
+            await store.update(replaced, { state: "superseded" });
+            return {
+              answer: {
+                directionChange: true,
+                confidence: 0.95,
+                replacesKey: "positioning",
+                key: "positioning",
+                statement: "We are a children's toy company.",
+                affected: keys.map((entry) => ({
+                  key: entry.key,
+                  action: "adapt" as const,
+                  reason: "",
+                })),
+                reason: "",
+              },
+              ms: 9,
+              model: "test",
+            };
+          },
+        });
+        expect(state?.affected).toBe(1);
+        const change = await store.change(state!.changeId);
+        expect(change!.items.map((item) => item.refId)).toEqual([kept]);
+        expect((await store.get(replaced))!.holdChangeId ?? null).toBeNull();
+        expect((await store.get(kept))!.holdChangeId).toBe(change!.id);
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 60_000);
+
   it("a slow gate judge does not hold the first model call; its verdict reaches the first call that needs it", async () => {
     const w = await world("Late gate");
     const SLOW_MS = 1_500;
