@@ -15,6 +15,7 @@ import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
 import { searchHistoryThisChat } from "../../tools/builtin-memory.tool-definition.js";
 import { messageToAgentHistoryText } from "./reply-context.js";
 import {
+  agentFolderInstruction,
   botEmailInstruction,
   COMPUTER_USE_INSTRUCTION,
   dockerComputerToolInstruction,
@@ -73,7 +74,11 @@ export function promptVersionParts() {
     ),
     hosts: ["wuying", "local"].map((kind) => hostComputerInstruction(kind, host)),
     dockerComputer: toolSets.map((disabled) => dockerComputerToolInstruction("docker", disabled)),
-    workspaces: [PRIVATE_WORKSPACE_INSTRUCTION, teamWorkspaceInstruction("bot")],
+    workspaces: [
+      PRIVATE_WORKSPACE_INSTRUCTION,
+      teamWorkspaceInstruction("bot"),
+      agentFolderInstruction("/home/user/computers/c1/bots/bot"),
+    ],
     taskCatalog: TASK_CATALOG_GUIDANCE,
     messaging: [
       messagingDmSurfaceNote(),

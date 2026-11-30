@@ -16,7 +16,14 @@ import {
  */
 export function filePathFailure(
   error: unknown,
-  where: { scope: ComputerMode; botId: string; requested: string; stored?: string },
+  where: {
+    scope: ComputerMode;
+    botId: string;
+    requested: string;
+    stored?: string;
+    /** Fork (1.59): the computer home's real path, when the provider reports one. */
+    realRoot?: string;
+  },
 ): string | undefined {
   if (!shellPathsEnabled()) return undefined;
   if (error instanceof SandboxFileTooLargeError) return undefined;
@@ -25,7 +32,7 @@ export function filePathFailure(
     error instanceof WorkspacePathError ||
     (error instanceof Error && error.name === "WorkspacePathError") ||
     /^Path escapes the (?:computer|bot) workspace/.test(message);
-  const base = describeBotWorkspaceBase(where.scope, where.botId);
+  const base = describeBotWorkspaceBase(where.scope, where.botId, where.realRoot);
   if (escapes) {
     // The resolver's own refusal already names the path and the base.
     if (message.includes(" resolves to ")) return message;

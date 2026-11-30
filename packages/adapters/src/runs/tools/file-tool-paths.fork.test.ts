@@ -169,7 +169,8 @@ describe("a path the shell reaches is the same file in every file tool (host and
     const other = (await file.read("../bot-2/private.txt")) as { error?: string };
     expect(other.error).toContain("Path escapes the computer workspace");
     expect(other.error).toContain('"../bot-2/private.txt" resolves to "bots/bot-2/private.txt"');
-    expect(other.error).toContain(`your folder bots/${BOT}`);
+    // Fork (1.59): on a host computer the folder is named by its real, absolute path.
+    expect(other.error).toContain(`your folder ${path.join(home, "bots", BOT)}`);
     const written = (await file.write("../../../planted.txt", "x")) as { error?: string };
     expect(written.error).toContain("Path escapes the computer workspace");
     await expect(readFile(path.join(root, "planted.txt"))).rejects.toMatchObject({

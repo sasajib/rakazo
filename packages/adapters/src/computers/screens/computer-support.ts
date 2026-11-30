@@ -126,6 +126,26 @@ export function teamBotWorkspaceDirectory(botId: string): string {
 }
 
 /**
+ * Fork (1.59): the absolute path of a bot's own folder on a computer that reports the real path
+ * of its home (a host computer, where the shell's ~ is the host user's home, not the bot's).
+ */
+export function botFolderRealPath(scope: ComputerMode, botId: string, realRoot: string): string {
+  const paths = /^[A-Za-z]:[\\/]|\\/.test(realRoot) ? path.win32 : path.posix;
+  const root = paths.normalize(realRoot);
+  return scope === "team" ? paths.join(root, ...teamBotWorkspaceDirectory(botId).split("/")) : root;
+}
+
+/**
+ * Fork (1.59): on a computer whose real home path is known, "~" or "$AGENT_HOME" at the start
+ * of a file tool path means the bot's own folder (the shell's $AGENT_HOME). Returns the rest of
+ * the path, relative to that folder, or null when the path does not start with either.
+ */
+function agentHomeTail(value: string): string | null {
+  const match = /^(?:~|\$AGENT_HOME|\$\{AGENT_HOME\})(?:[\\/]+|$)/.exec(value);
+  return match ? value.slice(match[0].length) : null;
+}
+
+/**
  * Fork (1.36): file tools take the paths a shell command takes. On unless FILE_TOOL_SHELL_PATHS
  * is "0" (also "false" / "off"), which restores upstream: every ".." is refused.
  */
@@ -156,15 +176,26 @@ function isUnder(value: string, directory: string): boolean {
 }
 
 /** Where a path a bot gave is looked up, in words the bot can act on. */
-export function describeBotWorkspaceBase(scope: ComputerMode, botId: string): string {
-  return scope === "team"
-    ? `relative paths start in your folder ${teamBotWorkspaceDirectory(botId)} (the shell's working directory); shared/... and bots/... start at the computer home, as do paths with a leading / or ~`
-    : "paths start at the workspace root (the shell's working directory)";
+export function describeBotWorkspaceBase(
+  scope: ComputerMode,
+  botId: string,
+  realRoot?: string,
+): string {
+  if (scope !== "team") return "paths start at the workspace root (the shell's working directory)";
+  return realRoot && shellPathsEnabled()
+    ? `relative paths and paths with a leading ~ start in your folder ${botFolderRealPath(scope, botId, realRoot)} (the shell's working directory, $AGENT_HOME); shared/... and bots/... start at the computer home, as do paths with a leading /`
+    : `relative paths start in your folder ${teamBotWorkspaceDirectory(botId)} (the shell's working directory); shared/... and bots/... start at the computer home, as do paths with a leading / or ~`;
 }
 
-function escapeError(scope: ComputerMode, botId: string, rawPath: string, resolved: string) {
+function escapeError(
+  scope: ComputerMode,
+  botId: string,
+  rawPath: string,
+  resolved: string,
+  realRoot?: string,
+) {
   return new WorkspacePathError(
-    `Path escapes the computer workspace: ${JSON.stringify(rawPath)} resolves to ${JSON.stringify(resolved)}; ${describeBotWorkspaceBase(scope, botId)}. ${
+    `Path escapes the computer workspace: ${JSON.stringify(rawPath)} resolves to ${JSON.stringify(resolved)}; ${describeBotWorkspaceBase(scope, botId, realRoot)}. ${
       scope === "team"
         ? `A path with ".." may end in your own folder or in shared/ only`
         : `A path may not leave the workspace root`
@@ -200,6 +231,18 @@ export function resolveBotWorkspacePath(
   realRoot?: string,
 ): string {
   const lenient = shellPathsEnabled();
+  // Fork (1.59): a host computer's shell ~ is not the workspace, so ~ here is the bot's folder.
+  const homeTail = lenient && realRoot ? agentHomeTail(rawPath) : null;
+  if (homeTail !== null) {
+    if (scope !== "team") return resolveBotWorkspacePath(scope, botId, `/${homeTail}`);
+    const botDirectory = teamBotWorkspaceDirectory(botId);
+    const collapsed = collapseSegments(botDirectory, homeTail);
+    if (collapsed === null)
+      throw escapeError(scope, botId, rawPath, "a folder above the home", realRoot);
+    if (!isUnder(collapsed, botDirectory) && !isUnder(collapsed, "shared"))
+      throw escapeError(scope, botId, rawPath, collapsed || "the computer home", realRoot);
+    return collapsed;
+  }
   const requestedPath = expandHomePrefix(
     lenient ? stripRealWorkspaceRoot(rawPath, realRoot) : rawPath,
   );
@@ -207,7 +250,8 @@ export function resolveBotWorkspacePath(
   if (scope !== "team") {
     if (!parent) return requestedPath;
     const collapsed = collapseSegments("", requestedPath);
-    if (collapsed === null) throw escapeError(scope, botId, rawPath, "a folder above the root");
+    if (collapsed === null)
+      throw escapeError(scope, botId, rawPath, "a folder above the root", realRoot);
     return /^[\\/]/.test(requestedPath) ? `/${collapsed}` : collapsed;
   }
   const explicitRootPath = stripVirtualWorkspaceRoot(requestedPath);
@@ -222,9 +266,10 @@ export function resolveBotWorkspacePath(
       fromRoot ? "" : botDirectory,
       explicitRootPath ?? requestedPath,
     );
-    if (collapsed === null) throw escapeError(scope, botId, rawPath, "a folder above the home");
+    if (collapsed === null)
+      throw escapeError(scope, botId, rawPath, "a folder above the home", realRoot);
     if (!isUnder(collapsed, botDirectory) && !isUnder(collapsed, "shared"))
-      throw escapeError(scope, botId, rawPath, collapsed || "the computer home");
+      throw escapeError(scope, botId, rawPath, collapsed || "the computer home", realRoot);
     return collapsed;
   }
   const normalized = normalizeWorkspacePath(explicitRootPath ?? requestedPath);

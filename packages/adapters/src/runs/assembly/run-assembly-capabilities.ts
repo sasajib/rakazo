@@ -37,6 +37,7 @@ import { resolveComputerRunModel } from "../../computers/computer-model-settings
 import { checkpointRunComputerWorkspace } from "../../computers/computer-workspace.js";
 import { userMachineServesScreen } from "../../computers/host/host-display-setting.js";
 import { sandboxKindCapabilities } from "../../computers/sandbox/sandbox-kind-capabilities.js";
+import { botFolderRealPath } from "../../computers/screens/computer-support.js";
 import { teamWorkspaceInstruction } from "../../computers/screens/computer-support.prompt.js";
 import { knowledgeConfig, knowledgeVaultForSpace } from "../../knowledge-vault/config.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
@@ -97,6 +98,7 @@ import type { ThreadHistory, TurnContext } from "./run-assembly-history.js";
 import type { ConnectedRun, RunRecords, SavedTurn } from "./run-assembly-records.js";
 import { lazyRunComputer } from "./run-computer.js";
 import {
+  agentFolderInstruction,
   BOT_DIRECTORY_LIMIT,
   COMPUTER_USE_INSTRUCTION,
   dockerComputerToolInstruction,
@@ -997,8 +999,15 @@ export async function loadComputerInstructions(
   ]
     .filter(Boolean)
     .join(" ");
-  const workspaceInstruction =
-    computerMode === "team" ? teamWorkspaceInstruction(bot.id) : PRIVATE_WORKSPACE_INSTRUCTION;
+  const folderInstruction = hostEnvironment?.workspace
+    ? agentFolderInstruction(botFolderRealPath(computerMode, bot.id, hostEnvironment.workspace))
+    : undefined;
+  const workspaceInstruction = [
+    computerMode === "team" ? teamWorkspaceInstruction(bot.id) : PRIVATE_WORKSPACE_INSTRUCTION,
+    folderInstruction,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return { hostEnvironment, computerInstruction, workspaceInstruction };
 }
 

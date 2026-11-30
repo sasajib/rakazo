@@ -14,6 +14,7 @@ import {
 } from "../../skill-autoload/skill-autoload.prompt.js";
 import { selectBuiltinToolsForRun } from "../tools/run-tool-selection.js";
 import {
+  agentFolderInstruction,
   COMPUTER_USE_INSTRUCTION,
   KNOWLEDGE_VAULT_CLAUSE,
   PRIVATE_WORKSPACE_INSTRUCTION,
@@ -119,6 +120,11 @@ describe("prompt surface", () => {
       ["VOICE_CALL_INSTRUCTION", VOICE_CALL_INSTRUCTION],
       ["COMPUTER_USE_INSTRUCTION", COMPUTER_USE_INSTRUCTION],
       ["PRIVATE_WORKSPACE_INSTRUCTION", PRIVATE_WORKSPACE_INSTRUCTION],
+      // Fork (1.59): on a host computer, the bot's own folder as an absolute path.
+      [
+        "AGENT_FOLDER_INSTRUCTION (sample)",
+        agentFolderInstruction("/home/user/computers/c1/bots/bot"),
+      ],
       ["RAKAZO_PLATFORM_INSTRUCTION", RAKAZO_PLATFORM_INSTRUCTION],
       ["TALK_RUN_INSTRUCTION", TALK_RUN_INSTRUCTION],
       ["EVIDENCE_INSTRUCTION", EVIDENCE_INSTRUCTION],

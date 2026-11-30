@@ -26,6 +26,15 @@ export const COMPUTER_USE_INSTRUCTION =
 export const PRIVATE_WORKSPACE_INSTRUCTION =
   "This entire computer workspace is your private home. Relative file paths and shell working directories start at its root.";
 
+/**
+ * Fork (1.59): the bot's own folder as an absolute path, on a computer that reports where its
+ * home really is. There the shell's ~ is the computer user's home, so a bot that searched ~ for
+ * its own files missed them.
+ */
+export function agentFolderInstruction(folder: string): string {
+  return `Your own folder is ${JSON.stringify(folder)} ($AGENT_HOME in shell commands): your files are there and shell commands start in it. In the shell, ~ is the computer user's home, not your folder.`;
+}
+
 /** Where commands run when the computer is a host with its own shell rather than a sandbox. */
 export function hostComputerInstruction(
   computerKind: string | undefined,

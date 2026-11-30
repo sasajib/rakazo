@@ -306,7 +306,11 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # approval questions fold into the open brief/direction card
             ("sameQuestionMerges(", 3), ("retireAskerPart(", 2), ("differentWork(", 1),
             ("askerWorkOf(", 1), ("workstream_foreign_refused", 1), ("replaceBriefRow(", 2),
-            ("direction.brief_replaced", 1), ("ownerCardForQuestion(", 2)]
+            ("direction.brief_replaced", 1), ("ownerCardForQuestion(", 2),
+            # agent home (1.59): a host computer's agent is told its folder as an absolute path, its
+            # shell gets AGENT_HOME, and file tools read ~/x from that folder
+            ("botFolderRealPath(", 3), ("agentFolderInstruction(", 3), ("agentHomeTail(", 1),
+            ("AGENT_HOME: botFolderRealPath", 1)]
 results = []
 
 

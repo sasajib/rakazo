@@ -76,6 +76,7 @@ function pathFailure(ctx: RunContext, error: unknown, requested: string): string
     botId: ctx.bot.id,
     requested,
     stored,
+    realRoot: ctx.computer.hostEnvironment?.workspace,
   });
   return text === undefined ? undefined : redactSecrets(text, ctx.secrets);
 }

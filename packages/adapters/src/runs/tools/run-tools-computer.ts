@@ -26,6 +26,7 @@ import {
   SHELL_STILL_RUNNING_NOTICE,
 } from "../../computers/sandbox/shell-command-stream.js";
 import {
+  botFolderRealPath,
   displayBotWorkspacePath,
   resolveBotUploadPath,
   resolveBotWorkspaceCwd,
@@ -643,6 +644,14 @@ export const computerTools: ToolHandlers = {
         (sandboxKindCapabilities(computer.kind).nativeShell
           ? await deps.sandbox.environment?.(computer, context)
           : undefined);
+      // Fork (1.59): a host computer's shell keeps the user's HOME (their git, ssh and browser
+      // setup); AGENT_HOME names the bot's own folder, where the command starts.
+      const env = shellEnvironment?.workspace
+        ? {
+            ...commandEnvironment.env,
+            AGENT_HOME: botFolderRealPath(ctx.computer.mode, bot.id, shellEnvironment.workspace),
+          }
+        : commandEnvironment.env;
       // Fork: on a Linux computer the command starts as a background job and the call waits for
       // it only a short while (see shell-jobs/). Undefined runs it as before.
       const job = shellEnvironment
@@ -677,8 +686,7 @@ export const computerTools: ToolHandlers = {
                       command,
                     ]),
               cwd,
-              env:
-                Object.keys(commandEnvironment.env).length > 0 ? commandEnvironment.env : undefined,
+              env: Object.keys(env).length > 0 ? env : undefined,
               unsetEnv: commandEnvironment.unsetEnv,
               timeoutMs: jobTimeoutMs ?? sandboxCommandTimeoutMs(),
             },

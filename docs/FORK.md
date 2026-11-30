@@ -3410,6 +3410,37 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   brief?" makes no third card.
 - **Likely upstream conflicts:** none upstream (fork files).
 
+### 1.59 Agent home: every agent on a host computer is told its own folder, `~` in file tools reaches it
+- **Why:** on the shared host computer the shell's `~` is the host user's home, not the agent's folder
+  (`<computer home>/bots/<id>`, 7 levels below it), and the agent was told only `Home: "<host home>"` and a relative
+  `bots/<id>`. Umar's 00:30 routine ran `find ~ -maxdepth 4 -name plan-daily-system-v5-coach.md` -> empty, then asked
+  the owner (`WORKER-LG-live-fixes-1129g.md`, "Umar's 00:30 routine").
+- **What:** (1) when the computer reports the real path of its home (`environment().workspace`, the host-computer
+  runner since 1.36), the workspace instruction gets one line `agentFolderInstruction(<abs folder>)`: "Your own folder is
+  "<abs>" ($AGENT_HOME in shell commands): your files are there and shell commands start in it. In the shell, ~ is the
+  computer user's home, not your folder." (2) Shell commands there already start in that folder (`resolveBotWorkspaceCwd`);
+  they now also get `AGENT_HOME=<abs folder>`. HOME is NOT changed on a host computer: the host user's git config, ssh
+  keys, gh/npm/pip state, login profile (`sh -lc`) and browser profiles all live under it. (3) file tools (read/write/
+  list/attach and every `resolveBotWorkspacePath(..., realRoot)` caller) read a leading `~`, `$AGENT_HOME` or
+  `${AGENT_HOME}` as the agent's own folder on such a computer (team: `bots/<id>/...`, "..": own folder or shared/
+  only; dedicated: the root, as before); path errors name the absolute folder. Sandbox computers (no real path
+  reported; their shell `~` is the workspace) are unchanged. `botFolderRealPath` builds the path (win32 or posix).
+- **Files/seams:** `computers/screens/computer-support.ts` (`botFolderRealPath`, `agentHomeTail`,
+  `resolveBotWorkspacePath`, `describeBotWorkspaceBase`), `runs/assembly/run-instructions.prompt.ts`
+  (`agentFolderInstruction`), `runs/assembly/run-assembly-capabilities.ts` (`loadComputerInstructions`),
+  `runs/tools/run-tools-computer.ts` (shell env), `runs/tools/{run-tools-files,file-path-failure}.ts`,
+  `runs/assembly/prompt-version.ts`; prompt-surface `prompts.md` (+ `AGENT_FOLDER_INSTRUCTION (sample)`).
+- **Migration:** none. **Env:** none new (the `~` mapping rides the 1.36 switch `FILE_TOOL_SHELL_PATHS`; off = old
+  meaning). `AGENT_HOME` is set in the agent's command environment only, not read by the app.
+- **Guarding tests:** `runs/tools/agent-home.fork.test.ts` (real desktop provider + the real shell tool: `$AGENT_HOME`,
+  `pwd`, `HOME` kept, `find "$AGENT_HOME"` finds the plan; file tools `~/x`, `$AGENT_HOME/x`; `loadComputerInstructions`
+  names the folder; without the fix 5 of 9 fail), `file-tool-paths.fork.test.ts` (error text names the absolute folder),
+  `prompt-surface.test.ts`.
+- **Live verify:** a host-computer agent's run: the system prompt carries "Your own folder is "<computer
+  home>/bots/<id>""; `echo $AGENT_HOME; ls "$AGENT_HOME"` from the agent lists its files; `read_file ~/<its file>` reads it.
+- **Likely upstream conflicts:** `computer-support.ts` (`resolveBotWorkspacePath`, already fork 1.36),
+  `run-assembly-capabilities.ts` (`workspaceInstruction`), `run-tools-computer.ts` (shell `env`).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the
