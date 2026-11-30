@@ -3662,6 +3662,47 @@ Tell him: stale web tabs keep the old bundle until reloaded.
 
 ## 4. Sync log
 
+### 2026-11-30 (c) — upstream `7364bc727..4c4715bfe` (127 commits, 679 files) → `sync/upstream-1130`, tag `main-1130c-src` (no image yet)
+- **Base:** fork `main` `9f9c56a5f` (1.59, image `main-1130a` live). `git merge upstream/main` = `745a4540d`, then
+  `origin/main` (1.60 `d1548ce85` + 1.61 `e639f1656`) merged in = `b149f4963` (clean). **Decision: merge** (12 content
+  conflicts, all in ledger seams; no upstream release tag in the range).
+- **Conflicts and resolutions** (fork kept, upstream's change ported onto it):
+  - `computers/computer-lifecycle.ts`: upstream #6997 wakes a waiting run on lease-change signals (`WakeLatch`,
+    `computerLeaseTopic`, DB triggers in `lease_change_signals`). The 1.40 quick jittered retries for command slots stay
+    first; after them upstream's wake-aware backoff (`options.nextWaitMs()`). The inner `waitForComputerLease` takes the
+    fork's wide input (threadId, maxSlots, use, commandSlots). Not a textual conflict: upstream's new "held" check in
+    `acquireDedicatedScreenLeaseFence` used `computerId_botId`; the fork's unique is `computerId_botId_slot`, so it reads
+    slot 0 (the dedicated screen lease). Slot releases are row deletes/expiries, so the triggers signal them too.
+  - `runs/assembly/run-assembly-capabilities.ts`: fork `runLease.take()` (1.40) kept; `deps.realtime` passed to
+    `waitForRunComputerLease` inside the fork's lease factory.
+  - `runs/assembly/run-assembly-history.ts`: upstream #7010 moved the current-run image lookup to
+    `loadCurrentRunImageMessages` (db); the fork's merged queue ids (1.48) ride as `mergedIds` in its candidate list.
+    Upstream #6985 `reportRecallFailure` takes the fork's run/space/thread/bot ids as attributes.
+  - `tools/builtin-fleet.tool-definition.ts`: fork's spawn_bot skills sentence on upstream's "thread, screen, and memory".
+  - `components/messages/ArtifactFileCard.tsx`: upstream's MP4 player (#7181) first, then the 1.47 server-preview rule.
+  - `threads/thread-message-pages.test.ts`: the 1.21 card test plus upstream's per-trigger classification test (#7116).
+  - `supervisor/computer-spec.test.ts`, `adapters/contracts/core index.ts`, `apps/web/package.json` (upstream
+    better-auth 1.7.28 + fork livekit-client), `pnpm-lock.yaml` (upstream's, then `pnpm install`): both sides.
+- **Not a textual conflict, fixed after the merge:** upstream #6859 made `bot_mcp_servers` unique per member
+  (`botId_serverId_userId`); 1.23 `mcp-server-reuse.ts` looks up the run owner's assignment; the fork's two MCP
+  postgres specs read with `findFirst`. `lease-signals.postgres.test.ts` (upstream) names slot 0. The fork's
+  `executor-skills-rules-triggers.test.ts` mock gained `steeringMessage.findMany` (#7010 reads steering rows first).
+- **Prompt surface:** 4 tool snapshots regenerated; only upstream's edits (spawn_bot "screen" wording + schema +52 B,
+  inventory description no longer lists exposed tools). Tool counts unchanged (owner chat 71), every fork tool intact.
+- **Migrations (8 upstream, none of ours):** `20270105120000_usage_records_covering_idx`,
+  `20270105120001_drop_usage_records_space_user_created_idx`, `20270105140000_lease_change_signals`,
+  `20270105150000_mcp_oauth`, `20270105160000_computer_own_connection`, `20270105160000_member_mcp_assignments`,
+  `20270105160001_retire_bot_wide_mcp_key`, `20270105160002_mcp_card_history`. On a copy of the live schema +
+  `_prisma_migrations` (374 rows) `migrate deploy` applied exactly these eight (382); a second run had nothing
+  pending; `work_items_retire_inbox_*` triggers intact. Rollback note: `retire_bot_wide_mcp_key` drops
+  `bot_mcp_servers_botId_serverId_key`, which the pre-sync `routes/mcp.ts` upsert needs; before rolling back to
+  `main-1130a/b` run `CREATE UNIQUE INDEX CONCURRENTLY "bot_mcp_servers_botId_serverId_key" ON "bot_mcp_servers"
+  ("botId","serverId")` (proved on the copy).
+- **New upstream env keys** (compose anchors, empty defaults): `OTEL_EXPORTER_OTLP_PROTOCOL`,
+  `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, `BOAT_OAUTH_CLIENT_ID`, `BOAT_OAUTH_CLIENT_SECRET`; opt-in `tailscale` profile
+  (`TAILSCALE_AUTH_KEY`, `TAILSCALE_HOSTNAME=rakazo`, `TAILSCALE_IMAGE`).
+- **Gates, numbers, upstream features:** stack `SYNC-UPSTREAM-1130.md`.
+
 ### 2026-11-28 (b) — upstream `50de80b1f..7364bc727` (78 commits) → `sync/upstream-1128`, image `main-1128b`
 - **Base:** fork `main` `cb7267034` (tag `pre-sync-1128`, image `main-1128a`, live). `git merge upstream/main` =
   `555b31186`. **Decision: merge** (8 content conflicts, all in ledger seams; no upstream release tag in the range;
