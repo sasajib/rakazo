@@ -178,16 +178,20 @@ export async function judgeDecision(
     store.autoDecisionsSince(input.threadId, new Date(now.getTime() - 3_600_000)),
     deps.workBrief ? deps.workBrief().catch(() => undefined) : Promise.resolve(undefined),
   ]);
-  const judged = await judgePendingDecision(
-    {
-      ...input.pending,
-      standing: precedents.standing,
-      earlier: precedents.earlier,
-      ...(workBrief ? { workBrief } : {}),
-    },
-    policy,
-    { ...deps.judge, config },
-  );
+  // Fork (FORK.md 1.64, live 1130f D6): his pick among his brief's directions is certain to be
+  // his; the judge is not asked (it once read the locked brief as covering the pick).
+  const judged: Awaited<ReturnType<typeof judgePendingDecision>> = workBrief?.directionsWaiting
+    ? { answer: "off", ms: 0, calls: 0 }
+    : await judgePendingDecision(
+        {
+          ...input.pending,
+          standing: precedents.standing,
+          earlier: precedents.earlier,
+          ...(workBrief ? { workBrief } : {}),
+        },
+        policy,
+        { ...deps.judge, config },
+      );
   const verdict = resolveDecision({
     judged: judged.answer,
     policy,
@@ -217,6 +221,7 @@ export async function judgeDecision(
     "decision.own_rules": precedents.standing.filter((entry) => entry.own).length,
     "decision.brief_gate": workBrief?.gate,
     "decision.locked_brief": Boolean(workBrief?.lockedBrief),
+    "decision.directions_waiting": workBrief?.directionsWaiting === true,
     "decision.judge_ms": judged.ms,
     "decision.ms": Date.now() - started,
     "run.id": input.runId,

@@ -1418,6 +1418,12 @@ export async function briefContextForDecision(
             },
           }
         : {}),
+      // Fork (FORK.md 1.64, live 1130f D6): his brief's directions wait for HIS pick.
+      ...(locked &&
+      awaitsPick(locked) &&
+      (locked.gate === "owner_brief" || locked.state === "locked_by_owner")
+        ? { directionsWaiting: true }
+        : {}),
     };
   } catch (error) {
     getLogger().warn("brief.decision_context_failed", { error: String(error) });

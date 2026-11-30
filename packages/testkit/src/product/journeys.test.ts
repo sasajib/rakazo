@@ -4631,6 +4631,76 @@ describeJourneys("required product journeys", () => {
       }
     });
 
+    // FORK.md 1.64 (live 1130f D6): on his approved brief the decision judge read the agent's
+    // "which direction?" as covered by the brief and picked one; the agent built the final work.
+    // While his brief's directions wait for his pick, a question of that work is his: no judge.
+    it("46o: his pick among his brief's directions is never decided for him", async () => {
+      const { port } = judgeServer!.address() as AddressInfo;
+      const keys = {
+        BRIEF_GATE_JUDGE_URL: `http://127.0.0.1:${port}/v1`,
+        BRIEF_GATE_JUDGE_MODEL: "fixture",
+        BRIEF_GATE_JUDGE_TIMEOUT_MS: "5000",
+        DIRECTION_CHANGE_JUDGE_TIMEOUT_MS: "5000",
+      };
+      const before = Object.fromEntries(Object.keys(keys).map((key) => [key, process.env[key]]));
+      Object.assign(process.env, keys);
+      try {
+        const { cookie, bot, chat } = await newChief("Owner Pick");
+        await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+        await sendAndWait(app, cookie, bot.id, "zz-large zz-brief the agency logo");
+        const briefOf = async () =>
+          (
+            await prisma.$queryRawUnsafe<
+              Array<{
+                id: string;
+                stage: string;
+                pickedDirection: string | null;
+                directionsMessageId: string | null;
+              }>
+            >(
+              `SELECT "id", "stage", "pickedDirection", "directionsMessageId" FROM "briefs" WHERE "threadId" = $1 ORDER BY "createdAt" DESC LIMIT 1`,
+              chat.id,
+            )
+          )[0];
+        await waitForDatabase(async () => Boolean(await briefOf()));
+        const briefId = (await briefOf())!.id;
+        // His approval: the agent posts the directions for his pick.
+        await rpc(app, cookie, "briefs/decide", { briefId, decision: "approve" });
+        await waitForDatabase(async () => Boolean((await briefOf())?.directionsMessageId));
+        await waitForDatabase(
+          async () =>
+            (await prisma.run.count({
+              where: { botId: bot.id, status: { in: [...ACTIVE_RUN_STATUSES] } },
+            })) === 0,
+        );
+        // The agent asks which to build; the fixture judge would read it as covered by the
+        // locked brief and decide it (as live). It is not asked: the question waits for him.
+        const judgedBefore = workBriefs.length;
+        const { runId } = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+          botId: bot.id,
+          text: "zz-mine zz-approve ask me with tappable choices",
+        });
+        await waitForDatabase(async () => {
+          const run = await prisma.run.findUnique({ where: { id: runId } });
+          return ["waiting_input", "completed", "failed", "cancelled"].includes(run?.status ?? "");
+        });
+        expect(workBriefs.length).toBe(judgedBefore);
+        expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual(
+          [],
+        );
+        expect(await briefOf()).toMatchObject({ stage: "options", pickedDirection: null });
+        expect(await prisma.run.count({ where: { threadId: chat.id, trigger: "follow_up" } })).toBe(
+          0,
+        );
+        await rpc(app, cookie, "threads/stop", { botId: bot.id }).catch(() => undefined);
+      } finally {
+        for (const [key, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    });
+
     // FORK.md 1.60 (live 1130): an owner_need card asks him for a concrete thing; typing it in
     // the card's box was refused ("That answer could not be applied."). His words go on to the
     // agent with the work.

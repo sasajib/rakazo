@@ -1935,6 +1935,65 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
     }
   }, 60_000);
 
+  // FORK.md 1.64 (live 1130f D6): on his approved brief the decision judge picked the design
+  // direction itself ("covered by the brief") and the agent built the final work. The brief's
+  // context now says his directions wait, so the decision rule asks him without a judge.
+  it("live 1130f D6: the decision context says when HIS brief's directions wait for his pick", async () => {
+    const w = await world("Briefs owner pick");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    const owner = { ownerStartedRun: true, config };
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const directions = [
+          { title: "Warm editorial", summary: "Serif, cream" },
+          { title: "Product", summary: "Screens" },
+        ];
+        // His brief: rated his, approved on the card, directions posted.
+        const logo = await w.turn("make me a logo");
+        await briefPromptState(w.deps, logo, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        const draft = await writeBrief(w.deps, logo, { ...BRIEF_ARGS, title: "Logo" }, owner);
+        const id = String(draft.briefId);
+        await applyBriefDecision(w.deps, (await store.get(id))!, "approve", "click");
+        const sketch = await w.turn(briefDecisionMessage((await store.get(id))!, "approve"), {
+          nonce: `brief:${id}:approve:1`,
+        });
+        await briefPromptState(w.deps, sketch, owner);
+        expect(await writeBrief(w.deps, sketch, { id, directions }, owner)).toMatchObject({
+          ok: true,
+        });
+        expect(await briefContextForDecision(w.deps, sketch, config)).toMatchObject({
+          lockedBrief: { key: `brief:${id}`, lockedBy: "owner" },
+          directionsWaiting: true,
+        });
+        // After his pick nothing waits.
+        await pickBriefDirection(w.deps, (await store.get(id))!, {
+          directionId: (await store.get(id))!.directions[0]!.id,
+        });
+        expect(
+          (await briefContextForDecision(w.deps, sketch, config))?.directionsWaiting,
+        ).toBeUndefined();
+
+        // The agent's own brief (medium, no taste): its directions are the agent's to choose.
+        const vendors = await w.turn("compare three vendors");
+        await briefPromptState(w.deps, vendors, { ...owner, gateJudge: judgeOf(MEDIUM) });
+        const self = await writeBrief(
+          w.deps,
+          vendors,
+          { title: "Vendors", goal: "Pick a vendor.", done_when: ["A table"] },
+          owner,
+        );
+        expect((await store.get(String(self.briefId)))!.state).toBe("locked_by_agent");
+        await writeBrief(w.deps, vendors, { id: self.briefId, directions }, owner);
+        const context = await briefContextForDecision(w.deps, vendors, config);
+        expect(context?.lockedBrief?.lockedBy).toBe("agent");
+        expect(context?.directionsWaiting).toBeUndefined();
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 60_000);
+
   // Integration 1129 (part 2): the gate no longer holds the run's first model call.
   // FORK.md 1.57 (live 1129f D20): the agent re-briefed while the direction judge was still
   // thinking; the card is built against the brief as it is when the card is made.

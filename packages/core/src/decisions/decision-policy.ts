@@ -220,6 +220,11 @@ export interface WorkBriefContext {
   gate?: "owner_brief" | "self_brief" | "none" | undefined;
   /** The brief the run works under, when one is locked (by him, or by the agent for its own). */
   lockedBrief?: { key: string; text: string; lockedBy: "owner" | "agent" } | undefined;
+  /**
+   * Fork (FORK.md 1.64, live 1130f D6): that brief is his (the gate rated it `owner_brief`, or he
+   * locked it) and its directions wait for his pick. Picking among them is always his.
+   */
+  directionsWaiting?: boolean | undefined;
 }
 
 /** What is pending, as the judge sees it. Bounded by {@link decisionJudgeInput}. */
@@ -591,6 +596,7 @@ export type DecisionBasis =
   | "flag"
   | "structural"
   | "owner_brief"
+  | "owner_pick"
   | "task_choice"
   | "owner_hold"
   | "unverified_owner_words"
@@ -684,6 +690,8 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
 /**
  * The rule for one pending decision. Deterministic: the model's reading goes in, the Space's
  * policy and the guards decide. In order:
+ *   0. the directions of his brief wait for his pick (`directionsWaiting`, 1.64) -> must_ask, no
+ *      judge needed (basis `owner_pick`);
  *   1. the platform knows the action is the owner's (structural) -> must_ask;
  *   2. no verdict -> must_ask (nothing is known about the action, so nothing is decided for him);
  *   3. any owner fact (money, outward, account, irreversible, only he knows) -> must_ask;
@@ -705,6 +713,24 @@ const ask = (basis: DecisionBasis, partial: Partial<ResolvedDecision> = {}): Res
  */
 export function resolveDecision(input: ResolveDecisionInput): ResolvedDecision {
   const { judged, policy } = input;
+  // Fork (FORK.md 1.64, live 1130f D6): while the directions of HIS brief wait for his pick, any
+  // question of that work is his: certain, so before (and without) the judge, like `picksTask`.
+  // A locked brief never "covers" the pick: the judge once chose the design direction itself.
+  if (input.workBrief?.directionsWaiting)
+    return ask(
+      "owner_pick",
+      typeof judged === "string"
+        ? {}
+        : {
+            class: judged.class,
+            choice: judged.choice,
+            reason: judged.reason,
+            flags: judged.flags,
+            costOfDelay: judged.costOfDelay,
+            blocked: judged.blocked,
+            confidence: judged.confidence,
+          },
+    );
   if (typeof judged === "string") {
     return ask(`judge_${judged}` as DecisionBasis);
   }
