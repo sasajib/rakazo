@@ -306,7 +306,7 @@ export async function judgeFinalReply(
   });
 }
 
-type SameAnswer = Array<{ id: string; same: boolean; confidence: number }>;
+type SameAnswer = Array<{ id: string; same: boolean; confidence: number; subject?: string }>;
 
 async function judgeSame(
   event: string,
@@ -342,13 +342,21 @@ async function judgeSame(
 
 /** Which of the open items one answer would settle together with a new question. */
 export function judgeSameQuestion(
-  fresh: { question: string; options: readonly string[]; askedBy?: string | undefined },
+  fresh: {
+    question: string;
+    options: readonly string[];
+    askedBy?: string | undefined;
+    /** Fork (FORK.md 1.58): the asker's work (its tracked item / brief title). */
+    work?: string | undefined;
+  },
   candidates: ReadonlyArray<{
     id: string;
     question: string;
     options: readonly string[];
     /** Fork (FORK.md 1.54): who asks it (a question about an agent itself is that agent's). */
     askedBy?: string | undefined;
+    /** Fork (FORK.md 1.58): the work each asker of it carries (titles, joined). */
+    work?: string | undefined;
   }>,
   options: DecisionJudgeOptions = {},
 ) {
@@ -360,12 +368,14 @@ export function judgeSameQuestion(
         question: fresh.question.slice(0, 500),
         options: fresh.options.slice(0, 6),
         ...(fresh.askedBy ? { asked_by: fresh.askedBy.slice(0, 80) } : {}),
+        ...(fresh.work ? { work: fresh.work.slice(0, 200) } : {}),
       },
       open: candidates.map((candidate) => ({
         id: candidate.id,
         question: candidate.question.slice(0, 500),
         options: candidate.options.slice(0, 6),
         ...(candidate.askedBy ? { asked_by: candidate.askedBy.slice(0, 80) } : {}),
+        ...(candidate.work ? { work: candidate.work.slice(0, 200) } : {}),
       })),
     },
     candidates,

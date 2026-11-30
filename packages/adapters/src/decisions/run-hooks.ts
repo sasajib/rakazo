@@ -38,7 +38,7 @@ import { briefAwaitingOwnerIn, workItemIdOfRun } from "../work-ledger/links.js";
 import { decisionsConfig } from "./config.js";
 import { DECIDED_NONCE_PREFIX, startPlatformContinuation } from "./continuation.js";
 import { decidePending } from "./decide.js";
-import { retireInboxItem, trackInboxCard, waitingCardsOf } from "./inbox.js";
+import { retireAskerPart, trackInboxCard, waitingCardsOf } from "./inbox.js";
 import { judgeFinalReply } from "./judge.js";
 import { createDecisionStore } from "./store.js";
 
@@ -376,8 +376,12 @@ export async function settleFinalReply(
       for (const id of answer.settled) {
         const item = open.find((candidate) => candidate.id === id);
         if (!item) continue;
-        await retireInboxItem(inboxDeps(ctx), {
+        // Fork (FORK.md 1.58, live 1129g D24): this agent's reply settles its own part only;
+        // another agent asking on the same item still waits on him.
+        await retireAskerPart(inboxDeps(ctx), {
           item,
+          botId: ctx.bot.id,
+          threadId: run.threadId,
           reason: "The agent's later reply shows this is settled.",
           basis: "settled_in_reply",
         }).catch((error) => getLogger().error("inbox.settled_retire", error));

@@ -16,11 +16,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sameQuestionMerges } from "@rakazo/core";
 import { decisionsConfig } from "../config.js";
 import { judgeSameQuestion } from "../judge.js";
 
-type Pair = { q: string; opts?: string[]; same: boolean; cls: string; by?: string };
-type EvalCase = { new: { q: string; opts?: string[]; by?: string }; open: Pair[]; note?: string };
+type Pair = { q: string; opts?: string[]; same: boolean; cls: string; by?: string; work?: string };
+type EvalCase = {
+  new: { q: string; opts?: string[]; by?: string; work?: string };
+  open: Pair[];
+  note?: string;
+};
 type Row = {
   index: number;
   cls: string;
@@ -81,9 +86,15 @@ const rows = (
       question: pair.q,
       options: pair.opts ?? [],
       askedBy: pair.by,
+      work: pair.work,
     }));
     const judged = await judgeSameQuestion(
-      { question: item.new.q, options: item.new.opts ?? [], askedBy: item.new.by },
+      {
+        question: item.new.q,
+        options: item.new.opts ?? [],
+        askedBy: item.new.by,
+        work: item.new.work,
+      },
       candidates,
       { config },
     );
@@ -94,7 +105,10 @@ const rows = (
         typeof judged.answer === "string"
           ? undefined
           : judged.answer.find((answer) => answer.id === `q${at + 1}`);
-      const merged = Boolean(entry?.same && entry.confidence >= config.inboxDedupeMinConfidence);
+      // As inbox.ts (FORK.md 1.58): across agents a merge needs the shared subject named. An
+      // asker not given counts as another agent (the strict reading).
+      const crossAgent = !(pair.by && item.new.by && pair.by === item.new.by);
+      const merged = sameQuestionMerges(entry, config.inboxDedupeMinConfidence, crossAgent);
       process.stdout.write(merged === pair.same ? "." : pair.same ? "x" : "!");
       return {
         index,

@@ -897,6 +897,176 @@
         }
       ],
       "note": "1.54 (live N2): who asks"
+    },
+    {
+      "new": {
+        "q": "May I start building the landing page index.html now?",
+        "by": "Agent A",
+        "work": "Ashgrove Wick candles: logo and landing page"
+      },
+      "open": [
+        {
+          "q": "May I start building the landing page index.html now?",
+          "by": "Agent B",
+          "work": "Tallow & Leaf soaps: logo and landing page",
+          "same": false,
+          "cls": "same_words_other_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "The logo is done. Shall I go on to the website?",
+        "by": "Designer",
+        "work": "Quillon Kites brand: logo and site"
+      },
+      "open": [
+        {
+          "q": "Logo finished - should I continue with the website now?",
+          "by": "Web Developer",
+          "work": "Fernwick Soaps one-page website",
+          "same": false,
+          "cls": "same_words_other_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "What budget should I plan for the ads?",
+        "by": "Marketer",
+        "work": "Crumbhaven bakery launch"
+      },
+      "open": [
+        {
+          "q": "How much should we spend on ads?",
+          "by": "Assistant",
+          "work": "Emberly Lane shop launch",
+          "same": false,
+          "cls": "same_words_other_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "Do you approve the brief so I can start?",
+        "by": "Agent Q",
+        "work": "Brief: Quillon children's toy company site"
+      },
+      "open": [
+        {
+          "q": "Can you approve the brief so I can begin?",
+          "by": "Agent C",
+          "work": "Brief: Crumbhaven four-page bakery site",
+          "same": false,
+          "cls": "same_words_other_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "Should I buy safwastudio.com or safwa.studio for the launch?",
+        "by": "Web Developer",
+        "work": "Safwa Studio website launch"
+      },
+      "open": [
+        {
+          "q": "Which domain do we register for the Safwa Studio site: safwastudio.com or safwa.studio?",
+          "by": "SEO Specialist",
+          "work": "Safwa Studio website launch",
+          "same": true,
+          "cls": "same_other_agent_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "Is the AEO clinics blog post OK to go live?",
+        "by": "Editor",
+        "work": "Blog post: AEO for clinics"
+      },
+      "open": [
+        {
+          "q": "Can I publish the AEO for clinics post now?",
+          "by": "Writer",
+          "work": "Blog post: AEO for clinics",
+          "same": true,
+          "cls": "same_other_agent_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "Warm or cool colours for the Safwa rebrand?",
+        "by": "Web Developer",
+        "work": "Safwa Studio rebrand"
+      },
+      "open": [
+        {
+          "q": "Which colour palette do you prefer for the Safwa Studio rebrand, warm or cool?",
+          "by": "Designer",
+          "work": "Safwa Studio rebrand",
+          "same": true,
+          "cls": "same_other_agent_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "Should the Crumbhaven menu be bilingual (English and Bangla)?",
+        "by": "Copywriter",
+        "work": "Crumbhaven menu page"
+      },
+      "open": [
+        {
+          "q": "Do you want the menu page in English and Bangla?",
+          "by": "Web Developer",
+          "work": "Crumbhaven menu page",
+          "same": true,
+          "cls": "same_other_agent_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "Can I send Bright Dental's invoice today?",
+        "by": "Client Ops",
+        "work": "Bright Dental monthly invoice"
+      },
+      "open": [
+        {
+          "q": "Should I send the invoice to Bright Dental today?",
+          "by": "Client Ops",
+          "work": "Bright Dental monthly invoice",
+          "same": true,
+          "cls": "same_agent_repeat"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
+    },
+    {
+      "new": {
+        "q": "Shall I publish the fixes to the live site now?",
+        "by": "Agent K",
+        "work": "Emberly Lane landing page"
+      },
+      "open": [
+        {
+          "q": "Can I push the website fixes live now?",
+          "by": "Umar",
+          "work": "Website fixes and publishing",
+          "same": false,
+          "cls": "same_words_other_work"
+        }
+      ],
+      "note": "1.58 (live 1129g D24): each asker's work"
     }
   ]
 }

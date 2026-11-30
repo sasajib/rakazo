@@ -17,7 +17,12 @@ import { updateWork } from "../work-ledger/service.js";
 import { runWorkLedgerPass } from "../work-ledger/stall-watch.js";
 import { ingestOwnerAttention } from "./attention.js";
 import { decisionsConfig } from "./config.js";
-import { refreshInboxItem, retireCardsOfOwnerEndedWork } from "./inbox.js";
+import {
+  refreshInboxItem,
+  retireAskerPart,
+  retireCardsOfOwnerEndedWork,
+  trackInboxCard,
+} from "./inbox.js";
 import type { RecheckDeps } from "./recheck.js";
 import { filedOnJudgeTimeout, recheckSpaceInbox } from "./recheck.js";
 import type { InboxItemRow } from "./store.js";
@@ -1112,5 +1117,220 @@ describePostgres("inbox items follow their work and are re-read (PostgreSQL, 1.5
     const before = asked.length;
     await system(() => recheckSpaceInbox(deps, { spaceId: w.spaceId, apply: true, all: true }));
     expect(asked.length).toBe(before);
+  });
+});
+
+/**
+ * Fork (FORK.md 1.58, live 1129g D24): two agents asked the same words about different brands'
+ * pages; dedupe merged them and one agent's reply retired the card for both.
+ */
+describePostgres("one card per subject, one asker's part settled alone (PostgreSQL, 1.58)", () => {
+  let prisma: PrismaClient;
+  let db: ReturnType<typeof createDb>;
+  const owners: string[] = [];
+  beforeAll(() => {
+    db = createDb(process.env.DATABASE_URL!);
+    prisma = db.prisma;
+  });
+  afterAll(async () => {
+    if (!db) return;
+    await system(async () => {
+      await prisma.organization.deleteMany({ where: { id: { in: owners } } });
+      await prisma.user.deleteMany({ where: { id: { in: owners } } });
+    });
+    await db.prisma.$disconnect();
+    await db.pool.end();
+  });
+
+  const env = { DECISION_JUDGE_URL: "http://judge.test/v1", DECISION_JUDGE_MODEL: "fixture" };
+  const judgeConfig = { ...decisionsConfig(env), inboxDedupe: true, inboxRetire: true };
+  const vector = Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0));
+  let answer: () => unknown = () => ({ same: [] });
+  const judged: string[] = [];
+  const deps = () => ({
+    prisma,
+    events: { answerRunInput: async () => true, notify: async () => undefined },
+    jobs: { enqueue: async () => undefined },
+    embedder: { embed: async () => vector },
+    config: judgeConfig,
+    judge: {
+      env,
+      fetchImpl: (async (_url: string, init: { body: string }) => {
+        judged.push(init.body);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{ message: { content: JSON.stringify(answer()) }, finish_reason: "stop" }],
+          }),
+        };
+      }) as never,
+    },
+  });
+
+  async function space() {
+    const id = randomUUID();
+    owners.push(id);
+    return system(async () => {
+      await prisma.user.create({
+        data: { id, name: "Owner", email: `${id}@example.test`, emailVerified: true },
+      });
+      await prisma.organization.create({
+        data: { id, name: "W", slug: id, createdAt: new Date() },
+      });
+      await prisma.space.create({ data: { id, organizationId: id, name: "W", isDefault: true } });
+      const agent = async (name: string) => {
+        const bot = await prisma.bot.create({
+          data: { spaceId: id, userId: id, name, color: "test-color" },
+        });
+        const thread = await prisma.thread.create({
+          data: { spaceId: id, userId: id, botId: bot.id },
+        });
+        return { botId: bot.id, threadId: thread.id };
+      };
+      return { spaceId: id, userId: id, a: await agent("Agent A"), b: await agent("Agent B") };
+    });
+  }
+  const brief = (
+    w: { spaceId: string; userId: string },
+    who: { botId: string; threadId: string },
+    title: string,
+  ) =>
+    system(async () => {
+      const briefId = randomUUID();
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "briefs" ("id","spaceId","botId","userId","threadId","title","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,$6,now(),now())`,
+        briefId,
+        w.spaceId,
+        who.botId,
+        w.userId,
+        who.threadId,
+        title,
+      );
+      return briefId;
+    });
+  const ask = (
+    w: { spaceId: string; userId: string },
+    who: { botId: string; threadId: string },
+    workItemId?: string,
+  ) =>
+    system(() =>
+      trackInboxCard(deps(), {
+        spaceId: w.spaceId,
+        userId: w.userId,
+        botId: who.botId,
+        threadId: who.threadId,
+        messageId: randomUUID(),
+        workItemId,
+        card: {
+          kind: "prose",
+          blockKind: "prose",
+          question: "May I start building the landing page index.html now?",
+          options: [],
+          ownerOnly: false,
+        },
+      }),
+    );
+
+  it("live D24: different briefs or work items never merge; across agents the judge must name the subject", async () => {
+    const w = await space();
+    // Different briefs (two brands): never one item, even with a judge that says \"same\".
+    await brief(w, w.a, "Ashgrove Wick landing page");
+    await brief(w, w.b, "Tallow & Leaf landing page");
+    const first = await ask(w, w.b);
+    answer = () => ({
+      same: [{ id: first.item.id, same: true, subject: "the page", confidence: 0.99 }],
+    });
+    const before = judged.length;
+    const second = await ask(w, w.a);
+    expect(second.outcome).toBe("created");
+    expect(second.item.id).not.toBe(first.item.id);
+    // The guard runs before the judge: it was never asked about the other brand's question.
+    expect(judged.length).toBe(before);
+
+    // Different work items, no brief: the same.
+    const v = await space();
+    const workA = await system(() =>
+      prisma.workItem.create({
+        data: {
+          spaceId: v.spaceId,
+          userId: v.userId,
+          threadId: v.a.threadId,
+          ownerBotId: v.a.botId,
+          title: "Ashgrove page",
+        },
+      }),
+    );
+    const workB = await system(() =>
+      prisma.workItem.create({
+        data: {
+          spaceId: v.spaceId,
+          userId: v.userId,
+          threadId: v.b.threadId,
+          ownerBotId: v.b.botId,
+          title: "Tallow page",
+        },
+      }),
+    );
+    const one = await ask(v, v.b, workB.id);
+    answer = () => ({
+      same: [{ id: one.item.id, same: true, subject: "the page", confidence: 0.99 }],
+    });
+    expect((await ask(v, v.a, workA.id)).outcome).toBe("created");
+
+    // No work known: the judge sees the words; \"same\" across agents with no subject named is
+    // two items, with a subject named it is one, and the judge got each asker's work.
+    const u = await space();
+    const base = await ask(u, u.b);
+    answer = () => ({ same: [{ id: base.item.id, same: true, confidence: 0.99 }] });
+    expect((await ask(u, u.a)).outcome).toBe("created");
+    answer = () => ({
+      same: [{ id: base.item.id, same: true, subject: "the shared studio site", confidence: 0.99 }],
+    });
+    const merged = await ask(u, u.a);
+    expect(merged.outcome).toBe("merged");
+    expect(merged.item.id).toBe(base.item.id);
+
+    // One asker's reply settles its own part only: the card stays for the other.
+    const part = await system(() =>
+      retireAskerPart(deps(), {
+        item: merged.item,
+        botId: u.a.botId,
+        threadId: u.a.threadId,
+        reason: "settled",
+        basis: "settled_in_reply",
+      }),
+    );
+    expect(part.state).toBe("open");
+    expect(part.askers.map((entry) => [entry.botId, entry.state]).sort()).toEqual(
+      [
+        [u.a.botId, "retired"],
+        [u.b.botId, "waiting"],
+      ].sort(),
+    );
+    // The last asker's part retires the item.
+    const last = await system(() =>
+      retireAskerPart(deps(), {
+        item: part,
+        botId: u.b.botId,
+        threadId: u.b.threadId,
+        reason: "settled",
+        basis: "settled_in_reply",
+      }),
+    );
+    expect(last.state).toBe("retired");
+  });
+
+  it("live D24: the judge is shown each asker's work", async () => {
+    const w = await space();
+    await brief(w, w.a, "Ashgrove Wick landing page");
+    const first = await ask(w, w.b);
+    answer = () => ({ same: [] });
+    await ask(w, w.a);
+    const body = JSON.parse(judged.at(-1) ?? "{}") as { messages: Array<{ content: string }> };
+    const content = body.messages.at(-1)?.content ?? "";
+    expect(content).toContain("Ashgrove Wick landing page");
+    expect(first.outcome).toBe("created");
   });
 });

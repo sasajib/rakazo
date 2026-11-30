@@ -22,6 +22,7 @@ import {
   inboxCompareText,
   inboxItemPushesNow,
   matchingOption,
+  sameQuestionMerges,
 } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
@@ -149,6 +150,92 @@ async function agentNames(
   return new Map(rows.map((row) => [row.id, row.name]));
 }
 
+/** Fork (FORK.md 1.58): what one asker's question is about: its work item and its brief. */
+export interface AskerWork {
+  workItemId?: string | undefined;
+  briefId?: string | undefined;
+  /** For the dedupe judge: the work item's and the brief's titles. */
+  title?: string | undefined;
+}
+
+const askerKey = (asker: { botId: string; threadId: string; workItemId?: string | undefined }) =>
+  `${asker.botId}|${asker.threadId}|${asker.workItemId ?? ""}`;
+
+/**
+ * Fork (FORK.md 1.58, live 1129g D24): each asker's work, read in two queries: the work item it
+ * carried (title, brief), else the chat's current brief by that agent. A failed read is no work
+ * (the judge then reads the words alone).
+ */
+export async function askerWorkOf(
+  prisma: PrismaClient,
+  spaceId: string,
+  askers: ReadonlyArray<{ botId: string; threadId: string; workItemId?: string | undefined }>,
+): Promise<Map<string, AskerWork>> {
+  const out = new Map<string, AskerWork>();
+  const itemIds = [
+    ...new Set(askers.flatMap((asker) => (asker.workItemId ? [asker.workItemId] : []))),
+  ];
+  const threadIds = [...new Set(askers.map((asker) => asker.threadId).filter(Boolean))];
+  const items = itemIds.length
+    ? await prisma
+        .$queryRawUnsafe<Array<{ id: string; title: string; briefId: string | null }>>(
+          `SELECT "id", "title", "briefId" FROM "work_items" WHERE "spaceId" = $1 AND "id" = ANY($2::text[])`,
+          spaceId,
+          itemIds,
+        )
+        .catch(() => [])
+    : [];
+  const briefs = threadIds.length
+    ? await prisma
+        .$queryRawUnsafe<Array<{ id: string; title: string; threadId: string; botId: string }>>(
+          `SELECT DISTINCT ON ("threadId", "botId") "id", "title", "threadId", "botId" FROM "briefs"
+            WHERE "spaceId" = $1 AND "threadId" = ANY($2::text[]) AND "state" <> 'superseded'
+            ORDER BY "threadId", "botId", "updatedAt" DESC`,
+          spaceId,
+          threadIds,
+        )
+        .catch(() => [])
+    : [];
+  const briefTitles = new Map<string, string>();
+  const ofItemBriefs = [...new Set(items.flatMap((row) => (row.briefId ? [row.briefId] : [])))];
+  if (ofItemBriefs.length) {
+    const rows = await prisma
+      .$queryRawUnsafe<Array<{ id: string; title: string }>>(
+        `SELECT "id", "title" FROM "briefs" WHERE "spaceId" = $1 AND "id" = ANY($2::text[])`,
+        spaceId,
+        ofItemBriefs,
+      )
+      .catch(() => []);
+    for (const row of rows) briefTitles.set(row.id, row.title);
+  }
+  for (const asker of askers) {
+    const item = asker.workItemId ? items.find((row) => row.id === asker.workItemId) : undefined;
+    const brief = briefs.find(
+      (row) => row.threadId === asker.threadId && row.botId === asker.botId,
+    );
+    const briefId = item?.briefId ?? brief?.id;
+    const briefTitle = item?.briefId ? briefTitles.get(item.briefId) : brief?.title;
+    const titles = [...new Set([item?.title, briefTitle].filter((text): text is string => !!text))];
+    out.set(askerKey(asker), {
+      ...(asker.workItemId ? { workItemId: asker.workItemId } : {}),
+      ...(briefId ? { briefId } : {}),
+      ...(titles.length ? { title: titles.join(" / ") } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Fork (FORK.md 1.58, live 1129g D24): a deterministic guard before the judge. Two askers whose
+ * questions belong to different work items, or to different briefs, never share one item: one
+ * answer cannot be his decision for two pieces of work.
+ */
+export function differentWork(a: AskerWork | undefined, b: AskerWork | undefined): boolean {
+  if (!a || !b) return false;
+  if (a.workItemId && b.workItemId && a.workItemId !== b.workItemId) return true;
+  return Boolean(a.briefId && b.briefId && a.briefId !== b.briefId);
+}
+
 /**
  * Put a waiting card (or a prose ask) into the inbox: known already, merged into the open item
  * that asks the same thing, or a new item.
@@ -163,9 +250,11 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
     refId: card.refId,
   });
   if (known) return { item: known, outcome: "known" };
+  const askerWorkItemId = input.workItemId ?? card.workItemId ?? undefined;
   const asker: InboxAsker = {
     botId: input.botId,
     threadId: input.threadId,
+    ...(askerWorkItemId ? { workItemId: askerWorkItemId } : {}),
     ...(input.runId ? { runId: input.runId } : {}),
     ...(input.messageId ? { messageId: input.messageId } : {}),
     ...(card.refId ? { refId: card.refId } : {}),
@@ -182,7 +271,7 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
   // a plan or a learned skill is its own thing), and a secret card only with a secret card.
   const mergeable = card.kind === "ask" || card.kind === "prose" || card.blockKind === "secret";
   if (config.inboxDedupe && mergeable) {
-    const candidates = (
+    const shortlist = (
       await store.nearestOpenItems(input.spaceId, embedding, {
         limit: 4,
         minSimilarity: config.inboxDedupeMinSimilarity,
@@ -192,6 +281,48 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
         ? candidate.blockKind === "secret"
         : candidate.kind === "ask" || candidate.kind === "prose",
     );
+    // Fork (FORK.md 1.58, live 1129g D24): each asker's work. Different work items or briefs
+    // never merge; the judge sees the work and must name the shared subject across agents.
+    const askerOf = (candidate: InboxItemRow) =>
+      candidate.askers
+        .filter((entry) => entry.state === "waiting")
+        .map((entry) => ({
+          botId: entry.botId,
+          threadId: entry.threadId,
+          workItemId:
+            entry.workItemId ??
+            (candidate.askers[0] === entry ? (candidate.workItemId ?? undefined) : undefined),
+        }));
+    const works = shortlist.length
+      ? await askerWorkOf(deps.prisma, input.spaceId, [
+          { botId: input.botId, threadId: input.threadId, workItemId: askerWorkItemId },
+          ...shortlist.flatMap(askerOf),
+        ])
+      : new Map<string, AskerWork>();
+    const mine = works.get(
+      askerKey({ botId: input.botId, threadId: input.threadId, workItemId: askerWorkItemId }),
+    );
+    const candidates = shortlist.filter((candidate) => {
+      const apart = askerOf(candidate).some((entry) =>
+        differentWork(mine, works.get(askerKey(entry))),
+      );
+      if (apart)
+        itemLog(deps, "inbox.merge_refused", {
+          "inbox.item_id": candidate.id,
+          "inbox.basis": "different_work",
+          "bot.id": input.botId,
+        });
+      return !apart;
+    });
+    const workOf = (candidate: InboxItemRow) =>
+      [
+        ...new Set(
+          askerOf(candidate).flatMap((entry) => {
+            const title = works.get(askerKey(entry))?.title;
+            return title ? [title] : [];
+          }),
+        ),
+      ].join("; ") || undefined;
     if (candidates.length) {
       // Fork (FORK.md 1.54): the judge is told who asks (a question about an agent itself is
       // that agent's own, however alike the words).
@@ -204,6 +335,7 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
           question: card.question,
           options: card.options.map((option) => option.label),
           askedBy: names.get(input.botId),
+          work: mine?.title,
         },
         candidates.map((candidate) => ({
           id: candidate.id,
@@ -218,14 +350,21 @@ export async function trackInboxCard(deps: InboxDeps, input: TrackInput): Promis
                 }),
               ),
             ].join(", ") || undefined,
+          work: workOf(candidate),
         })),
         { ...deps.judge, config },
       );
+      const crossAgent = (id: string) =>
+        candidates
+          .find((candidate) => candidate.id === id)
+          ?.askers.some((entry) => entry.botId !== input.botId) ?? false;
       const same =
         typeof judged.answer === "string"
           ? undefined
           : judged.answer
-              .filter((entry) => entry.same && entry.confidence >= config.inboxDedupeMinConfidence)
+              .filter((entry) =>
+                sameQuestionMerges(entry, config.inboxDedupeMinConfidence, crossAgent(entry.id)),
+              )
               .sort((a, b) => b.confidence - a.confidence)[0];
       const target = same ? candidates.find((candidate) => candidate.id === same.id) : undefined;
       if (target) {
@@ -766,6 +905,73 @@ export async function retireInboxItem(
     "inbox.askers": item.askers.length,
   });
   return retired;
+}
+
+/**
+ * Fork (FORK.md 1.58, live 1129g D24): one agent's own part of an item is settled (its later
+ * reply shows it no longer needs him). Only that agent's askers in that chat are retired (their
+ * cards say so, a run of theirs still waiting is told); the item stays open for every other
+ * asker still waiting. When nobody else waits, the whole item retires as before.
+ */
+export async function retireAskerPart(
+  deps: InboxDeps,
+  input: {
+    item: InboxItemRow;
+    botId: string;
+    threadId: string;
+    reason: string;
+    basis: "settled_in_reply";
+  },
+): Promise<InboxItemRow> {
+  const { item, reason } = input;
+  const own = (asker: InboxAsker) =>
+    asker.botId === input.botId && asker.threadId === input.threadId;
+  const othersWait = item.askers.some((asker) => asker.state === "waiting" && !own(asker));
+  if (!othersWait) return retireInboxItem(deps, { item, reason, basis: input.basis });
+  const store = createDecisionStore(deps.prisma);
+  const askers: InboxAsker[] = [];
+  for (const asker of item.askers) {
+    if (!own(asker) || asker.state !== "waiting") {
+      askers.push(asker);
+      continue;
+    }
+    if (asker.messageId && (item.kind === "ask" || item.blockKind === "secret")) {
+      const state = await cardState(deps.prisma, item.spaceId, item, asker).catch(() => undefined);
+      if (state?.state === "waiting") {
+        if (state.runWaiting && asker.runId) {
+          const resumed = await deps.events
+            .answerRunInput({
+              spaceId: item.spaceId,
+              threadId: asker.threadId,
+              runId: asker.runId,
+              messageId: asker.messageId,
+              answeredByUserId: item.userId,
+              ...(item.blockKind === "secret"
+                ? { answer: "", dismiss: true }
+                : { answer: `No longer needed: ${reason}` }),
+            })
+            .catch(() => false);
+          if (resumed) await wakeRun(deps.jobs, asker.runId);
+        }
+        await markAskCardRetired(deps, {
+          spaceId: item.spaceId,
+          threadId: asker.threadId,
+          messageId: asker.messageId,
+          reason,
+        }).catch((error) => getLogger().error("inbox.card_retire_failed", error));
+      }
+    }
+    askers.push({ ...asker, state: "retired" });
+  }
+  const after = (await store.updateItem(item.spaceId, item.id, { askers }, "open")) ?? item;
+  getLogger().info("inbox.asker_retired", {
+    "inbox.item_id": item.id,
+    "inbox.kind": item.kind,
+    "inbox.basis": input.basis,
+    "inbox.askers": item.askers.length,
+    "inbox.waiting": askers.filter((asker) => asker.state === "waiting").length,
+  });
+  return after;
 }
 
 /**

@@ -68,6 +68,8 @@ export interface InboxAsker {
   refId?: string | undefined;
   /** The row an answer acts on, for the attention kinds (a brief, a change, a work item). */
   targetId?: string | undefined;
+  /** Fork (FORK.md 1.58): the tracked work item the asking run carried, when it had one. */
+  workItemId?: string | undefined;
   state: "waiting" | "answered" | "retired";
   askedAt: string;
 }
@@ -236,16 +238,38 @@ export const INBOX_SAME_QUESTION_INSTRUCTIONS = [
   "itself (what it is for, its role, its own setup, access, schedule or name) is about THAT agent:",
   "the same words from two different agents are two different questions. Only a question about",
   "shared work, where one answer is the same decision for both, is the same across agents.",
+  "Each question may also name the work it belongs to (work: the asker's tracked task or brief).",
+  "Questions about different work (another brand, client, product, site, page or brief) are",
+  'different questions however alike the words: "May I start building the page now?" for one',
+  "brand's page and for another brand's page are two questions. A question with no work named is",
+  "judged by its own words.",
+  "For every open question you say is the same, name in subject the ONE thing both are about (the",
+  "brand, site, file, account or decision both questions settle, in a few words). If the two are",
+  "asked by different agents and you cannot name one shared subject, say false.",
   "When unsure, say false: a duplicate question costs him a tap, a wrong merge hides a question.",
   "",
   "Answer with ONE JSON object and nothing else:",
-  '{"same":[{"id":"...","same":true,"confidence":0.0}]}',
+  '{"same":[{"id":"...","same":true,"subject":"...","confidence":0.0}]}',
 ].join("\n");
+
+/**
+ * Fork (FORK.md 1.58, live 1129g D24): whether one judged pair merges. Across agents a merge
+ * also needs the shared subject named by the judge (the same words about two brands' pages are
+ * two questions); no subject = two items, the safe side.
+ */
+export function sameQuestionMerges(
+  entry: { same: boolean; confidence: number; subject?: string | undefined } | undefined,
+  minConfidence: number,
+  crossAgent: boolean,
+): boolean {
+  if (!entry?.same || entry.confidence < minConfidence) return false;
+  return !crossAgent || Boolean(entry.subject?.trim());
+}
 
 export function parseSameQuestionAnswer(
   raw: unknown,
   knownIds: readonly string[],
-): Array<{ id: string; same: boolean; confidence: number }> | undefined {
+): Array<{ id: string; same: boolean; confidence: number; subject?: string }> | undefined {
   if (typeof raw !== "string") return undefined;
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
@@ -258,11 +282,14 @@ export function parseSameQuestionAnswer(
       const id = String(record?.id ?? "");
       if (!knownIds.includes(id)) return [];
       const confidence = Number(record?.confidence);
+      const subject =
+        typeof record?.subject === "string" ? record.subject.trim().slice(0, 120) : "";
       return [
         {
           id,
           same: record?.same === true,
           confidence: Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)) : 0,
+          ...(subject ? { subject } : {}),
         },
       ];
     });
