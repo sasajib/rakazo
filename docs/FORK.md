@@ -3851,6 +3851,22 @@ Tell him: stale web tabs keep the old bundle until reloaded.
 
 ## 4. Sync log
 
+### 2026-11-30 (g) — upstream `327ce9ba6..f2cebf3bf` (9 commits, 40 files) + FORK 1.64 → `fix/rule-scope-2-1130`, tag `main-1130g-src` (no image yet)
+- **Base:** fork `main` `f3d3f9999` (tag `main-1130f-src`, FORK 1.63; live image `main-1130f`). FORK 1.64 (live 1130f
+  D1-D6) first, then `git merge upstream/main` = `f8f3cc617`. **No content conflict.**
+- **Auto-merged, checked:** `apps/web/src/components/messages/ArtifactFileCard{,.test}.tsx` (fork 1.47 file card +
+  upstream #7229 inline-video thumbnails: web tests pass); `apps/api/src/routes/bots.ts` + `contracts/bots-rpc.ts`
+  (#5479: the vault `remove` procedures now return `removed`, which `forgetBotSecret` already gave; no fork hunk
+  there, tsc clean); `pnpm-lock.yaml` (chat-ui math typesetting deps, #6677). No prompt or tool text from
+  upstream (the 4 tool snapshot changes are 1.64's brief_write).
+- **Upstream added:** LaTeX equations typeset in web/desktop chat (#6677); Google/Apple sign-in to an existing account
+  on a mailbox they host (#7225); a Vault deletion is logged only when something was removed (#5479); provider
+  sign-in shown as connected with Disconnect (#7234); inline video thumbnails (#7229); retries for interface
+  language sync (#7227) and mobile transcript reads (#7228); iOS momentum scroll (#7236); desktop release test
+  paths (#7213).
+- **Migrations:** none (upstream or fork). **New env keys:** none.
+- **Gates, numbers:** stack `WORKER-SC2-rule-scope-1130.md`.
+
 ### 2026-11-30 (f) — upstream `4c4715bfe..327ce9ba6` (16 commits, 89 files) + FORK 1.63 → `sync/upstream-1130b`, tag `main-1130f-src` (no image yet)
 - **Base:** fork `main` `0e38c5e8f` (tag `main-1130e-src`, FORK 1.62; live image `main-1130c`). `git merge
   upstream/main` = `fcfa70436`. **Decision: merge** (4 content conflicts, all in ledger seams of 1.33 and 1.46).
