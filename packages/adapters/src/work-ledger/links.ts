@@ -539,6 +539,12 @@ export interface OwnerAttentionInput {
    * decision is nothing to bring back to him.
    */
   includeParkedByOwner?: boolean | undefined;
+  /**
+   * Fork (FORK.md 1.57, live D18): also the workstreams the cap parked. Off by default: parking
+   * to stay under the cap is bookkeeping (the Work page shows it), not something waiting on him,
+   * so it files no inbox card and no digest entry by itself.
+   */
+  includeCapParked?: boolean | undefined;
   limit?: number | undefined;
 }
 
@@ -578,17 +584,19 @@ export async function ownerAttentionItems(
       orderBy: [{ lastProgressAt: "desc" }, { id: "asc" }],
       take: limit,
     }),
-    db.workstream.findMany({
-      where: {
-        spaceId: input.spaceId,
-        ...mine,
-        state: "parked",
-        // Parked from the Work page carries no reason or his own; the cap's parking names itself.
-        ...(input.includeParkedByOwner ? {} : { stateReason: { startsWith: "parked when " } }),
-      },
-      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-      take: limit,
-    }),
+    input.includeCapParked || input.includeParkedByOwner
+      ? db.workstream.findMany({
+          where: {
+            spaceId: input.spaceId,
+            ...mine,
+            state: "parked",
+            // Parked from the Work page carries no reason or his own; the cap's parking names itself.
+            ...(input.includeParkedByOwner ? {} : { stateReason: { startsWith: "parked when " } }),
+          },
+          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          take: limit,
+        })
+      : Promise.resolve([]),
     db
       .$queryRawUnsafe<BriefLinkRow[]>(
         `SELECT ${BRIEF_LINK_COLUMNS} FROM "briefs" b

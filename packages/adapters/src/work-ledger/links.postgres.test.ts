@@ -496,10 +496,14 @@ describePostgres("work ledger links under PostgreSQL (integration 1129)", () => 
           stateReason: "parked by him",
           stalledAt: new Date(),
         });
+        // Live 1129f D18 (FORK.md 1.57): what the cap parked waits on nobody unless asked for.
         const items = await ownerAttentionItems(w.db.prisma, w.actor);
-        expect(items.map((entry) => entry.key).sort()).toEqual(
-          [`parked_workstream:${stream.id}`, `stalled_work:${stalled.id}`].sort(),
-        );
+        expect(items.map((entry) => entry.key)).toEqual([`stalled_work:${stalled.id}`]);
+        expect(
+          (await ownerAttentionItems(w.db.prisma, { ...w.actor, includeCapParked: true }))
+            .map((entry) => entry.key)
+            .sort(),
+        ).toEqual([`parked_workstream:${stream.id}`, `stalled_work:${stalled.id}`].sort());
         expect(items.find((entry) => entry.kind === "stalled_work")).toMatchObject({
           refId: stalled.id,
           title: "Add llms.txt",
@@ -538,7 +542,7 @@ describePostgres("work ledger links under PostgreSQL (integration 1129)", () => 
         ),
       );
       expect(seen).toHaveLength(1);
-      expect([...seen[0]!].sort()).toEqual(["parked_workstream", "stalled_work"]);
+      expect([...seen[0]!].sort()).toEqual(["stalled_work"]);
     } finally {
       await w.cleanup();
     }

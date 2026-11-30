@@ -357,6 +357,9 @@ export async function attachWorkstream(
       where: {
         spaceId: item.spaceId,
         userId: item.userId,
+        // Fork (FORK.md 1.57, live D18): the cap counts per agent, so a new agent's topics never
+        // park another agent's (the stalest of the SAME agent goes first).
+        ownerBotId: item.ownerBotId,
         state: "now",
         title: { not: GENERAL_WORKSTREAM_TITLE },
       },

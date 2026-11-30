@@ -13,6 +13,7 @@ import {
   recordWorkFromMessage,
   resetParkNotices,
 } from "./ledger.js";
+import { ownerAttentionItems } from "./links.js";
 import {
   backfillWork,
   listWork,
@@ -830,6 +831,53 @@ describePostgres("work ledger (PostgreSQL)", () => {
       "one more article please",
       capped(task("One more article", { workstream: "W1", workstreamConfidence: 0.95 })),
     );
+  });
+
+  // FORK.md 1.57 (live 1129f D18): a new agent's topics park none of another agent's topics, and
+  // parking to stay under the cap files no inbox card and no digest entry by itself.
+  it("live D18: the cap counts per agent; parking is bookkeeping, not something waiting on him", async () => {
+    const w = await world();
+    const capped = (answer: WorkIntakeAnswer) => deps(answer, "off", { nowCap: 2 });
+    resetParkNotices();
+    for (const name of ["Website fixes", "Sales outreach"])
+      await give(
+        w,
+        `work on ${name}`,
+        capped(task(name, { workstreamTitle: name, workstreamConfidence: 0.9 })),
+      );
+    await system(() =>
+      prisma.workstream.updateMany({
+        where: { spaceId: w.spaceId },
+        data: { lastProgressAt: new Date(Date.now() - 86_400_000) },
+      }),
+    );
+    // A second agent of the same owner starts three topics of its own.
+    const other = await system(async () => {
+      const bot = await prisma.bot.create({
+        data: { spaceId: w.spaceId, userId: w.userId, name: "New one", color: "test-color" },
+      });
+      const thread = await prisma.thread.create({
+        data: { spaceId: w.spaceId, userId: w.userId, botId: bot.id },
+      });
+      return { ...w, botId: bot.id, threadId: thread.id };
+    });
+    for (const name of ["Bakery brand", "Soap brand", "Kite brand"])
+      await give(
+        other,
+        `design the ${name}`,
+        capped(task(name, { workstreamTitle: name, workstreamConfidence: 0.9 })),
+      );
+    const streams = await system(() =>
+      prisma.workstream.findMany({ where: { spaceId: w.spaceId } }),
+    );
+    const firstAgent = streams.filter((stream) => stream.ownerBotId === w.botId);
+    expect(firstAgent.map((stream) => stream.state)).toEqual(["now", "now"]);
+    const secondAgent = streams.filter((stream) => stream.ownerBotId === other.botId);
+    expect(secondAgent.filter((stream) => stream.state === "now")).toHaveLength(2);
+    expect(secondAgent.filter((stream) => stream.state === "parked")).toHaveLength(1);
+    // The parking is on the Work page; nothing about it waits on him.
+    const attention = await system(() => ownerAttentionItems(prisma, { spaceId: w.spaceId }));
+    expect(attention.filter((entry) => entry.kind === "parked_workstream")).toEqual([]);
   });
 
   it("a helper's part is noted on the item it works for, and its end is progress", async () => {
