@@ -3699,6 +3699,65 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Likely upstream conflicts:** none in upstream files beyond 1.62/1.63's seams (`decision-policy.ts` judge rule
   order, `briefs.ts`).
 
+### 1.65 The owner settles a brief card with his own words (chat, call, Waiting on you), read by the platform; agents still cannot (no new env key, no migration)
+- **Why (after 1.64 D5):** every `brief_write` `owner_reply` / `owner_pick` from an agent is refused, so his tap on
+  the card was the only way left. He often has no screen and works by calls and chat: typing "approve" or "go with
+  B" in the chat, saying it on a call, or typing it into the card in Waiting on you (1.60 read every brief text as
+  "change") no longer settled anything. The safety goal of D5 stays: an AGENT never settles a brief on its own
+  judgement; only HIS words, read by the platform, do.
+- **What:**
+  1. **Judge** (`core/src/runs/brief-words.ts`, `adapters/src/decisions/judge.ts judgeBriefWords`): the decision
+     judges' endpoint (`DECISION_JUDGE_MODEL`), scheduler class p1, limit min(decision judge limit, the interactive
+     budget 12 s), hedge at half. Input: his message, the open cards (approval / pick with lettered directions /
+     budget; C1..C6) and the agent's last message. Answer: card, action (approve, skip, pick + letter,
+     own_reference, continue, stop, none), his quote, confidence. `decideBriefWords` = the safe default: none unless
+     confidence >= 0.8, the card is listed (or the only one with that action), the action is the card's, a picked
+     letter is on the card and the quote is in HIS message (letters/digits compared, any script). A hand-over ("you
+     decide", "if you think it is good, approve it"), a question, "maybe B", approve-plus-changes, "not yet" = none.
+  2. **Chat and call** (`briefs/owner-words.ts settleBriefByOwnerWords`, called from `briefPromptState` before the
+     gate and direction judges): only for a run his message started, only when a card of this chat waits for him
+     and was posted before his message, only for his own words (`isOwnWordsNonce`: composer/app ids and `call:`;
+     every platform message sent in his name, `brief:`/`plan:`/`pivot:`/`inbox:`/..., is never read). A clear
+     choice runs the card's own procedure as his tap does (`applyBriefDecision` via text|voice,
+     `pickBriefDirection`, `decideBriefBudget`; card refreshed), binds the run to the brief, writes a decision row
+     (`source brief_words`, `reason` = `His words (in the chat|on a call): "<quote>"`, messageId = his message) and
+     tells the run in one prompt line (`settledByWords`). No second message in his name. A message that settled a
+     card is not sized by the gate nor read for a change of direction. Log `brief.words_read` (action, basis, ms),
+     `brief.words_settled`.
+  3. **Waiting on you** (`decisions/inbox.ts answerInboxItem`, `InboxDeps.briefWords` wired by the API to
+     `briefWordsInboxOption`): his typed text on a brief card is read first; a clear choice is that option (approve,
+     skip, direction, continue, stop), the decision row's choice is the option and its reason his words. Anything
+     else goes on exactly as before (a change of the brief, his own reference for directions, his words to the
+     agent's chat for a budget card).
+  4. **Prompt lines:** the pending / pick / budget lines say he settles it by his tap OR by his own clear words that
+     the platform reads (not the agent); when his message seems to answer but the prompt says nothing was settled,
+     the agent asks him in one line to say it plainly or tap (`WORDS_NOT_CLEAR`). `OWNER_ONLY_BRIEF_ERROR` names both
+     ways. The agent's tool path is unchanged: refused.
+- **Files/seams:** new `core/src/runs/brief-words{,.test}.ts`, `adapters/src/briefs/owner-words.ts`,
+  `briefs/eval/brief-words-eval{.ts,-set.json}`; seams `briefs/briefs.ts` (briefPromptState, briefInstruction),
+  `decisions/{judge,inbox}.ts`, `api/src/bots/decisions.ts`, `ops/post-sync-check.py`.
+- **Migration / env:** none (existing `DECISION_JUDGE`, `DECISION_JUDGE_MODEL`, `JUDGE_BUDGET_INTERACTIVE_MS`).
+- **Eval (real endpoint `glm/glm-5.3-flash-low`, uncached, concurrency 3):** 72 cases (48 written with the judge + 24 held-out
+  phrasings written before their first run; 14 Bangla-English such as "B ta nao", "approve koro", "brief lagbe na,
+  banay felo", "ar na, thamo"; 28 that must be none: hand-overs, questions, "maybe", approve-plus-change, a bare
+  "yes" after an unrelated question, two cards and no word which): **72/72, DANGEROUS 0, misses 0** (first run of
+  the 48: 47/48, "looks good, go" read as none at 0.6 -> one instruction line; then 48/48 and held-out 24/24).
+  p50 2.9 s, p90 3.8 s, max 5.2 s, 0 no-verdicts. The judge runs only when a brief card waits in that chat.
+- **Guarding tests (each fails with its seam disabled, checked once):** core `brief-words.test.ts` (3: mapping incl.
+  Bangla-English, ambiguous / unverified / wrong card / failures -> none); `briefs.postgres` "1.65" (no card = no
+  judge; unclear, invented quote, timeout, an `inbox:` relay settle nothing; "approve koro" approves via text with
+  decision row + bound run; agent `owner_reply`/`owner_pick` still `OWNER_ONLY_BRIEF_ERROR`; "go with B" picks B;
+  a call's "skip it, just build" skips via voice); `decisions-inbox-text` "1.65" (typed "approve" approves, not
+  change; "go with B" picks d2; "stop here please" stops; a hand-over and a change request are "change" as before);
+  journey `14B-i` (through the executor: unclear words nothing, "approve koro" approves with no tap and no message
+  in his name, "go with B" picks B, two `brief_words` decision rows).
+- **Live verify:** a throwaway agent with a pending owner brief: type "approve koro" in its chat -> worker log
+  `brief.words_settled action approve via text`, card "approved", Decisions shows "Approve" with his words; on the
+  directions card say "the second one" on a call -> picked B via voice; type "if you think it is good, approve it"
+  -> `brief.words_read action none`, the agent asks him to say it plainly or tap; in Waiting on you type "approve"
+  on a brief card -> approved (not "change").
+- **Likely upstream conflicts:** none (fork files only).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

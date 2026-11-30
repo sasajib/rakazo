@@ -332,7 +332,12 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # owner-only brief actions are his taps only; his pick of his brief's directions is his
             ("withMessageRule(", 2), ("decideScopeOnce(", 2), ("direction.removal_only", 1),
             ("direction.out_of_scope", 1), ("sendLateScopeLine(", 1), ("takeBackPivot(", 1),
-            ("brief.owner_only_refused", 1), ("directionsWaiting", 3), ("\"owner_pick\"", 1)]
+            ("brief.owner_only_refused", 1), ("directionsWaiting", 3), ("\"owner_pick\"", 1),
+            # brief words (1.65): the platform (never the agent) reads his own words (chat, call,
+            # Waiting on you) against an open brief card; only a clear choice settles it
+            ("settleBriefByOwnerWords(", 2), ("briefWordsInboxOption", 3), ("judgeBriefWords(", 2),
+            ("decideBriefWords(", 3), ("isOwnWordsNonce(", 1), ("brief.words_settled", 1),
+            ("WORDS_NOT_CLEAR", 1)]
 results = []
 
 
