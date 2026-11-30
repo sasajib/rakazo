@@ -13,7 +13,9 @@ import { decidedForOwnerText, resolveDecision } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { nearestEntries } from "../memory/standing-embeddings.js";
+import type { StandingEntry } from "../memory/standing-orders.js";
 import { parseStandingOrders } from "../memory/standing-orders.js";
+import { cosine } from "../skill-autoload/match.js";
 import type { DecisionsConfig } from "./config.js";
 import { decisionsConfig } from "./config.js";
 import { embedForInbox } from "./inbox.js";
@@ -30,6 +32,11 @@ export interface DecideDeps {
   prisma: PrismaClient;
   /** The Space's STANDING.md, or "" when it cannot be read. */
   readStanding?: (() => Promise<string>) | undefined;
+  /**
+   * Fork (FORK.md 1.63): one agent's OWN STANDING.md (1.62 "Yours only"), or "". Read for the
+   * asking agent only, so his rules for one agent never reach another agent's decisions.
+   */
+  readAgentStanding?: ((botId: string) => Promise<string>) | undefined;
   embedder?: Parameters<typeof embedForInbox>[0]["embedder"];
   judge?: DecisionJudgeOptions | undefined;
   config?: DecisionsConfig | undefined;
@@ -59,13 +66,45 @@ export type DecideOutcome =
   | { action: "ask"; verdict: ResolvedDecision }
   | { action: "decided"; verdict: ResolvedDecision; decision: DecisionRow; text: string };
 
+/** Fork (FORK.md 1.63): how many of the agent's own rules the judge is shown at most. */
+export const OWN_STANDING_LIMIT = 4;
+/** Own rules embedded to rank them when there are more than the limit (newest first). */
+const OWN_STANDING_RANKED = 12;
+
+/**
+ * Fork (FORK.md 1.63): the asking agent's own rules for this question. An agent's own list is
+ * short, so all of it is offered; only a longer one is narrowed, by meaning (the question's
+ * vector against each rule's), else to the newest. Nothing is read without a bot id.
+ */
+async function ownStandingFor(
+  deps: DecideDeps,
+  botId: string | undefined,
+  vector: number[] | undefined,
+): Promise<StandingEntry[]> {
+  if (!botId || !deps.readAgentStanding) return [];
+  const entries = parseStandingOrders(await deps.readAgentStanding(botId).catch(() => ""));
+  if (entries.length <= OWN_STANDING_LIMIT) return entries;
+  const newest = entries.slice(-OWN_STANDING_RANKED).reverse();
+  if (!vector) return newest.slice(0, OWN_STANDING_LIMIT);
+  const scored = await Promise.all(
+    newest.map(async (entry) => {
+      const own = await embedForInbox(deps, entry.text);
+      return { entry, score: own && own.length === vector.length ? cosine(vector, own) : -1 };
+    }),
+  );
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, OWN_STANDING_LIMIT)
+    .map((row) => row.entry);
+}
+
 /** Standing decisions and earlier decisions that may cover a question: a handful, by meaning. */
 export async function relevantPrecedents(
   deps: DecideDeps,
-  input: { spaceId: string; question: string },
+  input: { spaceId: string; question: string; botId?: string | undefined },
 ): Promise<{
   vector: number[] | undefined;
-  standing: Array<{ key: string; text: string }>;
+  standing: Array<{ key: string; text: string; own?: boolean }>;
   earlier: Array<{ id: string; question: string; choice: string; by: string; reversed: boolean }>;
 }> {
   const vector = await embedForInbox(deps, input.question);
@@ -91,9 +130,13 @@ export async function relevantPrecedents(
     if (picked.size >= 8) break;
     if (entry.key.startsWith(DECISION_RIGHTS_KEY_PREFIX)) picked.set(entry.key, entry.text);
   }
+  const own = await ownStandingFor(deps, input.botId, vector);
   return {
     vector,
-    standing: [...picked].map(([key, text]) => ({ key, text })),
+    standing: [
+      ...own.map((entry) => ({ key: entry.key, text: entry.text, own: true })),
+      ...[...picked].map(([key, text]) => ({ key, text })),
+    ],
     earlier: earlier.map((row) => ({
       id: row.id,
       question: row.question,
@@ -127,7 +170,11 @@ export async function judgeDecision(
   const now = deps.now?.() ?? new Date();
   const [policy, precedents, recent, workBrief] = await Promise.all([
     store.policy(input.spaceId),
-    relevantPrecedents(deps, { spaceId: input.spaceId, question: input.pending.question }),
+    relevantPrecedents(deps, {
+      spaceId: input.spaceId,
+      question: input.pending.question,
+      botId: input.botId,
+    }),
     store.autoDecisionsSince(input.threadId, new Date(now.getTime() - 3_600_000)),
     deps.workBrief ? deps.workBrief().catch(() => undefined) : Promise.resolve(undefined),
   ]);
@@ -167,6 +214,7 @@ export async function judgeDecision(
     "decision.decided": verdict.decided,
     "decision.confidence": verdict.confidence,
     "decision.precedents": precedents.standing.length + precedents.earlier.length,
+    "decision.own_rules": precedents.standing.filter((entry) => entry.own).length,
     "decision.brief_gate": workBrief?.gate,
     "decision.locked_brief": Boolean(workBrief?.lockedBrief),
     "decision.judge_ms": judged.ms,

@@ -124,6 +124,8 @@ export * from "./meetings/calendar/calendar-notifications.js";
 export * from "./meetings/calendar/calendar-service.js";
 export * from "./meetings/meeting-provider.js";
 export * from "./meetings/meeting-service.js";
+// Fork (FORK.md 1.63): an agent's own standing orders, for the API's inbox re-check.
+export { readAgentStanding } from "./memory/agent-standing.js";
 export { purgeClearedConversationMemory } from "./memory/conversation-memory-cleanup.js";
 export { readAgentMemory } from "./memory/memory-context.js";
 export { AGENT_MEMORY_MAX_BYTES, buildAgentMemoryPrompt } from "./memory/memory-context.prompt.js";

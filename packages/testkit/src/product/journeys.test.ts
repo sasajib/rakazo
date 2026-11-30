@@ -4078,7 +4078,13 @@ describeJourneys("required product journeys", () => {
           }
           if (input.pending) workBriefs.push(input.work_brief);
           const approves = input.pending?.task?.includes("zz-approve") ?? false;
-          const mine = input.pending?.task?.includes("zz-mine") ?? false;
+          // 46n (FORK.md 1.63): a rule of his for this agent alone that says to ask him first.
+          const ownRule = (
+            input as { standing_decisions?: Array<{ text: string; for?: string }> }
+          ).standing_decisions?.some(
+            (entry) => entry.for === "this agent only" && entry.text.includes("Never pay"),
+          );
+          const mine = (input.pending?.task?.includes("zz-mine") ?? false) && !ownRule;
           const request = (input as { request?: string }).request ?? "";
           // 46f: a reading that takes longer than the notification may wait, and one that says
           // "only an acknowledgement" (no push) in time.
@@ -4099,12 +4105,12 @@ describeJourneys("required product journeys", () => {
                 }
               : input.pending
                 ? {
-                    class: approves ? "scope" : mine ? "technical" : "outward",
+                    class: approves ? "scope" : mine ? "technical" : ownRule ? "money" : "outward",
                     approves_work: approves,
                     substantial: approves,
                     flags: {
-                      money: false,
-                      outward: !mine,
+                      money: Boolean(ownRule),
+                      outward: !mine && !ownRule,
                       account: false,
                       irreversible: false,
                       owner_fact: false,
@@ -4772,6 +4778,69 @@ describeJourneys("required product journeys", () => {
         if (before === undefined) delete process.env.REPLY_JUDGE_PUSH_WAIT_MS;
         else process.env.REPLY_JUDGE_PUSH_WAIT_MS = before;
       }
+    });
+
+    // Fork (FORK.md 1.63): his rule for ONE agent (its own STANDING.md, 1.62) reaches that agent's
+    // decision judge, marked as his rule for this agent, and no other agent's.
+    it("46n: an agent-only rule makes that agent's money question his, with the Space list empty; another agent is unaffected", async () => {
+      const { cookie, bot } = await newChief("Own Rule");
+      const other = await rpc<Bot>(app, cookie, "bots/create", {
+        name: "Writer",
+        title: "",
+        description: "",
+        instructions: "",
+        notifyOnFinish: false,
+      });
+      const standingDoc = (botId: string | null) =>
+        prisma.memoryDocument.findFirst({
+          where: {
+            path: "STANDING.md",
+            botId,
+            spaceId: bot.spaceId,
+            scope: botId ? "bot" : "user",
+          },
+        });
+      // The scope judge gets no readable answer here: the rule stays this agent's (safe default).
+      await sendAndWait(
+        app,
+        cookie,
+        bot.id,
+        "From now on never pay for tools without me. zz-standing no-paid-tools: Never pay for tools without asking me.",
+      );
+      expect((await standingDoc(bot.id))?.content).toContain("[rule no-paid-tools]");
+      expect((await standingDoc(null))?.content ?? "").not.toContain("no-paid-tools");
+      expect(await standingDoc(other.id)).toBeNull();
+
+      // Chief: the judge reads his rule for Chief, so the money question waits for him.
+      const asked = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: bot.id,
+        text: "zz-mine zz-paidtool finish the icon set",
+      });
+      await waitFor(app, cookie, bot.id, (snap) => snap.run?.status === "waiting_input");
+      let open: Item[] = [];
+      await waitForDatabase(async () => {
+        open = await items(cookie);
+        return open.length === 1;
+      });
+      expect(open[0]).toMatchObject({ kind: "ask", rule: "must_ask", state: "open" });
+      expect(open[0]!.askers).toEqual([
+        expect.objectContaining({ botId: bot.id, runId: asked.runId }),
+      ]);
+      expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual(
+        [],
+      );
+
+      // Writer, same question: none of Chief's rules reach it, so it is the agent's own call.
+      const decided = await rpc<{ runId: string }>(app, cookie, "threads/send", {
+        botId: other.id,
+        text: "zz-mine zz-paidtool finish the icon set",
+      });
+      expect((await finished(decided.runId)).status).toBe("completed");
+      expect(await rpc<Decided[]>(app, cookie, "decisions/list", { filter: "for_you" })).toEqual([
+        expect.objectContaining({ decidedBy: "agent", runId: decided.runId }),
+      ]);
+      expect(await items(cookie)).toHaveLength(1);
+      await rpc(app, cookie, "threads/stop", { botId: bot.id }).catch(() => undefined);
     });
 
     // Fork (FORK.md 1.53): a run nobody watches (a routine) whose decision judge gives no verdict

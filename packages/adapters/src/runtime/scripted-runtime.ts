@@ -699,6 +699,22 @@ code-b
       },
     ];
   }
+  // Fork (FORK.md 1.63 journeys): a question that would spend money on a tool.
+  if (lower.includes("zz-paidtool")) {
+    if (/\nAnswer:/.test(prompt)) return [{ assistant: "thanks. done.", complete: true }];
+    return [
+      {
+        assistant: "pick one to continue.",
+        ask: {
+          text: "Pay $9 for the Pro plan of the icon tool to finish the set?",
+          actions: [
+            { id: "choice-1", label: "Buy the Pro plan" },
+            { id: "choice-2", label: "Use the free icons" },
+          ],
+        },
+      },
+    ];
+  }
   const hasChoices =
     lower.includes("tappable choices") ||
     lower.includes("choice buttons") ||

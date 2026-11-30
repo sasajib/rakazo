@@ -15,6 +15,7 @@ import { compareInboxItems } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { readAgentStanding } from "../memory/agent-standing.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { notifyRun } from "../runs/lifecycle/run-notifications.js";
 import type { DecisionsConfig } from "./config.js";
@@ -303,18 +304,21 @@ export function createOwnerInboxReconciler(deps: OwnerInboxReconcilerDeps): () =
     // Fork (FORK.md 1.54): open items read again against what happened after them. Started, not
     // awaited: it waits for free judge slots and must never hold this pass back.
     const memory = deps.memory;
+    const recheckContext = (space: { spaceId: string; userId: string }) => ({
+      operationId: "inbox.recheck",
+      traceId: space.spaceId,
+      spaceId: space.spaceId,
+      userId: space.userId,
+      signal: new AbortController().signal,
+    });
     startInboxRecheckSweep(
       inbox,
       [...spaces.values()],
+      memory ? (space) => () => readStandingOrders(memory, recheckContext(space)) : undefined,
+      // Fork (FORK.md 1.63): the asking agent's own rules (1.62) for its own items.
       memory
-        ? (space) => () =>
-            readStandingOrders(memory, {
-              operationId: "inbox.recheck",
-              traceId: space.spaceId,
-              spaceId: space.spaceId,
-              userId: space.userId,
-              signal: new AbortController().signal,
-            })
+        ? (space) => async (botId) =>
+            (await readAgentStanding(memory as never, recheckContext(space), botId)).content
         : undefined,
     );
     for (const space of spaces.values()) {

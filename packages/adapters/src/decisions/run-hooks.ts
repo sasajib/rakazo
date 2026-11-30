@@ -27,6 +27,7 @@ import {
 } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { briefContextForDecision } from "../briefs/briefs.js";
+import { readAgentStanding } from "../memory/agent-standing.js";
 import { isUnattendedRun } from "../memory/notice-ledger.js";
 import { STANDING_ORDERS_PATH } from "../memory/standing-orders.js";
 import { isStrategicInitiativeRun } from "../routines/strategic-initiative.js";
@@ -77,6 +78,12 @@ const personStarted = (ctx: RunContext): boolean => {
 const readStandingOf = (ctx: RunContext) => async () =>
   (await ctx.deps.memory.read({ scope: "user", path: STANDING_ORDERS_PATH }, ctx.context))
     .documents[0]?.content ?? "";
+
+/** Fork (FORK.md 1.63): the asking agent's own rules (1.62), for its own decisions only. */
+const readAgentStandingOf = (ctx: RunContext) => async (botId: string) =>
+  botId === ctx.bot.id
+    ? (await readAgentStanding(ctx.deps.memory as never, ctx.context, botId)).content
+    : "";
 
 /** Integration 1129: the brief gate's verdict and the locked brief of the work this run does. */
 const workBriefOf = (ctx: RunContext) => () =>
@@ -231,7 +238,12 @@ export async function decideAskForOwner(
     return undefined;
   try {
     const outcome = await decidePending(
-      { prisma: ctx.deps.prisma, readStanding: readStandingOf(ctx), workBrief: workBriefOf(ctx) },
+      {
+        prisma: ctx.deps.prisma,
+        readStanding: readStandingOf(ctx),
+        readAgentStanding: readAgentStandingOf(ctx),
+        workBrief: workBriefOf(ctx),
+      },
       {
         spaceId: run.spaceId,
         userId: run.userId,
@@ -437,6 +449,7 @@ export async function settleFinalReply(
                 {
                   prisma: ctx.deps.prisma,
                   readStanding: readStandingOf(ctx),
+                  readAgentStanding: readAgentStandingOf(ctx),
                   workBrief: workBriefOf(ctx),
                 },
                 {

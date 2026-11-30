@@ -14,6 +14,7 @@ import {
   ingestOwnerAttention,
   judgeStandingReview,
   ownerAttentionItems,
+  readAgentStanding,
   readStandingEntries,
   readStandingOrders,
   recheckSpaceInbox,
@@ -607,6 +608,15 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
             ...inboxDeps,
             readStanding: () =>
               readStandingOrders(deps.memory, adapterContext(actor, "inbox.recheck")),
+            // Fork (FORK.md 1.63): the asking agent's own rules (1.62), for its own items.
+            readAgentStanding: async (botId: string) =>
+              (
+                await readAgentStanding(
+                  deps.memory as never,
+                  adapterContext(actor, "inbox.recheck"),
+                  botId,
+                )
+              ).content,
           },
           {
             spaceId: actor.spaceId,

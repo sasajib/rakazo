@@ -243,8 +243,12 @@ export interface PendingDecision {
   ownerMessages?: readonly string[] | undefined;
   /** The asking agent, by role or name. */
   agent?: string | undefined;
-  /** Standing decisions and earlier answers that may cover it, already selected by similarity. */
-  standing?: ReadonlyArray<{ key: string; text: string }> | undefined;
+  /**
+   * Standing decisions and earlier answers that may cover it, already selected by similarity.
+   * Fork (FORK.md 1.63): `own` marks one of the owner's rules for THIS agent alone (its own
+   * STANDING.md, 1.62); it is shown to the judge as such.
+   */
+  standing?: ReadonlyArray<{ key: string; text: string; own?: boolean | undefined }> | undefined;
   /** What the platform knows about the work the question belongs to (the brief gate, FORK 1.49). */
   workBrief?: WorkBriefContext | undefined;
   /** Earlier decisions on similar questions (and whether the owner reversed them). */
@@ -281,6 +285,8 @@ export const DECISION_JUDGE_INPUT_CAPS = {
   ownerMessages: 4,
   ownerMessage: 300,
   standing: 6,
+  /** Fork (FORK.md 1.63): the asking agent's own rules, beside (not instead of) the Space's. */
+  ownStanding: 4,
   standingText: 320,
   earlier: 5,
 } as const;
@@ -358,9 +364,15 @@ export function decisionJudgeInput(pending: PendingDecision, policy: DecisionPol
       : {}),
     ...(pending.standing?.length
       ? {
-          standing_decisions: pending.standing
-            .slice(0, caps.standing)
-            .map((entry) => ({ key: entry.key, text: clip(entry.text, caps.standingText) })),
+          standing_decisions: [
+            ...pending.standing.filter((entry) => entry.own).slice(0, caps.ownStanding),
+            ...pending.standing.filter((entry) => !entry.own).slice(0, caps.standing),
+          ].map((entry) => ({
+            key: entry.key,
+            text: clip(entry.text, caps.standingText),
+            // Fork (FORK.md 1.63): his rule for this agent alone; no extra instruction needed.
+            ...(entry.own ? { for: "this agent only" } : {}),
+          })),
         }
       : {}),
     ...(pending.earlier?.length

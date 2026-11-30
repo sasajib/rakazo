@@ -91,6 +91,8 @@ export interface RecheckDeps extends InboxDeps {
   /** Tests: whether the judge scheduler has a free p2 slot now. */
   slotFree?: (() => boolean) | undefined;
   readStanding?: DecideDeps["readStanding"];
+  /** Fork (FORK.md 1.63): the asking agent's own rules; read for the item's run's agent only. */
+  readAgentStanding?: DecideDeps["readAgentStanding"];
 }
 
 /** The decision bases that mean the judge was asked and gave no verdict (not `judge_off`). */
@@ -233,6 +235,7 @@ async function reask(
   const decideDeps: DecideDeps = {
     prisma: deps.prisma,
     readStanding: deps.readStanding,
+    readAgentStanding: deps.readAgentStanding,
     config,
     judge: { ...deps.judge, config, priority: "p2" },
   };
@@ -601,6 +604,11 @@ export function startInboxRecheckSweep(
   deps: RecheckDeps,
   spaces: ReadonlyArray<{ spaceId: string; userId: string }>,
   standingFor?: (space: { spaceId: string; userId: string }) => () => Promise<string>,
+  /** Fork (FORK.md 1.63): one agent's own rules in that Space (1.62). */
+  agentStandingFor?: (space: {
+    spaceId: string;
+    userId: string;
+  }) => (botId: string) => Promise<string>,
 ): void {
   const config = deps.config ?? decisionsConfig();
   if (!config.inbox || config.inboxRecheck === false || sweeping) return;
@@ -608,8 +616,9 @@ export function startInboxRecheckSweep(
     for (const space of spaces) {
       if (!(deps.slotFree ?? (() => judgeP2SlotFree()))()) break;
       const readStanding = standingFor?.(space) ?? deps.readStanding;
+      const readAgentStanding = agentStandingFor?.(space) ?? deps.readAgentStanding;
       await recheckSpaceInbox(
-        { ...deps, readStanding },
+        { ...deps, readStanding, readAgentStanding },
         { spaceId: space.spaceId, apply: true },
       ).catch((error) =>
         getLogger().warn("inbox.recheck_failed", {
