@@ -5332,6 +5332,7 @@ describeJourneys("required product journeys", () => {
             open_work?: Array<{ key: string }>;
             rule?: unknown;
             owner_words?: string;
+            owner_message?: string;
           } = {};
           try {
             input = JSON.parse(sent.messages.at(-1)!.content);
@@ -5340,7 +5341,21 @@ describeJourneys("required product journeys", () => {
           }
           let answer: Record<string, unknown>;
           let slowGate = false;
-          if (input.rule !== undefined) {
+          if (input.owner_message !== undefined) {
+            // Fork (FORK.md 1.65): the brief-words judge (14B-i): his words against the cards.
+            const said = input.owner_message;
+            answer = said.includes("approve koro")
+              ? { card: "C1", action: "approve", quote: "approve koro", confidence: 0.95 }
+              : said.includes("go with B")
+                ? {
+                    card: "C1",
+                    action: "pick",
+                    direction: "B",
+                    quote: "go with B",
+                    confidence: 0.95,
+                  }
+                : { card: null, action: "none", quote: "", confidence: 0.9 };
+          } else if (input.rule !== undefined) {
             // Fork (FORK.md 1.64): the rule-scope judge (14B-d, 14B-h).
             answer = (input.owner_words ?? "").includes("zz-agent-only")
               ? { scope: "agent", agents: [], confidence: 0.92 }
@@ -5967,6 +5982,70 @@ describeJourneys("required product journeys", () => {
           where: { path: "STANDING.md", botId: other.bot.id, scope: "bot" },
         }),
       ).toBeNull();
+    });
+
+    // Fork (FORK.md 1.65): with no screen he settles the brief in his own words. The platform
+    // reads them (the fixture is the brief-words judge), never the agent: his "approve koro"
+    // approves, his unclear words settle nothing, his "go with B" picks B; each is in the
+    // decision log with his words.
+    it("14B-i: his own chat words approve the brief and pick a direction; unclear words do not", async () => {
+      const { cookie, bot, chat } = await newChief("Brief Words");
+      await rpc(app, cookie, "plans/setMode", { botId: bot.id, mode: "never" });
+      await sendAndWait(app, cookie, bot.id, "zz-large design the agency website zz-brief");
+      await idle([bot.id]);
+      const card = (await blocksOf<BriefCardBlock>(chat.id, "brief")).at(-1)!;
+      expect(card).toMatchObject({ view: "brief", status: "pending", briefState: "draft" });
+      const brief = () =>
+        rpc<{ state: string; stage: string; pickedDirection?: string | null }>(
+          app,
+          cookie,
+          "briefs/get",
+          { briefId: card.briefId },
+        );
+      const wordsRows = () =>
+        prisma.$queryRawUnsafe<Array<{ choice: string; reason: string }>>(
+          `SELECT "choice", "reason" FROM "decisions" WHERE "botId" = $1 AND "source" = 'brief_words' ORDER BY "createdAt"`,
+          bot.id,
+        );
+      await withScopeJudge(async () => {
+        // Unclear: nothing settled, the card still waits.
+        await sendAndWait(app, cookie, bot.id, "hmm, I will read it tonight");
+        await idle([bot.id]);
+        expect(await brief()).toMatchObject({ state: "draft" });
+        // His own words approve it, as his tap would: no tap, no second message in his name.
+        await sendAndWait(app, cookie, bot.id, "approve koro");
+        await idle([bot.id]);
+        expect(await brief()).toMatchObject({ state: "locked_by_owner", stage: "options" });
+        expect(
+          (await blocksOf<BriefCardBlock>(chat.id, "brief")).find((b) => b.view === "brief"),
+        ).toMatchObject({ status: "approved" });
+        expect(await wordsRows()).toEqual([
+          { choice: "Approve", reason: 'His words (in the chat): "approve koro"' },
+        ]);
+        expect(
+          await prisma.message.count({
+            where: { threadId: chat.id, role: "user", clientNonce: { startsWith: "brief:" } },
+          }),
+        ).toBe(0);
+      });
+      // The agent posts its directions (the scripted agent does so on this text).
+      await sendAndWait(app, cookie, bot.id, `Approved the brief "Fixture brief". Go ahead.`);
+      await waitForDatabase(async () =>
+        (await blocksOf<BriefCardBlock>(chat.id, "brief")).some((b) => b.view === "directions"),
+      );
+      await idle([bot.id]);
+      await withScopeJudge(async () => {
+        await sendAndWait(app, cookie, bot.id, "go with B");
+        await idle([bot.id]);
+      });
+      expect(await brief()).toMatchObject({ stage: "production", pickedDirection: "d2" });
+      expect(
+        (await blocksOf<BriefCardBlock>(chat.id, "brief")).find((b) => b.view === "directions"),
+      ).toMatchObject({ status: "picked", pickedDirection: "d2" });
+      expect((await wordsRows()).at(-1)).toEqual({
+        choice: "B: Product",
+        reason: 'His words (in the chat): "go with B"',
+      });
     });
   });
 

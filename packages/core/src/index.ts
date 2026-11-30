@@ -156,6 +156,7 @@ export * from "./runs/action-approval.js";
 export * from "./runs/activity-sections.js";
 export * from "./runs/agent-concurrency.js";
 export * from "./runs/brief-gate.js";
+export * from "./runs/brief-words.js";
 export * from "./runs/chat-queue.js";
 export * from "./runs/judge-budget.js";
 export * from "./runs/message-routing.js";

@@ -14,6 +14,8 @@
  */
 
 import type {
+  BriefWordsAnswer,
+  BriefWordsCard,
   DecisionJudgeAnswer,
   DecisionJudgeFailure,
   DecisionPolicy,
@@ -23,11 +25,15 @@ import type {
   ReplyJudgeInput,
 } from "@rakazo/core";
 import {
+  BRIEF_WORDS_JUDGE_INSTRUCTIONS,
+  briefWordsJudgeInput,
   DECISION_JUDGE_BRIEF,
   DECISION_JUDGE_INSTRUCTIONS,
   decisionJudgeInput,
   INBOX_SAME_QUESTION_INSTRUCTIONS,
   INBOX_SETTLED_INSTRUCTIONS,
+  judgeBudgetMs,
+  parseBriefWordsAnswer,
   parseDecisionJudgeAnswer,
   parseReplyJudgeAnswer,
   parseSameQuestionAnswer,
@@ -479,6 +485,44 @@ export async function judgeRuleScope(
       "standing.scope": answer.scope,
       "standing.scope_agents": answer.agents.length,
       "standing.scope_confidence": answer.confidence,
+    }),
+    options,
+    config,
+  });
+}
+
+/**
+ * Fork (FORK.md 1.65): which action of an open brief card the owner's OWN words choose, if any.
+ * Read by the platform (never by the agent) before his message's run starts, or when he types an
+ * answer into the card in Waiting on you. He waits for the reply: the interactive class, p1. Every
+ * failure is no action (`decideBriefWords`): his words stay a normal message.
+ */
+export async function judgeBriefWords(
+  input: { message: string; cards: readonly BriefWordsCard[]; agentLast?: string | undefined },
+  options: DecisionJudgeOptions = {},
+): Promise<{ answer: BriefWordsAnswer | Failure; ms: number; model?: string }> {
+  const config = options.config ?? decisionsConfig(options.env);
+  const env = options.env ?? process.env;
+  const timeoutMs = Math.min(
+    config.judgeTimeoutMs,
+    judgeBudgetMs("interactive", undefined, env, { min: 1_000, max: 30_000 }),
+  );
+  return ask({
+    event: "brief.words_judge",
+    name: "brief_words",
+    priority: "p1",
+    queueWaitMs: 10_000,
+    enabled: config.judge && input.cards.length > 0 && input.message.trim().length > 0,
+    instructions: `${BRIEF_WORDS_JUDGE_INSTRUCTIONS}${DECISION_JUDGE_BRIEF}`,
+    content: briefWordsJudgeInput(input),
+    timeoutMs,
+    hedgeMs: Math.min(config.judgeHedgeMs, Math.floor(timeoutMs / 2)),
+    maxTokens: 1_200,
+    parse: parseBriefWordsAnswer,
+    describe: (answer) => ({
+      "brief.words_action": answer.action,
+      "brief.words_confidence": answer.confidence,
+      "brief.cards": input.cards.length,
     }),
     options,
     config,

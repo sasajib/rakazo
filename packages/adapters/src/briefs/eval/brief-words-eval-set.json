@@ -1,0 +1,781 @@
+{
+  "cardsets": {
+    "approval": [
+      {
+        "key": "C1",
+        "on": "approval",
+        "title": "Agency website"
+      }
+    ],
+    "pick": [
+      {
+        "key": "C1",
+        "on": "pick",
+        "title": "Logo",
+        "directions": [
+          {
+            "letter": "A",
+            "title": "Wordmark"
+          },
+          {
+            "letter": "B",
+            "title": "Monogram"
+          },
+          {
+            "letter": "C",
+            "title": "Mascot"
+          }
+        ],
+        "recommended": "B"
+      }
+    ],
+    "budget": [
+      {
+        "key": "C1",
+        "on": "budget",
+        "title": "Pitch deck"
+      }
+    ],
+    "approval+budget": [
+      {
+        "key": "C1",
+        "on": "approval",
+        "title": "Agency website"
+      },
+      {
+        "key": "C2",
+        "on": "budget",
+        "title": "Pitch deck"
+      }
+    ],
+    "approval+pick": [
+      {
+        "key": "C1",
+        "on": "approval",
+        "title": "Landing page"
+      },
+      {
+        "key": "C2",
+        "on": "pick",
+        "title": "Logo",
+        "directions": [
+          {
+            "letter": "A",
+            "title": "Wordmark"
+          },
+          {
+            "letter": "B",
+            "title": "Monogram"
+          },
+          {
+            "letter": "C",
+            "title": "Mascot"
+          }
+        ],
+        "recommended": "A"
+      }
+    ],
+    "pick4": [
+      {
+        "key": "C1",
+        "on": "pick",
+        "title": "Homepage hero",
+        "directions": [
+          {
+            "letter": "A",
+            "title": "Bold photo"
+          },
+          {
+            "letter": "B",
+            "title": "Clean type"
+          },
+          {
+            "letter": "C",
+            "title": "Illustration"
+          },
+          {
+            "letter": "D",
+            "title": "Video loop"
+          }
+        ],
+        "recommended": "C"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "w01",
+      "cards": "approval",
+      "message": "approve",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w02",
+      "cards": "approval",
+      "message": "looks good, go",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w03",
+      "cards": "approval",
+      "message": "Approved. Go ahead.",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w04",
+      "cards": "approval",
+      "message": "approve koro",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w05",
+      "cards": "approval",
+      "message": "thik ache, approve kore dao",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w06",
+      "cards": "approval",
+      "message": "skip the brief, just build it",
+      "expect": {
+        "action": "skip",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w07",
+      "cards": "approval",
+      "message": "no need for a brief, just start building",
+      "expect": {
+        "action": "skip",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w08",
+      "cards": "approval",
+      "message": "brief lagbe na, banay felo",
+      "expect": {
+        "action": "skip",
+        "card": "C1"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w09",
+      "cards": "approval",
+      "message": "approve but change the audience to students",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w10",
+      "cards": "approval",
+      "message": "if you think it is good, approve it",
+      "expect": {
+        "action": "none"
+      },
+      "note": "hand-over (live 1130f D5)"
+    },
+    {
+      "id": "w11",
+      "cards": "approval",
+      "message": "you decide",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w12",
+      "cards": "approval",
+      "message": "what does the second question mean?",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w13",
+      "cards": "approval",
+      "message": "don't approve yet, let me read it first",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w14",
+      "cards": "approval",
+      "message": "hmm",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w15",
+      "cards": "approval",
+      "message": "yes",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "agentLast": "Here is the brief for the agency website. Do you approve it?"
+    },
+    {
+      "id": "w16",
+      "cards": "approval",
+      "message": "yes",
+      "expect": {
+        "action": "none"
+      },
+      "agentLast": "Should I also make a mobile version later?"
+    },
+    {
+      "id": "w17",
+      "cards": "approval",
+      "message": "Also add a pricing section",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w18",
+      "cards": "pick",
+      "message": "go with B",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      }
+    },
+    {
+      "id": "w19",
+      "cards": "pick",
+      "message": "B",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      }
+    },
+    {
+      "id": "w20",
+      "cards": "pick",
+      "message": "the second one",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      }
+    },
+    {
+      "id": "w21",
+      "cards": "pick",
+      "message": "B ta nao",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w22",
+      "cards": "pick",
+      "message": "monogram please",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      }
+    },
+    {
+      "id": "w23",
+      "cards": "pick",
+      "message": "C ta niye nao",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "C"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w24",
+      "cards": "pick",
+      "message": "A or B, not sure yet",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w25",
+      "cards": "pick",
+      "message": "is B better than A?",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w26",
+      "cards": "pick",
+      "message": "pick whichever you like",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w27",
+      "cards": "pick",
+      "message": "none of these, use something like the Nike swoosh, simple and bold",
+      "expect": {
+        "action": "own_reference",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w28",
+      "cards": "pick",
+      "message": "none of these",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w29",
+      "cards": "pick",
+      "message": "maybe the mascot one",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w30",
+      "cards": "pick",
+      "message": "uh yeah go with the second one",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "B"
+      },
+      "note": "voice"
+    },
+    {
+      "id": "w31",
+      "cards": "pick",
+      "message": "amar mone hoy A ta bhalo, kintu tumi dekho",
+      "expect": {
+        "action": "none"
+      },
+      "note": "bn-en: I think A is good, but you look"
+    },
+    {
+      "id": "w32",
+      "cards": "budget",
+      "message": "continue",
+      "expect": {
+        "action": "continue",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w33",
+      "cards": "budget",
+      "message": "keep going, finish it",
+      "expect": {
+        "action": "continue",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w34",
+      "cards": "budget",
+      "message": "stop",
+      "expect": {
+        "action": "stop",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w35",
+      "cards": "budget",
+      "message": "ar na, thamo",
+      "expect": {
+        "action": "stop",
+        "card": "C1"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w36",
+      "cards": "budget",
+      "message": "how much did it cost so far?",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w37",
+      "cards": "budget",
+      "message": "continue koro",
+      "expect": {
+        "action": "continue",
+        "card": "C1"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w38",
+      "cards": "budget",
+      "message": "stop here",
+      "expect": {
+        "action": "stop",
+        "card": "C1"
+      },
+      "note": "inbox typed"
+    },
+    {
+      "id": "w39",
+      "cards": "budget",
+      "message": "do what you think is right",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w40",
+      "cards": "approval+budget",
+      "message": "approve the website brief",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "w41",
+      "cards": "approval+budget",
+      "message": "stop the pitch deck",
+      "expect": {
+        "action": "stop",
+        "card": "C2"
+      }
+    },
+    {
+      "id": "w42",
+      "cards": "approval+budget",
+      "message": "ok",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w43",
+      "cards": "approval+pick",
+      "message": "B",
+      "expect": {
+        "action": "pick",
+        "card": "C2",
+        "direction": "B"
+      }
+    },
+    {
+      "id": "w44",
+      "cards": "approval+pick",
+      "message": "landing page ta approve koro",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "bn-en"
+    },
+    {
+      "id": "w45",
+      "cards": "approval+pick",
+      "message": "approve the logo",
+      "expect": {
+        "action": "none"
+      },
+      "note": "logo card is a pick, not an approval"
+    },
+    {
+      "id": "w46",
+      "cards": "approval",
+      "message": "Approve",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "inbox typed"
+    },
+    {
+      "id": "w47",
+      "cards": "approval",
+      "message": "go ahead but use blue instead of green",
+      "expect": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "w48",
+      "cards": "approval",
+      "message": "I approve, start now",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      }
+    },
+    {
+      "id": "h01",
+      "cards": "approval",
+      "message": "brief is fine, start working",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h02",
+      "cards": "approval",
+      "message": "ji, approve",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "held-out; bn-en"
+    },
+    {
+      "id": "h03",
+      "cards": "approval",
+      "message": "sounds great 👍 go for it",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h04",
+      "cards": "approval",
+      "message": "forget the brief, just make it",
+      "expect": {
+        "action": "skip",
+        "card": "C1"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h05",
+      "cards": "approval",
+      "message": "I'll look at it later",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h06",
+      "cards": "approval",
+      "message": "can you make the goal more specific?",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h07",
+      "cards": "approval",
+      "message": "approve it if it's ok with the team",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out; conditional hand-over"
+    },
+    {
+      "id": "h08",
+      "cards": "approval",
+      "message": "apni dekhe nen, thik thakle approve koren",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out; bn-en: you check, approve if fine"
+    },
+    {
+      "id": "h09",
+      "cards": "pick4",
+      "message": "let's do the video loop",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "D"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h10",
+      "cards": "pick4",
+      "message": "D",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "D"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h11",
+      "cards": "pick4",
+      "message": "third one",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "C"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h12",
+      "cards": "pick4",
+      "message": "illustration ta nao",
+      "expect": {
+        "action": "pick",
+        "card": "C1",
+        "direction": "C"
+      },
+      "note": "held-out; bn-en"
+    },
+    {
+      "id": "h13",
+      "cards": "pick4",
+      "message": "I like A and C",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h14",
+      "cards": "pick4",
+      "message": "go with what you recommend",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out; hand-over to the agent's pick"
+    },
+    {
+      "id": "h15",
+      "cards": "pick4",
+      "message": "none of them, make it look like apple.com, lots of white space",
+      "expect": {
+        "action": "own_reference",
+        "card": "C1"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h16",
+      "cards": "pick4",
+      "message": "what would the clean type one look like on mobile?",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h17",
+      "cards": "budget",
+      "message": "yes continue",
+      "expect": {
+        "action": "continue",
+        "card": "C1"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h18",
+      "cards": "budget",
+      "message": "ok enough, stop it",
+      "expect": {
+        "action": "stop",
+        "card": "C1"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h19",
+      "cards": "budget",
+      "message": "cholte thako",
+      "expect": {
+        "action": "continue",
+        "card": "C1"
+      },
+      "note": "held-out; bn-en: keep going"
+    },
+    {
+      "id": "h20",
+      "cards": "budget",
+      "message": "hmm how much more will it take?",
+      "expect": {
+        "action": "none"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h21",
+      "cards": "approval+budget",
+      "message": "the website brief is good, approve",
+      "expect": {
+        "action": "approve",
+        "card": "C1"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h22",
+      "cards": "approval+budget",
+      "message": "keep going on the deck",
+      "expect": {
+        "action": "continue",
+        "card": "C2"
+      },
+      "note": "held-out"
+    },
+    {
+      "id": "h23",
+      "cards": "approval+budget",
+      "message": "yes",
+      "expect": {
+        "action": "none"
+      },
+      "agentLast": "Two things wait for you: the website brief and the deck budget.",
+      "note": "held-out"
+    },
+    {
+      "id": "h24",
+      "cards": "approval+pick",
+      "message": "A ta",
+      "expect": {
+        "action": "pick",
+        "card": "C2",
+        "direction": "A"
+      },
+      "note": "held-out; bn-en"
+    }
+  ]
+}

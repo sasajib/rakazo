@@ -848,7 +848,7 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         });
         expect(stopState?.waiting?.[0]).toMatchObject({ on: "budget" });
         expect(briefInstruction(stopState)).toContain(
-          "Only he can continue or stop it, by his tap",
+          "Only he can continue or stop it: by his tap",
         );
         expect(briefInstruction(stopState)).not.toContain("owner_reply");
         expect(
@@ -927,7 +927,8 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         });
         expect(yesState?.pending?.id).toBe(draft.briefId);
         const yesLine = briefInstruction(yesState)!;
-        expect(yesLine).toContain("Only he can approve it or skip it, by his tap on that card");
+        expect(yesLine).toContain("Only he can approve it or skip it: by his tap on that card");
+        expect(yesLine).toContain("by his own clear words, which the platform reads (not you)");
         expect(yesLine).not.toContain("owner_reply");
         const handed = await w.turn(
           "Check that brief yourself. If you think it is good, approve it with your brief tool and start building.",
@@ -2023,6 +2024,193 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
         const context = await briefContextForDecision(w.deps, vendors, config);
         expect(context?.lockedBrief?.lockedBy).toBe("agent");
         expect(context?.directionsWaiting).toBeUndefined();
+      });
+    } finally {
+      await w.cleanup();
+    }
+  }, 60_000);
+
+  // Fork (FORK.md 1.65): his own words settle a brief card; the platform reads them, never the
+  // agent. His chat "approve koro" approves, "go with B" picks B, a call's "skip it" skips; an
+  // unclear message, a judge that invents his words, or a platform message settles nothing.
+  it("1.65: his own words (chat, call) settle a brief card; the agent's tool still cannot", async () => {
+    const w = await world("Briefs owner words");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    const owner = { ownerStartedRun: true, botName: "Chief", config };
+    type WordsInput = { message: string; cards: ReadonlyArray<{ key: string; on: string }> };
+    const asked: WordsInput[] = [];
+    const words =
+      (answer: (input: WordsInput) => Record<string, unknown> | "timeout") =>
+      async (input: WordsInput) => {
+        asked.push(input);
+        const got = answer(input);
+        return {
+          answer:
+            got === "timeout"
+              ? ("timeout" as const)
+              : ({
+                  card: "C1",
+                  direction: null,
+                  quote: input.message,
+                  confidence: 0.95,
+                  reason: "",
+                  action: "none",
+                  ...got,
+                } as never),
+          ms: 5,
+        };
+      };
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const decisionsOf = () =>
+          w.db.prisma.$queryRawUnsafe<
+            Array<{ source: string; choice: string; reason: string | null; messageId: string }>
+          >(
+            `SELECT "source", "choice", "reason", "messageId" FROM "decisions" WHERE "spaceId" = $1 AND "source" = 'brief_words' ORDER BY "createdAt"`,
+            w.space.id,
+          );
+        // No card waits: his words are never put to the judge.
+        const plain = await w.turn("make me a logo");
+        await briefPromptState(w.deps, plain, {
+          ...owner,
+          gateJudge: judgeOf(LARGE_TASTE),
+          wordsJudge: words(() => ({ action: "approve" })),
+        });
+        expect(asked).toHaveLength(0);
+        const draft = await writeBrief(w.deps, plain, { ...BRIEF_ARGS, title: "Logo" }, owner);
+        const id = String(draft.briefId);
+
+        // An unclear message: nothing settled, the card still waits, the gate reads it as before.
+        const unsure = await w.turn("hmm, maybe. let me think");
+        const unsureState = await briefPromptState(w.deps, unsure, {
+          ...owner,
+          gateJudge: judgeOf(answer({ isWork: false })),
+          wordsJudge: words(() => ({ action: "none", quote: "" })),
+        });
+        expect(asked.at(-1)?.cards).toMatchObject([{ key: "C1", on: "approval" }]);
+        expect(unsureState?.settledByWords).toBeUndefined();
+        expect(unsureState?.pending?.id).toBe(id);
+        expect(briefInstruction(unsureState)).toContain("his words were not clear enough");
+        // A judge that "quotes" words he never wrote, or does not answer, settles nothing.
+        for (const judge of [
+          words(() => ({ action: "approve", quote: "yes approve it" })),
+          words(() => "timeout"),
+        ]) {
+          const run = await w.turn("let me read it tonight");
+          expect(
+            (await briefPromptState(w.deps, run, { ...owner, wordsJudge: judge }))?.settledByWords,
+          ).toBeUndefined();
+        }
+        // A message the platform sent in his name (his Waiting-on-you answer, read there) is not
+        // read again.
+        const before = asked.length;
+        const relayed = await w.turn('[Answer from "Waiting on you"] approve', {
+          nonce: `inbox:x:${w.chief.id}`,
+        });
+        await briefPromptState(w.deps, relayed, {
+          ...owner,
+          wordsJudge: words(() => ({ action: "approve" })),
+        });
+        expect(asked).toHaveLength(before);
+        expect((await store.get(id))!.state).toBe("draft");
+
+        // His own clear words in the chat approve it, as his tap would.
+        const yes = await w.turn("approve koro");
+        const yesState = await briefPromptState(w.deps, yes, {
+          ...owner,
+          gateJudge: async () => {
+            throw new Error("a message that settled a card is not sized");
+          },
+          wordsJudge: words(() => ({ action: "approve", quote: "approve koro" })),
+        });
+        expect(yesState?.settledByWords).toMatchObject({
+          briefId: id,
+          action: "approve",
+          quote: "approve koro",
+        });
+        expect((await store.get(id))!).toMatchObject({
+          state: "locked_by_owner",
+          stage: "options",
+          lockedVia: "text",
+        });
+        expect((await store.get(id))!.runIds).toContain(yes.id);
+        expect(yesState?.pending).toBeUndefined();
+        expect(yesState?.active.map((item) => item.brief.id)).toEqual([id]);
+        expect(briefInstruction(yesState)).toContain('his words: "approve koro"');
+        expect((await w.cards("brief")).at(-1)).toMatchObject({ status: "approved" });
+        expect(await decisionsOf()).toMatchObject([
+          {
+            source: "brief_words",
+            choice: "Approve",
+            reason: 'His words (in the chat): "approve koro"',
+            messageId: yes.sourceMessageId,
+          },
+        ]);
+        // The agent's own call still settles nothing (1.64 D5).
+        expect(await writeBrief(w.deps, yes, { id, owner_reply: "approve" }, { ...owner })).toEqual(
+          { error: OWNER_ONLY_BRIEF_ERROR },
+        );
+
+        // Directions: his "go with B" picks B.
+        await writeBrief(
+          w.deps,
+          yes,
+          {
+            id,
+            directions: [
+              { title: "Wordmark", summary: "Type only" },
+              { title: "Monogram", summary: "One letter" },
+            ],
+          },
+          owner,
+        );
+        expect(await writeBrief(w.deps, yes, { id, owner_pick: "B" }, { ...owner })).toMatchObject({
+          error: OWNER_ONLY_BRIEF_ERROR,
+        });
+        const pickB = await w.turn("go with B");
+        const pickState = await briefPromptState(w.deps, pickB, {
+          ...owner,
+          wordsJudge: words(() => ({ action: "pick", direction: "B", quote: "go with B" })),
+        });
+        expect(asked.at(-1)?.cards).toMatchObject([{ key: "C1", on: "pick" }]);
+        expect(pickState?.settledByWords).toMatchObject({ action: "pick" });
+        const picked = (await store.get(id))!;
+        expect(picked.pickedDirection).toBe(picked.directions[1]!.id);
+        expect(picked.stage).toBe("production");
+        expect(briefInstruction(pickState)).toContain('Go with direction B "Monogram"');
+        expect((await decisionsOf()).at(-1)).toMatchObject({
+          choice: "B: Monogram",
+          reason: 'His words (in the chat): "go with B"',
+        });
+
+        // On a call: his spoken "skip it, just build" skips a second brief, via voice.
+        const deck = await w.turn("make the pitch deck");
+        await briefPromptState(w.deps, deck, { ...owner, gateJudge: judgeOf(LARGE_TASTE) });
+        const deckBrief = await writeBrief(
+          w.deps,
+          deck,
+          { ...BRIEF_ARGS, title: "Pitch deck" },
+          owner,
+        );
+        const spoken = await w.turn("skip it, just build", {
+          nonce: `call:c1:${randomUUID()}`,
+        });
+        const spokenState = await briefPromptState(w.deps, spoken, {
+          ...owner,
+          voiceCall: true,
+          wordsJudge: words(() => ({ action: "skip", quote: "skip it, just build" })),
+        });
+        expect(spokenState?.settledByWords).toMatchObject({ action: "skip" });
+        expect((await store.get(String(deckBrief.briefId)))!).toMatchObject({
+          skipped: true,
+          lockedVia: "voice",
+        });
+        expect(briefInstruction(spokenState)).toContain("Any stop or check-in he asked for");
+        expect((await decisionsOf()).at(-1)).toMatchObject({
+          choice: "Skip the brief, just build",
+          reason: 'His words (on a call): "skip it, just build"',
+        });
       });
     } finally {
       await w.cleanup();

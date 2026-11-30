@@ -54,6 +54,7 @@ import {
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { startPlatformContinuation } from "../decisions/continuation.js";
+import type { DecisionJudgeOptions } from "../decisions/judge.js";
 import type { JudgeTicket } from "../judges/scheduler.js";
 import { judgeQueueWaitMs, judgeTicket, RUN_WAITS_QUEUE_WAIT_MS } from "../judges/scheduler.js";
 import { messageRuleState } from "../memory/message-rule.js";
@@ -69,6 +70,8 @@ import type { BriefConfig } from "./config.js";
 import { briefConfig } from "./config.js";
 import type { Judged, JudgeOptions } from "./judge.js";
 import { judgeBriefGate } from "./judge.js";
+import type { BriefWordsJudge, BriefWordsSettled } from "./owner-words.js";
+import { settleBriefByOwnerWords } from "./owner-words.js";
 import type { BriefRow, BriefStore, ChangeRow, GateRow } from "./store.js";
 import { createBriefStore } from "./store.js";
 
@@ -675,6 +678,8 @@ export interface GateState {
 }
 
 export interface BriefPromptState {
+  /** Fork (FORK.md 1.65): a card his own words settled before this run (owner-words.ts). */
+  settledByWords?: BriefWordsSettled | undefined;
   gate?: GateState | undefined;
   /** Briefs this run works under (locked, or skipped by the owner), newest first. */
   active: Array<{ brief: BriefRow; budget: BudgetState }>;
@@ -721,6 +726,9 @@ export interface BriefStateOptions {
   config?: BriefConfig | undefined;
   /** Test seams. */
   gateJudge?: typeof judgeBriefGate | undefined;
+  /** Fork (FORK.md 1.65): the judge that reads his words against an open brief card. */
+  wordsJudge?: BriefWordsJudge | undefined;
+  wordsJudgeOptions?: DecisionJudgeOptions | undefined;
   judgeOptions?: JudgeOptions | undefined;
   /**
    * Integration 1129: told once what the run waited for its blocking judges (the gate and the
@@ -1177,7 +1185,34 @@ export async function briefPromptState(
     }
     let gate: GateState | undefined;
     let pivot: BriefPromptState["pivot"];
-    if (source && text && !cardReply) {
+    // Fork (FORK.md 1.65): his own words (typed, or spoken on a call) can settle a brief card
+    // that waits for him in this chat. The platform reads them here, before the run; an agent's
+    // tool call never can (1.64 D5). Only when such a card is open: no judge otherwise.
+    let settledByWords: BriefWordsSettled | undefined;
+    if (source && text && !cardReply && source.role === "user") {
+      const open = await store.liveInChat(run.threadId, run.botId, since);
+      if (
+        open.some(
+          (row) =>
+            (row.state === "draft" && !row.skipped) ||
+            awaitsPick(row) ||
+            (row.budgetAskedAt && !row.budgetStoppedAt),
+        )
+      ) {
+        const before = await recentTurns(deps.prisma, run.threadId, source.createdAt, 2);
+        settledByWords = await settleBriefByOwnerWords(deps, store, run, {
+          text,
+          source,
+          via: options.voiceCall || nonce.startsWith("call:") ? "voice" : "text",
+          live: open,
+          agentLast: [...before].reverse().find((turn) => turn.role === "agent")?.text,
+          config,
+          judge: options.wordsJudge,
+          judgeOptions: options.wordsJudgeOptions,
+        });
+      }
+    }
+    if (source && text && !cardReply && !settledByWords) {
       const known =
         (await store.gateOf(run.id, "run_start")) ?? (await store.gateOfMessage(source.id));
       const standingContent = options.standing
@@ -1332,8 +1367,17 @@ export async function briefPromptState(
             ? [{ brief: row, on: "budget" }]
             : [],
     );
-    if (!gate && !active.length && !pending && !waiting.length && !pivot) return undefined;
-    return { gate, active, pending, waiting, pivot, config };
+    if (!gate && !active.length && !pending && !waiting.length && !pivot && !settledByWords)
+      return undefined;
+    return {
+      gate,
+      active,
+      pending,
+      waiting,
+      pivot,
+      config,
+      ...(settledByWords ? { settledByWords } : {}),
+    };
   } catch (error) {
     getLogger().warn("brief.prompt_state_failed", { error: String(error) });
     return undefined;
@@ -1450,7 +1494,14 @@ export function awaitsPick(row: BriefRow): boolean {
  * Nothing is recorded; his tap on the card is the only way.
  */
 export const OWNER_ONLY_BRIEF_ERROR =
-  "Only the owner can approve, skip, change or pick a direction of a brief, or continue or stop its budget: nothing was approved, picked or recorded. His tap on the brief's card (in this chat or in Waiting on you) is the only way, also when he tells you to decide it yourself. Tell him in one line that it waits for his tap there, and do not tell him it was decided.";
+  "Only the owner can approve, skip, change or pick a direction of a brief, or continue or stop its budget: nothing was approved, picked or recorded. His tap on the brief's card (in this chat or in Waiting on you), or his own clear words that the platform reads from his message, are the only ways; never your call, also when he tells you to decide it yourself. Tell him in one line that it waits for his answer there, and do not tell him it was decided.";
+
+/**
+ * Fork (FORK.md 1.65): what the agent says when his message seems to answer a waiting card but
+ * the platform did not read it as a clear choice (this run was not told it was settled).
+ */
+const WORDS_NOT_CLEAR =
+  'If his message seems to answer that card but this prompt does not say the platform settled it, his words were not clear enough: in one line, ask him to say it plainly (for example "approve" or "B") or to tap it on the card.';
 
 export const BRIEF_HOLD_NOTE =
   "A change of direction by the owner touches this work and waits for his choice on its card (continue, adapt or drop). Until he decides: hand nothing on, send or publish nothing and start no expensive generation for it. Cheap internal steps may finish. Cancel nothing yourself; say in one line that it waits for him.";
@@ -1476,6 +1527,8 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
   if (!state) return undefined;
   const { config } = state;
   const lines: string[] = [];
+  // Fork (FORK.md 1.65): his own words settled a card before this run; the run carries it on.
+  if (state.settledByWords) lines.push(state.settledByWords.note);
   if (state.pivot)
     lines.push(
       state.pivot.scope
@@ -1508,7 +1561,7 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
   }
   if (state.pending)
     lines.push(
-      `Brief ${state.pending.id} "${state.pending.title}" (v${state.pending.version}) waits for the owner's approval on its card. Do not build it and hand nothing on for it. Only he can approve it or skip it, by his tap on that card (in this chat or in Waiting on you); you cannot, not even when he tells you to decide. If his message asks for changes to it, call brief_write with id "${state.pending.id}" and the changed fields: the revised brief goes to him as a new card. If his message approves it or says to skip it, tell him in one line to tap that on the card. If his message is about something else, answer that.`,
+      `Brief ${state.pending.id} "${state.pending.title}" (v${state.pending.version}) waits for the owner's approval on its card. Do not build it and hand nothing on for it. Only he can approve it or skip it: by his tap on that card (in this chat or in Waiting on you), or by his own clear words, which the platform reads (not you); you cannot, not even when he tells you to decide. If his message asks for changes to it, call brief_write with id "${state.pending.id}" and the changed fields: the revised brief goes to him as a new card. ${WORDS_NOT_CLEAR} If his message is about something else, answer that.`,
     );
   for (const { brief, on } of state.waiting ?? [])
     lines.push(
@@ -1517,8 +1570,8 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
             .map((d) => `${d.letter} ${d.title}`)
             .join(
               ", ",
-            )}) wait for the owner's pick on their card. Only he picks one (or gives his own reference), by his tap on that card (in this chat or in Waiting on you); you cannot pick for him. If his message names one, tell him in one line to tap it on the card. Do not start production before he picks.`
-        : `The budget of "${brief.title}" (brief ${brief.id}) is spent and its card waits for the owner. Only he can continue or stop it, by his tap on that card; if his message says which, tell him in one line to tap it there.`,
+            )}) wait for the owner's pick on their card. Only he picks one (or gives his own reference): by his tap on that card (in this chat or in Waiting on you), or by his own clear words, which the platform reads (not you); you cannot pick for him. ${WORDS_NOT_CLEAR} Do not start production before he picks.`
+        : `The budget of "${brief.title}" (brief ${brief.id}) is spent and its card waits for the owner. Only he can continue or stop it: by his tap on that card, or by his own clear words, which the platform reads (not you). ${WORDS_NOT_CLEAR}`,
     );
   const gate = state.gate;
   const hasBrief = state.active.length > 0 || Boolean(state.pending);

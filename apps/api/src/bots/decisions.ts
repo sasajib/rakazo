@@ -7,6 +7,7 @@ import type { JobPublisher, MemoryStore } from "@rakazo/adapter-kit";
 import type { DecisionRow, InboxAnswerHooks, InboxItemRow } from "@rakazo/adapters";
 import {
   answerInboxItem,
+  briefWordsInboxOption,
   createDecisionStore,
   decisionsConfig,
   InboxError,
@@ -46,6 +47,8 @@ type Deps = {
   events: Pick<ThreadEvents, "answerRunInput" | "notify">;
   jobs: JobPublisher;
   memory: MemoryStore;
+  /** Test seam (FORK.md 1.65): reads his typed words on a brief card. */
+  briefWords?: typeof briefWordsInboxOption | undefined;
 };
 /** Sends the owner's message to the agent the way the composer does (starts its run). */
 type SendAsOwner = (
@@ -96,6 +99,8 @@ const LIST_RECONCILE_BUDGET_MS = 2_500;
 export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, services: Services) {
   const store = createDecisionStore(deps.prisma);
   const inboxDeps = { prisma: deps.prisma, events: deps.events, jobs: deps.jobs };
+  // Fork (FORK.md 1.65): his typed words on a brief card are read for a clear choice first.
+  const answerDeps = { ...inboxDeps, briefWords: deps.briefWords ?? briefWordsInboxOption };
   const adapterContext = (actor: Actor, operationId: string) => ({
     operationId,
     traceId: actor.spaceId,
@@ -563,7 +568,7 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
         const owned = await store.getItem(actor.spaceId, input.id);
         if (!owned || owned.userId !== actor.userId) throw new IsolationError();
         try {
-          const done = await answerInboxItem(inboxDeps, {
+          const done = await answerInboxItem(answerDeps, {
             spaceId: actor.spaceId,
             userId: actor.userId,
             id: input.id,

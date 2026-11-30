@@ -50,6 +50,17 @@ export interface InboxDeps {
   jobs: Pick<JobPublisher, "enqueue">;
   /** Test seams. */
   embedder?: Embedder | undefined;
+  /**
+   * Fork (FORK.md 1.65): reads his typed words on a brief card (briefs/owner-words.ts
+   * `briefWordsInboxOption`, wired by the API): the option they clearly choose, else undefined.
+   */
+  briefWords?:
+    | ((
+        item: InboxItemRow,
+        text: string,
+        options: { judgeOptions?: DecisionJudgeOptions | undefined },
+      ) => Promise<{ optionId: string; quote: string } | undefined>)
+    | undefined;
   judge?: DecisionJudgeOptions | undefined;
   config?: DecisionsConfig | undefined;
   now?: (() => Date) | undefined;
@@ -793,9 +804,19 @@ export async function answerInboxItem(
   if (item.state !== "open") throw new InboxError("closed", "This item is already closed.");
   if (item.kind === "chat")
     throw new InboxError("chat_only", "This one can only be answered in its chat.");
-  const option = input.optionId
-    ? item.options.find((candidate) => candidate.id === input.optionId)
-    : undefined;
+  // Fork (FORK.md 1.65): his typed words on a brief card are read by the platform. When they
+  // clearly choose one of its options ("approve", "B", "stop") they are that option; anything
+  // else goes on as before (a change of the brief, his own reference, his words to the chat).
+  const words =
+    deps.briefWords &&
+    item.kind === "brief" &&
+    !input.optionId &&
+    input.text?.trim() &&
+    input.via !== "default"
+      ? await deps.briefWords(item, input.text, { judgeOptions: deps.judge }).catch(() => undefined)
+      : undefined;
+  const optionId = input.optionId ?? words?.optionId;
+  const option = optionId ? item.options.find((candidate) => candidate.id === optionId) : undefined;
   if (input.optionId && !option && item.kind !== "prose")
     throw new InboxError("bad_option", "That is not one of the options.");
   const label = option?.label ?? input.text ?? input.optionId ?? "";
@@ -838,7 +859,7 @@ export async function answerInboxItem(
         deps,
         item,
         asker,
-        { optionId: option?.id, label: option?.label, text: input.text },
+        { optionId: option?.id, label: option?.label, text: words ? undefined : input.text },
         input.userId,
         input.hooks ?? {},
       ));
@@ -874,7 +895,9 @@ export async function answerInboxItem(
     reason:
       input.via === "default"
         ? "No answer by the deadline; the recommended default applied."
-        : null,
+        : words
+          ? `His words: "${input.text?.trim().slice(0, 300) ?? ""}"`
+          : null,
     alternatives: item.options.map((candidate) => candidate.label).filter((name) => name !== label),
     reversible: input.via === "default",
     inboxItemId: item.id,

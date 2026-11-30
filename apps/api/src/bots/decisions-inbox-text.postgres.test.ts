@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { OwnerAttentionItem } from "@rakazo/adapters";
-import { attentionCard, createDecisionStore } from "@rakazo/adapters";
+import { attentionCard, briefWordsInboxOption, createDecisionStore } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import { WORK_OWNER_NEED_PREFIX } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -71,7 +71,13 @@ describePostgres("typed answers to attention cards (PostgreSQL)", () => {
     });
   }
 
-  function services(w: Awaited<ReturnType<typeof world>>) {
+  function services(
+    w: Awaited<ReturnType<typeof world>>,
+    over: {
+      briefWords?: Parameters<typeof createDecisionsService>[0]["briefWords"];
+      briefs?: Parameters<typeof createDecisionsService>[2]["briefs"];
+    } = {},
+  ) {
     const sent: Array<{ botId: string; text: string; workItemId: string }> = [];
     const send = vi.fn(async (_actor: Actor, input: (typeof sent)[number]) => {
       sent.push(input);
@@ -84,12 +90,13 @@ describePostgres("typed answers to attention cards (PostgreSQL)", () => {
         events: { answerRunInput: async () => true, notify: async () => undefined },
         jobs: { enqueue: async () => undefined } as never,
         memory: {} as never,
+        ...(over.briefWords ? { briefWords: over.briefWords } : {}),
       },
       asOwner,
       {
         decidePlan: async () => undefined,
         decideSkill: async () => undefined,
-        briefs: {
+        briefs: over.briefs ?? {
           decide: async () => undefined,
           pick: async () => undefined,
           budget: async () => undefined,
@@ -101,8 +108,12 @@ describePostgres("typed answers to attention cards (PostgreSQL)", () => {
     return { decisions, sent, send, asOwner };
   }
 
-  async function card(w: Awaited<ReturnType<typeof world>>, attention: OwnerAttentionItem) {
-    const shape = attentionCard(attention);
+  async function card(
+    w: Awaited<ReturnType<typeof world>>,
+    attention: OwnerAttentionItem,
+    directions: Array<{ id: string; letter: string; title: string }> = [],
+  ) {
+    const shape = attentionCard(attention, directions);
     return system(() =>
       createDecisionStore(prisma).insertItem({
         spaceId: w.actor.spaceId,
@@ -218,5 +229,112 @@ describePostgres("typed answers to attention cards (PostgreSQL)", () => {
     expect(asOwner).not.toHaveBeenCalled();
     const stored = await system(() => createDecisionStore(prisma).getItem(w.actor.spaceId, row.id));
     expect(stored?.state).toBe("open");
+  });
+
+  // Fork (FORK.md 1.65): his typed words on a brief card are read by the platform first. When
+  // they clearly choose an option it is that option (1.60 read every brief text as "change").
+  it("1.65: typed 'approve' approves a brief, 'go with B' picks B, unclear words are a change", async () => {
+    const w = await world();
+    const calls: Array<{ kind: string; input: Record<string, unknown> }> = [];
+    const briefs = {
+      decide: async (_actor: Actor, input: Record<string, unknown>) =>
+        void calls.push({ kind: "decide", input }),
+      pick: async (_actor: Actor, input: Record<string, unknown>) =>
+        void calls.push({ kind: "pick", input }),
+      budget: async (_actor: Actor, input: Record<string, unknown>) =>
+        void calls.push({ kind: "budget", input }),
+      decideDirectionChange: async () => undefined,
+    };
+    // The judge's reading of each message (the mapping to the card's options is the real one).
+    const readings: Record<string, Record<string, unknown>> = {
+      approve: { action: "approve", quote: "approve" },
+      "go with B": { action: "pick", direction: "B", quote: "go with B" },
+      "stop here please": { action: "stop", quote: "stop here" },
+      "if you think it is good, approve it": { action: "none", quote: "" },
+      "make the audience students": { action: "none", quote: "" },
+    };
+    const judged: string[] = [];
+    const { decisions, asOwner } = services(w, {
+      briefs,
+      briefWords: (item, text, options) =>
+        briefWordsInboxOption(item, text, {
+          ...options,
+          judge: async (input) => {
+            judged.push(input.message);
+            return {
+              answer: {
+                card: "C1",
+                direction: null,
+                confidence: 0.95,
+                reason: "",
+                ...(readings[input.message] ?? { action: "none", quote: "" }),
+              } as never,
+              ms: 3,
+            };
+          },
+        }),
+    });
+    const briefId = randomUUID();
+    const briefCard = (actions: string[], title: string) =>
+      attention(w, {
+        key: `brief_awaiting_owner:${briefId}:${actions[0]}`,
+        kind: "brief_awaiting_owner",
+        refId: briefId,
+        title,
+        actions,
+      });
+    const answer = (id: string, text: string) =>
+      runAsTenant(w.actor, () => decisions.inbox.answer(w.actor, { id, text }));
+    const decisionOf = async (itemId: string) => {
+      const store = createDecisionStore(prisma);
+      const item = await system(() => store.getItem(w.actor.spaceId, itemId));
+      return system(() => store.getDecision(w.actor.spaceId, item!.decisionId!));
+    };
+
+    // "approve" typed into the approval card: approved, not a change.
+    const approval = await card(w, briefCard(["approve", "skip"], "Agency website"));
+    expect(await answer(approval.id, "approve")).toMatchObject({
+      state: "answered",
+      answer: "Approve",
+    });
+    expect(calls.at(-1)).toEqual({ kind: "decide", input: { briefId, decision: "approve" } });
+    expect(await decisionOf(approval.id)).toMatchObject({
+      decidedBy: "owner",
+      choice: "Approve",
+      reason: 'His words: "approve"',
+    });
+
+    // Unclear, or handing the decision to the agent: a change with his words, as before.
+    for (const text of ["if you think it is good, approve it", "make the audience students"]) {
+      const row = await card(w, briefCard(["approve", "skip"], `Brief ${text.length}`));
+      await answer(row.id, text);
+      expect(calls.at(-1)).toEqual({
+        kind: "decide",
+        input: { briefId, decision: "change", text },
+      });
+      expect((await decisionOf(row.id))?.reason ?? null).toBeNull();
+    }
+
+    // "go with B" on the directions card: direction B, not a reference.
+    const directions = [
+      { id: "d1", letter: "A", title: "Wordmark" },
+      { id: "d2", letter: "B", title: "Monogram" },
+    ];
+    const pick = await card(w, briefCard(["pick"], "Logo"), directions);
+    expect(await answer(pick.id, "go with B")).toMatchObject({ answer: "B: Monogram" });
+    expect(calls.at(-1)).toEqual({ kind: "pick", input: { briefId, directionId: "d2" } });
+
+    // "stop here please" on the budget card: stopped (1.60 gave it to the chat).
+    const budget = await card(w, briefCard(["continue", "stop"], "Pitch deck"));
+    await answer(budget.id, "stop here please");
+    expect(calls.at(-1)).toEqual({ kind: "budget", input: { briefId, decision: "stop" } });
+    expect(asOwner).not.toHaveBeenCalled();
+    expect(judged).toEqual([
+      "approve",
+      "if you think it is good, approve it",
+      "make the audience students",
+      "go with B",
+      "stop here please",
+    ]);
   });
 });
