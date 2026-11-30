@@ -3378,6 +3378,38 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
   `brief_write {results}` passes.
 - **Likely upstream conflicts:** none upstream (fork files).
 
+### 1.58 Live fixes 2026-11-30 (g): one card per subject, an agent's reply settles its own part, own workstreams only, direction cards follow their briefs
+- **Why:** the live test of `main-1129g` (`LIVE-TEST-1129g.md`, D21-D25).
+- **What:** (D24) inbox dedupe: each asker records its `workItemId` (in `askers` JSON); `askerWorkOf` reads each
+  asker's work item (title, brief) or the chat's current brief; askers on different work items or briefs never merge
+  (`differentWork`, log `inbox.merge_refused basis=different_work`); the dedupe judge gets `work` per question and must
+  name `subject`; across agents a merge needs a named subject (`sameQuestionMerges`). The final-reply "settled in reply"
+  retire is `retireAskerPart`: only the replying agent's askers in that chat; the item stays open for any other asker.
+  +10 dedupe eval cases (`same_words_other_work`, `same_other_agent_work`; the eval counts an unknown asker as another
+  agent). (D25) `shortlistWorkstreams` offers only the agent's own streams and streams no agent owns;
+  `attachWorkstream` refuses a chosen stream of another agent (log `work.workstream_foreign_refused`) and opens a topic
+  of its own. (D21) `briefResultsOf`: exact words, then a leading number with any separator (`1.`, `1)`, `1 -`, `#1`,
+  `point 1`) followed by anything, then a loose word match; entries that name no point at all are read in the brief's
+  order; an accepted post says entries that named no point and points with no result. (D22) `replaceBriefRow`: every
+  supersede of a brief (new version, newer draft, `supersedeBrief`) updates, in the same transaction, each pending
+  direction change listing it (item removed; nothing left -> `decided` + its inbox item retired with the reason); the
+  card is redrawn (log `direction.brief_replaced`); `detectDirectionChange` re-checks right after its insert.
+  `directionChangeBlock`/`isChangeCard` moved to `briefs.ts`. (D23) whatever the run's verdict, a question while the
+  chat has an open brief card or a pending direction card is put to the dedupe judge against that card's step
+  (`openOwnerCardsIn`, `ownerCardForQuestion`); same -> folded (`inbox.merged_into_brief basis=judged`), else filed.
+- **Files/seams:** `core/decisions/owner-inbox.ts`, `decisions/{inbox,judge,store,run-hooks}.ts`,
+  `decisions/eval/{inbox-dedupe-eval.ts,inbox-dedupe-eval-set.json}`, `work-ledger/{ledger,stall-watch}.ts`,
+  `briefs/{briefs,pivot}.ts`.
+- **Migration:** none. **Env:** none new (D23 rides `OWNER_INBOX_DEDUPE`).
+- **Guarding tests:** `inbox-retire.postgres` ("live D24 ..." x2, "live D23 ..."), `work-ledger/ledger.postgres`
+  ("live 1129g D25 ..."), `briefs.postgres` ("live 1129g D22 ..."), `briefs.test.ts` ("brief results (live 1129g D21)").
+- **Live verify:** (D24) two agents on different brands ask the same words -> two cards; one agent's reply retires
+  only its own (`inbox.asker_retired`). (D25) a new agent's work never joins another agent's workstream; that stream's
+  `updatedAt` unchanged. (D21) "1. <text>" / "1 <text>" results pass first time. (D22) re-brief after the direction
+  card -> the card drops that brief (or is decided when none is left). (D23) after a pivot, the agent's "approve the new
+  brief?" makes no third card.
+- **Likely upstream conflicts:** none upstream (fork files).
+
 ## 2. Stack-side pieces (repo `sasajib/rakazo-bee`, dir `/home/sasajib/the-data/rakazo`)
 Not in this fork, but a sync/deploy must keep them working:
 - **Compose:** `docker-compose.images.yml` (copied from this fork's `infra/compose/docker-compose.images.yml`; keep the

@@ -300,7 +300,13 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             ("passes_owner_hold", 3), ("unverified_owner_words", 2), ("ownerMessagesOf(", 1),
             ("includeCapParked", 2), ("tasteMinConfidence", 3), ("briefAwaitingOwnerIn(", 2),
             ("inbox.merged_into_brief", 1), ("direction.rebriefed_before_card", 1),
-            ("briefResultsOf(", 2)]
+            ("briefResultsOf(", 2),
+            # live fixes 1129g (1.58): one card per subject across agents, an agent's reply settles
+            # its own part, workstreams stay their agent's, direction cards follow their briefs,
+            # approval questions fold into the open brief/direction card
+            ("sameQuestionMerges(", 3), ("retireAskerPart(", 2), ("differentWork(", 1),
+            ("askerWorkOf(", 1), ("workstream_foreign_refused", 1), ("replaceBriefRow(", 2),
+            ("direction.brief_replaced", 1), ("ownerCardForQuestion(", 2)]
 results = []
 
 
