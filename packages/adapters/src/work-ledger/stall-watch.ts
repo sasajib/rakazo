@@ -141,7 +141,12 @@ async function rejudge(deps: WorkPassDeps, config: WorkLedgerConfig, spaceId: st
       continue;
     }
     const candidates = config.workstreams
-      ? await shortlistWorkstreams(deps, { spaceId, userId: row.userId, text }).catch(() => [])
+      ? await shortlistWorkstreams(deps, {
+          spaceId,
+          userId: row.userId,
+          text,
+          botId: row.ownerBotId,
+        }).catch(() => [])
       : [];
     const judged = await (deps.intakeJudge ?? ((input: string) => judgeWorkIntake(input, config)))(
       workIntakeInput({ message: text, workstreams: candidates }),

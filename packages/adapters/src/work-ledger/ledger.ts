@@ -179,16 +179,21 @@ export interface WorkstreamCandidate {
 /**
  * The open workstreams the judge chooses among: the nearest by meaning of their titles (pgvector,
  * when the embedding service answers), then the most recently moved, eight at most.
+ *
+ * Fork (FORK.md 1.58, live 1129g D25): only the asking agent's own workstreams and those no agent
+ * owns (his own, shared streams) are candidates: another agent's workstream is never offered, so
+ * its next step and progress note are never written by this agent's work.
  */
 export async function shortlistWorkstreams(
   deps: WorkLedgerDeps,
-  input: { spaceId: string; userId: string; text: string },
+  input: { spaceId: string; userId: string; text: string; botId: string },
 ): Promise<WorkstreamCandidate[]> {
   const open = await deps.prisma.workstream.findMany({
     where: {
       spaceId: input.spaceId,
       userId: input.userId,
       state: { in: ["now", "next", "parked"] },
+      OR: [{ ownerBotId: input.botId }, { ownerBotId: null }],
     },
     orderBy: [{ lastProgressAt: "desc" }, { id: "asc" }],
     take: 60,
@@ -205,11 +210,12 @@ export async function shortlistWorkstreams(
         .$queryRawUnsafe<Array<{ id: string }>>(
           `SELECT "id" FROM "workstreams"
             WHERE "spaceId" = $1 AND "userId" = $2 AND "state" IN ('now','next','parked')
-              AND "embedding" IS NOT NULL
+              AND "embedding" IS NOT NULL AND ("ownerBotId" = $4 OR "ownerBotId" IS NULL)
             ORDER BY "embedding" <=> $3::vector LIMIT 6`,
           input.spaceId,
           input.userId,
           vectorLiteral(vector),
+          input.botId,
         )
         .catch(() => []);
       const rank = new Map(near.map((row, index) => [row.id, index]));
@@ -317,6 +323,21 @@ export async function attachWorkstream(
   let workstreamId: string;
   let created = false;
   let title = item.title;
+  // Fork (FORK.md 1.58, live 1129g D25): a chosen stream of ANOTHER agent is never written (a
+  // stale shortlist or a caller's own list): the item opens a topic of its own instead.
+  let foreign = false;
+  if ("workstreamId" in choice) {
+    const chosen = await deps.prisma.workstream.findUnique({
+      where: { id: choice.workstreamId },
+      select: { ownerBotId: true },
+    });
+    foreign = Boolean(chosen?.ownerBotId && chosen.ownerBotId !== item.ownerBotId);
+    if (foreign)
+      getLogger().info("work.workstream_foreign_refused", {
+        "workstream.id": choice.workstreamId,
+        "work.item_id": item.id,
+      });
+  }
   const unsure =
     !("workstreamId" in choice) &&
     (typeof judged === "string" || judged.workstreamConfidence < config.attachMinConfidence);
@@ -325,7 +346,7 @@ export async function attachWorkstream(
     workstreamId = general.id;
     created = general.created;
     title = GENERAL_WORKSTREAM_TITLE;
-  } else if ("workstreamId" in choice) {
+  } else if ("workstreamId" in choice && !foreign) {
     workstreamId = choice.workstreamId;
     const stream = await deps.prisma.workstream.update({
       where: { id: workstreamId },
@@ -334,7 +355,7 @@ export async function attachWorkstream(
     });
     title = stream.title;
   } else {
-    title = choice.title || item.title;
+    title = ("title" in choice && choice.title) || item.title;
     const stream = await deps.prisma.workstream.create({
       data: {
         spaceId: item.spaceId,

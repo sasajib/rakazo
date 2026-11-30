@@ -6,12 +6,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closeAddressedRoutedItems } from "../runs/turn/run-open-work.js";
 import { workLedgerConfig } from "./config.js";
 import {
+  attachWorkstream,
   forgetWorkEndingVerdicts,
   GENERAL_WORKSTREAM_TITLE,
   noteDelegation,
   noteRunEnded,
   recordWorkFromMessage,
   resetParkNotices,
+  shortlistWorkstreams,
 } from "./ledger.js";
 import { ownerAttentionItems } from "./links.js";
 import {
@@ -878,6 +880,92 @@ describePostgres("work ledger (PostgreSQL)", () => {
     // The parking is on the Work page; nothing about it waits on him.
     const attention = await system(() => ownerAttentionItems(prisma, { spaceId: w.spaceId }));
     expect(attention.filter((entry) => entry.kind === "parked_workstream")).toEqual([]);
+  });
+
+  it("live 1129g D25: another agent's workstream is never offered nor written by attach", async () => {
+    const w = await world();
+    await give(
+      w,
+      "fix and publish the website",
+      deps(
+        task("Website fixes", {
+          workstreamTitle: "Website fixes and publishing",
+          workstreamConfidence: 0.9,
+        }),
+      ),
+    );
+    const real = await system(() =>
+      prisma.workstream.findFirstOrThrow({ where: { spaceId: w.spaceId, ownerBotId: w.botId } }),
+    );
+    const other = await system(async () => {
+      const bot = await prisma.bot.create({
+        data: { spaceId: w.spaceId, userId: w.userId, name: "Test agent", color: "test-color" },
+      });
+      const thread = await prisma.thread.create({
+        data: { spaceId: w.spaceId, userId: w.userId, botId: bot.id },
+      });
+      return { ...w, botId: bot.id, threadId: thread.id };
+    });
+    // The judge would pick the only stream it is shown (W1) with high confidence.
+    const seen: string[] = [];
+    const picking = deps((input: string) => {
+      seen.push(input);
+      return task("Build the Tallow & Leaf landing page", {
+        workstream: "W1",
+        workstreamConfidence: 0.95,
+      });
+    });
+    const { message } = await give(other, "build the landing page", picking);
+    const mine = await item(message.id);
+    expect(mine?.workstreamId).toBeTruthy();
+    expect(mine?.workstreamId).not.toBe(real.id);
+    expect(seen.join("\n")).not.toContain("Website fixes and publishing");
+    const after = await system(() =>
+      prisma.workstream.findUniqueOrThrow({ where: { id: real.id } }),
+    );
+    expect(after.nextStep).toBe(real.nextStep);
+    expect(after.updatedAt.getTime()).toBe(real.updatedAt.getTime());
+    // A caller's own list naming the other agent's stream is refused too: a stream of its own.
+    const direct = await system(async () => {
+      const row = await prisma.workItem.findFirstOrThrow({
+        where: { sourceMessageId: message.id },
+      });
+      return attachWorkstream(
+        picking,
+        {
+          id: row.id,
+          spaceId: w.spaceId,
+          userId: w.userId,
+          ownerBotId: other.botId,
+          threadId: other.threadId,
+          title: row.title,
+        },
+        task(row.title, { workstream: "W1", workstreamConfidence: 0.95 }),
+        [{ key: "W1", id: real.id, title: real.title, state: "now" }],
+      );
+    });
+    expect(direct.workstreamId).not.toBe(real.id);
+    // A stream no agent owns (his own) is still offered to every agent.
+    const shared = await system(() =>
+      prisma.workstream.create({
+        data: {
+          spaceId: w.spaceId,
+          userId: w.userId,
+          title: "Owner's shared launch",
+          state: "now",
+        },
+      }),
+    );
+    const listed = await system(() =>
+      shortlistWorkstreams(picking, {
+        spaceId: w.spaceId,
+        userId: w.userId,
+        text: "launch",
+        botId: other.botId,
+      }),
+    );
+    expect(listed.map((entry) => entry.id)).toContain(shared.id);
+    expect(listed.map((entry) => entry.id)).not.toContain(real.id);
   });
 
   it("a helper's part is noted on the item it works for, and its end is progress", async () => {
