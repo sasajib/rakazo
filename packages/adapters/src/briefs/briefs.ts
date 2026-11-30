@@ -39,7 +39,12 @@ import type {
   JudgeOverhead,
   WorkBriefContext,
 } from "@rakazo/core";
-import { BOT_MESSAGE_MAX_LENGTH, briefGateJudgeInput, decideBriefGate } from "@rakazo/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  BOT_MESSAGE_MAX_LENGTH,
+  briefGateJudgeInput,
+  decideBriefGate,
+} from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
   appendEventInTransaction,
@@ -51,6 +56,7 @@ import { getLogger } from "@rakazo/logging";
 import { startPlatformContinuation } from "../decisions/continuation.js";
 import type { JudgeTicket } from "../judges/scheduler.js";
 import { judgeQueueWaitMs, judgeTicket, RUN_WAITS_QUEUE_WAIT_MS } from "../judges/scheduler.js";
+import { messageRuleState } from "../memory/message-rule.js";
 import { agentOnlyNote } from "../memory/rule-scope.js";
 import { workLedgerConfig } from "../work-ledger/config.js";
 import {
@@ -1263,7 +1269,16 @@ export async function briefPromptState(
           gateTicket,
         );
       }
-      if (!pivotDone.value) deferred.push("direction_change");
+      if (!pivotDone.value) {
+        deferred.push("direction_change");
+        // Fork (FORK.md 1.64, live 1130f D3): a scope verdict that came after the prompt was
+        // made cannot be in the reply: its "Saved for ... only" line follows as one chat line.
+        void pivotWork
+          .then((late) =>
+            late?.scope && late.unsure ? sendLateScopeLine(deps, run, late) : undefined,
+          )
+          .catch(() => undefined);
+      }
       if (judgedGate || judgedPivot)
         options.onJudged?.({
           waitMs: Date.now() - waitStarted,
@@ -1322,6 +1337,47 @@ export async function briefPromptState(
   } catch (error) {
     getLogger().warn("brief.prompt_state_failed", { error: String(error) });
     return undefined;
+  }
+}
+
+/**
+ * Fork (FORK.md 1.64, live 1130f D3): the direction-change step kept his rule for some agents but
+ * was unsure, and it finished after the run's prompt was made, so the reply could not carry the
+ * line that tells him how to widen it. It follows as ONE short chat line from the same agent,
+ * after the run's reply (waited for, bounded): no push (no run), no card. Never twice for one
+ * message: a standing_set call that already told it (or will) wins.
+ */
+export async function sendLateScopeLine(
+  deps: BriefDeps,
+  run: BriefRun,
+  pivot: NonNullable<BriefPromptState["pivot"]>,
+  options: { pollMs?: number; maxWaitMs?: number } = {},
+): Promise<boolean> {
+  const state = run.sourceMessageId ? messageRuleState(run.sourceMessageId) : undefined;
+  if (state?.lineTold) return false;
+  if (state) state.lineTold = true;
+  const until = Date.now() + (options.maxWaitMs ?? 180_000);
+  for (;;) {
+    const row = await deps.prisma.run
+      .findUnique({ where: { id: run.id }, select: { status: true } })
+      .catch(() => null);
+    if (!row || !(ACTIVE_RUN_STATUSES as readonly string[]).includes(row.status)) break;
+    if (Date.now() >= until) break;
+    await pause(options.pollMs ?? 2_000);
+  }
+  const name = (pivot.savedFor ?? [])[0] ?? "this agent";
+  try {
+    await postCard(
+      deps,
+      { spaceId: run.spaceId, threadId: run.threadId, botId: run.botId },
+      { kind: "text", text: agentOnlyNote(name) },
+      `pivot:${pivot.changeId}:scope-line`,
+    );
+    getLogger().info("direction.scope_line_late", { "run.id": run.id });
+    return true;
+  } catch (error) {
+    getLogger().warn("direction.scope_line_failed", { error: String(error).slice(0, 200) });
+    return false;
   }
 }
 
@@ -1411,7 +1467,7 @@ export function briefInstruction(state: BriefPromptState | undefined): string | 
     lines.push(
       state.pivot.scope
         ? // Fork (FORK.md 1.62): his words make it this agent's (or a few named agents') own.
-          `Direction change (recorded by the platform from the owner's message) for ${(state.pivot.savedFor ?? []).join(", ") || "you"} only: their own standing decision [${state.pivot.key}] now reads "${state.pivot.statement}". Other agents do not get it. Do not record it again with standing_set. Answer his message in a line or two${state.pivot.unsure ? `, and add this line word for word: ${agentOnlyNote((state.pivot.savedFor ?? [])[0] ?? "this agent")}` : ""}.`
+          `Direction change (recorded by the platform from the owner's message) for ${(state.pivot.savedFor ?? []).join(", ") || "you"} only: their own standing decision [${state.pivot.key}] now reads "${state.pivot.statement}". Other agents do not get it. Do not record it again with standing_set.${state.pivot.affected ? ` The ${state.pivot.affected} piece(s) of their open work it affects are listed for him on ONE card with a recommended action each (continue, adapt, drop); cancel, restart or re-brief nothing yourself until he chooses.` : ""} Answer his message in a line or two${state.pivot.unsure ? `, and add this line word for word: ${agentOnlyNote((state.pivot.savedFor ?? [])[0] ?? "this agent")}` : ""}.`
         : `Direction change (recorded by the platform from the owner's message): standing decision [${state.pivot.key}] now reads "${state.pivot.statement}"${state.pivot.previous ? ` and replaced "${state.pivot.previous}"` : ""}. Do not record it again with standing_set. ${
             state.pivot.affected
               ? `The ${state.pivot.affected} piece(s) of open work it affects are listed for him on ONE card with a recommended action each (continue, adapt, drop); cancel, restart or re-brief nothing yourself until he chooses.`

@@ -5256,14 +5256,26 @@ describeJourneys("required product journeys", () => {
         });
         request.on("end", () => {
           const sent = JSON.parse(body) as { messages: Array<{ content: string }> };
-          const input = JSON.parse(sent.messages.at(-1)!.content) as {
+          let input: {
             request?: string;
             message?: string;
             open_work?: Array<{ key: string }>;
-          };
+            rule?: unknown;
+            owner_words?: string;
+          } = {};
+          try {
+            input = JSON.parse(sent.messages.at(-1)!.content);
+          } catch {
+            // Another judge's input (14B-h points the decision judges here): nothing it can read.
+          }
           let answer: Record<string, unknown>;
           let slowGate = false;
-          if (input.message !== undefined) {
+          if (input.rule !== undefined) {
+            // Fork (FORK.md 1.64): the rule-scope judge (14B-d, 14B-h).
+            answer = (input.owner_words ?? "").includes("zz-agent-only")
+              ? { scope: "agent", agents: [], confidence: 0.92 }
+              : { scope: "space", agents: [], confidence: 0.95 };
+          } else if (input.message !== undefined) {
             // The direction-change judge.
             answer = input.message.includes("zz-pivot")
               ? {
@@ -5341,6 +5353,24 @@ describeJourneys("required product journeys", () => {
       await new Promise((resolve) => judgeServer?.close(resolve));
     });
 
+    /** Fork (FORK.md 1.64): the rule-scope judge (a decision judge) answered by this fixture. */
+    async function withScopeJudge<T>(fn: () => Promise<T>): Promise<T> {
+      const { port } = judgeServer!.address() as AddressInfo;
+      const before = {
+        url: process.env.DECISION_JUDGE_URL,
+        model: process.env.DECISION_JUDGE_MODEL,
+      };
+      process.env.DECISION_JUDGE_URL = `http://127.0.0.1:${port}/v1`;
+      process.env.DECISION_JUDGE_MODEL = "fixture";
+      try {
+        return await fn();
+      } finally {
+        if (before.url === undefined) delete process.env.DECISION_JUDGE_URL;
+        else process.env.DECISION_JUDGE_URL = before.url;
+        if (before.model === undefined) delete process.env.DECISION_JUDGE_MODEL;
+        else process.env.DECISION_JUDGE_MODEL = before.model;
+      }
+    }
     async function blocksOf<T>(threadId: string, kind: string): Promise<T[]> {
       const rows = await prisma.message.findMany({
         where: { threadId, role: "bot" },
@@ -5739,8 +5769,15 @@ describeJourneys("required product journeys", () => {
         where: { botId: bot.id, status: "cancelled" },
       });
 
-      await sendAndWait(app, cookie, bot.id, "zz-pivot we are an AI-native studio from now on");
-      await idle([bot.id]);
+      // Fork (FORK.md 1.64): the scope of the rule is read for every change; about the business,
+      // it is every agent's (the fixture answers "space").
+      await withScopeJudge(async () => {
+        await sendAndWait(app, cookie, bot.id, "zz-pivot we are an AI-native studio from now on");
+        await idle([bot.id]);
+        await waitForDatabase(
+          async () => (await blocksOf<ChangeCardBlock>(chat.id, "direction_change")).length > 0,
+        );
+      });
       const cards = await blocksOf<ChangeCardBlock>(chat.id, "direction_change");
       expect(cards).toHaveLength(1);
       expect(cards[0]).toMatchObject({
@@ -5791,6 +5828,75 @@ describeJourneys("required product journeys", () => {
         where: { path: "STANDING.md", botId: null, spaceId: bot.spaceId },
       });
       expect(after?.content ?? "").not.toContain("We are an AI-native studio.");
+    });
+
+    // Fork (FORK.md 1.64, live 1130f D1/D2): "From now on use British spelling." to one agent
+    // was kept for it, then the direction step found ANOTHER agent's briefs affected and wrote it
+    // Space-wide, held those briefs and filed a card; and the rule was saved twice. Through the
+    // executor: the agent's standing_set call and the direction step share ONE scope decision.
+    it("14B-h: a rule kept for one agent holds no other agent's work and is saved once", async () => {
+      const { cookie, bot, chat } = await newChief("Brief Pivot Scope");
+      const other = await maker(cookie);
+      for (const botId of [bot.id, other.bot.id])
+        await rpc(app, cookie, "plans/setMode", { botId, mode: "never" });
+      // The other agent's own locked brief: open work the direction judge will flag.
+      await sendAndWait(app, cookie, other.bot.id, "zz-medium compare three vendors zz-brief");
+      await idle([other.bot.id]);
+      const theirs = (await blocksOf<BriefCardBlock>(other.chat.id, "brief")).at(-1)!;
+      expect(theirs).toMatchObject({ briefState: "locked_by_agent" });
+      const spaceBefore =
+        (
+          await prisma.memoryDocument.findFirst({
+            where: { path: "STANDING.md", botId: null, spaceId: bot.spaceId, scope: "user" },
+          })
+        )?.content ?? "";
+      await withScopeJudge(async () => {
+        await sendAndWait(
+          app,
+          cookie,
+          bot.id,
+          "zz-pivot zz-agent-only From now on use British spelling. zz-standing british-spelling: Use British spelling.",
+        );
+        await idle([bot.id, other.bot.id]);
+        await waitForDatabase(
+          async () =>
+            (
+              await prisma.$queryRawUnsafe<Array<{ n: number }>>(
+                `SELECT count(*)::int AS n FROM "direction_changes" WHERE "botId" = $1`,
+                bot.id,
+              )
+            )[0]!.n > 0,
+        );
+      });
+      const [change] = await prisma.$queryRawUnsafe<
+        Array<{ scope: string; items: unknown[]; vaultPath: string | null }>
+      >(`SELECT "scope", "items", "vaultPath" FROM "direction_changes" WHERE "botId" = $1`, bot.id);
+      expect(change).toMatchObject({ scope: "agent", items: [], vaultPath: null });
+      // The other agent's brief is not held; no card anywhere; the Space's list is untouched.
+      expect(
+        await rpc<{ onHold: boolean }>(app, cookie, "briefs/get", { briefId: theirs.briefId }),
+      ).toMatchObject({ onHold: false });
+      expect(await blocksOf(chat.id, "direction_change")).toHaveLength(0);
+      expect(await blocksOf(other.chat.id, "direction_change")).toHaveLength(0);
+      expect(
+        (
+          await prisma.memoryDocument.findFirst({
+            where: { path: "STANDING.md", botId: null, spaceId: bot.spaceId, scope: "user" },
+          })
+        )?.content ?? "",
+      ).toBe(spaceBefore);
+      // ONE entry for the one rule, in this agent's own list only.
+      const own = await prisma.memoryDocument.findFirst({
+        where: { path: "STANDING.md", botId: bot.id, spaceId: bot.spaceId, scope: "bot" },
+      });
+      const lines = (own?.content ?? "").split("\n").filter((line) => line.startsWith("- ["));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("Use British spelling.");
+      expect(
+        await prisma.memoryDocument.findFirst({
+          where: { path: "STANDING.md", botId: other.bot.id, scope: "bot" },
+        }),
+      ).toBeNull();
     });
   });
 

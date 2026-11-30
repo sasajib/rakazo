@@ -32,8 +32,19 @@ import {
   todayIn,
 } from "../knowledge-vault/write.js";
 import { resolveRuleScope } from "../memory/agent-standing.js";
+import type {
+  MessageRuleState,
+  RuleStep,
+  RuleWrite,
+  ScopeOutcome,
+} from "../memory/message-rule.js";
+import { bindScope, decideScopeOnce, withMessageRule } from "../memory/message-rule.js";
 import type { RuleScopeDecision } from "../memory/rule-scope.js";
-import { parseStandingOrders, setStandingOrder } from "../memory/standing-orders.js";
+import {
+  parseStandingOrders,
+  STANDING_ORDERS_PATH,
+  setStandingOrder,
+} from "../memory/standing-orders.js";
 import type { BriefDeps, BriefPromptState, BriefRun, StandingAccess } from "./briefs.js";
 import {
   briefText,
@@ -296,8 +307,210 @@ export async function detectDirectionChange(
     "direction.judge_model": judged.model ?? "",
   });
   if (!decision.pivot || !decision.key || !decision.statement) return undefined;
+  // Fork (FORK.md 1.64, live 1130f D1/D2/D4): the agent's own standing_set call reads the same
+  // message. Both steps are bound to ONE rule decision of this message (memory/message-rule.ts):
+  // they record one at a time, the second sees what the first wrote or removed.
+  return withMessageRule(input.sourceMessageId, (state) =>
+    recordDirectionChange(deps, run, input, { doc, entries, byKey, decision, config }, state),
+  );
+}
 
-  const previous = entries.find((entry) => entry.key === decision.replacesKey)?.text ?? null;
+type PivotInput = Parameters<typeof detectDirectionChange>[2];
+
+/** What standing_set already did for this message (this process's notes, else the run's revisions). */
+async function priorRuleSteps(
+  prisma: PrismaClient,
+  run: BriefRun,
+  state: MessageRuleState,
+): Promise<{ written: RuleWrite[]; removed: Set<string> }> {
+  if (state.written.size || state.removed.size)
+    return { written: [...state.written.values()], removed: state.removed };
+  // Another process ran the agent's tool call (a resumed run): its commits name the run.
+  try {
+    const revisions = await prisma.memoryRevision.findMany({
+      where: {
+        sourceRunId: run.id,
+        document: { spaceId: run.spaceId, path: STANDING_ORDERS_PATH },
+      },
+      orderBy: { revision: "asc" },
+      select: {
+        documentId: true,
+        revision: true,
+        content: true,
+        document: { select: { scope: true, botId: true } },
+      },
+    });
+    const byDoc = new Map<string, typeof revisions>();
+    for (const row of revisions)
+      byDoc.set(row.documentId, [...(byDoc.get(row.documentId) ?? []), row]);
+    const written: RuleWrite[] = [];
+    const removed = new Set<string>();
+    for (const [documentId, rows] of byDoc) {
+      const first = rows[0]!;
+      const last = rows[rows.length - 1]!;
+      const before =
+        first.revision > 1
+          ? ((
+              await prisma.memoryRevision.findFirst({
+                where: { documentId, revision: first.revision - 1 },
+                select: { content: true },
+              })
+            )?.content ?? "")
+          : "";
+      const was = new Map(parseStandingOrders(before).map((entry) => [entry.key, entry.text]));
+      const now = new Map(
+        parseStandingOrders(last.content).map((entry) => [entry.key, entry.text]),
+      );
+      const own = first.document.scope === "bot" && first.document.botId;
+      for (const [key, text] of now)
+        if (was.get(key) !== text)
+          written.push(
+            own
+              ? { key, scope: "agent", botIds: [first.document.botId!] }
+              : { key, scope: "space", botIds: [] },
+          );
+      for (const key of was.keys()) if (!now.has(key)) removed.add(key);
+    }
+    return { written, removed };
+  } catch {
+    return { written: [], removed: new Set() };
+  }
+}
+
+/** The scope standing_set's writes of this message imply (any Space write = the Space). */
+async function scopeOfWrites(
+  prisma: PrismaClient,
+  run: BriefRun,
+  writes: readonly RuleWrite[],
+): Promise<ScopeOutcome> {
+  if (writes.some((write) => write.scope === "space"))
+    return { scope: "space", botIds: [], names: [], unsure: false, basis: "existing", ms: 0 };
+  const ids = [...new Set(writes.flatMap((write) => write.botIds))];
+  const names = await prisma.bot
+    .findMany({
+      where: { id: { in: ids }, spaceId: run.spaceId },
+      select: { id: true, name: true },
+    })
+    .then((rows) => ids.map((id) => rows.find((row) => row.id === id)?.name ?? "").filter(Boolean))
+    .catch(() => [] as string[]);
+  return {
+    scope: ids.length > 1 ? "group" : "agent",
+    botIds: ids,
+    names,
+    unsure: false,
+    basis: "existing",
+    ms: 0,
+  };
+}
+
+/**
+ * Fork (FORK.md 1.64): records the change of ONE message under its one rule decision.
+ *  - A rule standing_set removed for this message is not read back as a new rule (D4).
+ *  - The scope is the message's: the one standing_set decided, or where its writes went, or (a
+ *    Space entry replaced) the Space, or the scope judge now. It never widens later (D1).
+ *  - Only work of the agents inside that scope can be held or listed on the card (D1).
+ *  - When standing_set already wrote the rule, no second entry is written (D2).
+ */
+async function recordDirectionChange(
+  deps: BriefDeps,
+  run: BriefRun,
+  input: PivotInput,
+  judged: {
+    doc: { content: string; revision: number };
+    entries: ReturnType<typeof parseStandingOrders>;
+    byKey: Map<string, Omit<StoredChangeItem, "id" | "recommended">>;
+    decision: ReturnType<typeof decidePivot>;
+    config: BriefConfig;
+  },
+  state: MessageRuleState,
+): Promise<BriefPromptState["pivot"]> {
+  const { doc, entries, byKey, decision, config } = judged;
+  const { store } = input;
+  const key = decision.key ?? "";
+  const statement = decision.statement ?? "";
+  // A step of this message that ran before (another attempt) already recorded it.
+  const known = await store.changeOfMessage(input.sourceMessageId);
+  if (known)
+    return known.status === "undone"
+      ? undefined
+      : {
+          changeId: known.id,
+          key: known.key,
+          statement: known.statement,
+          affected: known.items.length,
+          ...(await scopedPivotFields(deps.prisma, known)),
+        };
+  const prior = await priorRuleSteps(deps.prisma, run, state);
+  // D4: removing a rule removes it. The judge reads "undo that rule" as the rule turned around
+  // ("... may ... again"); the agent already removed the entry, so nothing new is recorded.
+  if (prior.removed.has(key) || (decision.replacesKey && prior.removed.has(decision.replacesKey))) {
+    getLogger().info("direction.removal_only", {
+      "run.id": run.id,
+      "direction.removed": prior.removed.size,
+    });
+    return undefined;
+  }
+
+  // The one scope of this message.
+  const replacesSpace = Boolean(
+    decision.replacesKey && entries.some((entry) => entry.key === decision.replacesKey),
+  );
+  let bound: { decision: ScopeOutcome; first: boolean; by: RuleStep } | undefined;
+  if (state.scope) bound = await decideScopeOnce(state, "direction_change", () => state.scope!);
+  else if (prior.written.length) {
+    const fromWrites = await scopeOfWrites(deps.prisma, run, prior.written);
+    bindScope(state, "standing_set", fromWrites);
+    bound = { decision: fromWrites, first: false, by: "standing_set" };
+  } else if (replacesSpace || entries.some((entry) => entry.key === key) || !input.standing.agent) {
+    // A Space entry he changes stays the Space's (as in standing_set); no agent lists = as before.
+    const space: ScopeOutcome = {
+      scope: "space",
+      botIds: [],
+      names: [],
+      unsure: false,
+      basis: "existing",
+      ms: 0,
+    };
+    bindScope(state, "direction_change", space);
+    bound = { decision: space, first: true, by: "direction_change" };
+  } else {
+    const self = await deps.prisma.bot
+      .findFirst({
+        where: { id: run.botId, spaceId: run.spaceId },
+        select: { id: true, name: true },
+      })
+      .catch(() => null);
+    bound = await decideScopeOnce(state, "direction_change", () =>
+      self
+        ? resolveRuleScope({
+            prisma: deps.prisma,
+            spaceId: run.spaceId,
+            userId: run.userId,
+            self,
+            ownerWords: input.text,
+            rule: { kind: "decision", key, text: statement },
+            runId: run.id,
+            via: "direction_change",
+            judge: input.scopeJudge,
+          })
+        : Promise.resolve<ScopeOutcome>({
+            scope: "space",
+            botIds: [],
+            names: [],
+            unsure: false,
+            basis: "existing",
+            ms: 0,
+          }),
+    );
+  }
+  const scope = bound.decision;
+  const scoped = scope.scope !== "space";
+  // Told to him once, by the step that made the decision.
+  const unsure = scope.unsure && bound.first && bound.by === "direction_change";
+  // A rule kept for some agents replaces nothing in the Space's list.
+  const previous = scoped
+    ? null
+    : (entries.find((entry) => entry.key === decision.replacesKey)?.text ?? null);
   // Fork (FORK.md 1.57, live D20): the judge thinks for seconds while the run goes on; a brief the
   // agent replaced meanwhile (its new version already follows his message) is re-read here and
   // left off the card, so the card never recommends adapting a brief that no longer exists.
@@ -312,7 +525,7 @@ export async function detectDirectionChange(
       "run.id": run.id,
       "direction.replaced_briefs": replacedMeanwhile.size,
     });
-  const items: StoredChangeItem[] = (decision.affected ?? []).flatMap((entry) => {
+  const judgedItems: StoredChangeItem[] = (decision.affected ?? []).flatMap((entry) => {
     const work = byKey.get(entry.key);
     if (!work || replacedMeanwhile.has(work.refId)) return [];
     return [
@@ -325,41 +538,28 @@ export async function detectDirectionChange(
       },
     ];
   });
-  // Fork (FORK.md 1.62, live 1130c N1): a change that touches no open work and supersedes no
-  // standing entry may be one agent's own rule ("from now on always add a last row ..." about
-  // its own files). His words decide (the scope judge; the safe default is this agent alone):
-  // kept for this agent or the agents he named, it goes to their own standing orders only, with
-  // no card and no vault note; the Space's STANDING.md is not touched.
-  let scoped: (RuleScopeDecision & { scope: "agent" | "group" }) | undefined;
-  if (
-    !items.length &&
-    !previous &&
-    !entries.some((entry) => entry.key === decision.key) &&
-    input.standing.agent
-  ) {
-    const self = await deps.prisma.bot
-      .findFirst({
-        where: { id: run.botId, spaceId: run.spaceId },
-        select: { id: true, name: true },
-      })
-      .catch(() => null);
-    if (self) {
-      const decided = await resolveRuleScope({
-        prisma: deps.prisma,
-        spaceId: run.spaceId,
-        userId: run.userId,
-        self,
-        ownerWords: input.text,
-        rule: { kind: "decision", key: decision.key, text: decision.statement },
-        runId: run.id,
-        via: "direction_change",
-        judge: input.scopeJudge,
-      });
-      if (decided.scope !== "space")
-        scoped = decided as RuleScopeDecision & { scope: "agent" | "group" };
-    }
-  }
-  if (scoped) return recordScopedChange(deps, run, input, decision, scoped);
+  // D1: a rule for some agents touches only their work; another agent's brief is never held.
+  const items = scoped
+    ? judgedItems.filter((item) => scope.botIds.includes(item.botId))
+    : judgedItems;
+  if (items.length < judgedItems.length)
+    getLogger().info("direction.out_of_scope", {
+      "run.id": run.id,
+      "direction.scope": scope.scope,
+      "direction.left_out": judgedItems.length - items.length,
+    });
+  // D2: the agent's own standing_set already saved this message's rule: one entry per rule.
+  const alreadySaved = prior.written.length > 0;
+  if (scoped && !items.length)
+    return recordScopedChange(
+      deps,
+      run,
+      input,
+      decision,
+      scope,
+      { unsure, write: !alreadySaved },
+      state,
+    );
 
   const change: ChangeRow = {
     id: randomUUID(),
@@ -370,10 +570,10 @@ export async function detectDirectionChange(
     runId: run.id,
     sourceMessageId: input.sourceMessageId,
     messageId: null,
-    key: decision.key,
-    statement: decision.statement,
-    previous,
-    replacedKey: decision.replacesKey ?? null,
+    key,
+    statement,
+    previous: alreadySaved ? null : previous,
+    replacedKey: alreadySaved || scoped ? null : (decision.replacesKey ?? null),
     confidence: decision.confidence ?? null,
     items,
     status: items.length ? "pending" : "decided",
@@ -382,6 +582,7 @@ export async function detectDirectionChange(
     decisionId: null,
     decidedAt: null,
     createdAt: new Date(),
+    ...(scoped ? { scope: scope.scope, scopeBotIds: scope.botIds } : {}),
   };
   // Another attempt of the same run already recorded this message's change.
   if (!(await store.insertChange(change))) {
@@ -392,38 +593,57 @@ export async function detectDirectionChange(
           key: again.key,
           statement: again.statement,
           affected: again.items.length,
+          ...(await scopedPivotFields(deps.prisma, again)),
         }
       : undefined;
   }
 
-  // (i) the standing decision, replacing the superseded entry in place.
+  // (i) the standing decision, replacing the superseded entry in place (unless already saved).
   const today = await userToday(deps.prisma, run.userId);
-  let recorded = false;
-  for (let attempt = 0; attempt < 2 && !recorded; attempt += 1) {
-    const current = attempt === 0 ? doc : await input.standing.read();
-    const edit = setStandingOrder(
-      current.content,
-      { kind: "decision", key: decision.key, text: decision.statement },
-      today,
-    );
-    if ("error" in edit) {
-      getLogger().warn("direction.standing_refused", { "direction.id": change.id });
-      break;
+  let recorded = alreadySaved;
+  if (!alreadySaved && scoped) {
+    let count = 0;
+    for (const botId of scope.botIds) {
+      const own = input.standing.agent?.(botId);
+      if (own && (await writeStandingDecision(own, key, statement, today))) count += 1;
     }
-    if (edit.action === "unchanged") {
-      recorded = true;
-      break;
-    }
-    try {
-      await input.standing.commit(edit.content, current.revision);
-      recorded = true;
-    } catch (error) {
-      if (attempt === 1)
-        getLogger().warn("direction.standing_commit_failed", {
-          error: String(error).slice(0, 200),
-        });
+    recorded = count > 0;
+  } else if (!alreadySaved) {
+    for (let attempt = 0; attempt < 2 && !recorded; attempt += 1) {
+      const current = attempt === 0 ? doc : await input.standing.read();
+      const edit = setStandingOrder(
+        current.content,
+        { kind: "decision", key, text: statement },
+        today,
+      );
+      if ("error" in edit) {
+        getLogger().warn("direction.standing_refused", { "direction.id": change.id });
+        break;
+      }
+      if (edit.action === "unchanged") {
+        recorded = true;
+        break;
+      }
+      try {
+        await input.standing.commit(edit.content, current.revision);
+        recorded = true;
+      } catch (error) {
+        if (attempt === 1)
+          getLogger().warn("direction.standing_commit_failed", {
+            error: String(error).slice(0, 200),
+          });
+      }
     }
   }
+  if (!alreadySaved && recorded)
+    state.pivot = {
+      key,
+      scope: scope.scope,
+      botIds: scope.botIds,
+      changeId: change.id,
+      created: !previous,
+      claimed: false,
+    };
 
   // (iii) hold the expensive and outward steps of the affected briefs until he chooses.
   for (const item of items)
@@ -441,30 +661,36 @@ export async function detectDirectionChange(
   resetBriefHoldCache();
   const current = (await store.change(change.id)) ?? change;
 
-  const messageId = await postBriefCardMessage(
-    deps,
-    current,
-    directionChangeBlock(current),
-    `pivot:${change.id}:card`,
-    { id: run.id, lease: input.lease },
-  );
-  await store.updateChange(change.id, { messageId });
+  if (!scoped || items.length) {
+    const messageId = await postBriefCardMessage(
+      deps,
+      current,
+      directionChangeBlock(current),
+      `pivot:${change.id}:card`,
+      { id: run.id, lease: input.lease },
+    );
+    await store.updateChange(change.id, { messageId });
+  }
 
-  const vaultPath = await writeVaultNote(
-    deps.prisma,
-    {
-      spaceId: run.spaceId,
-      userId: run.userId,
-      path: `decisions/${decision.key}`,
-      title: `Decision: ${decision.key}`,
-      content: `${decision.statement}${previous ? `\n\nSupersedes: ${previous}` : ""}\n\nRecorded from the owner's message as standing decision [${decision.key}].`,
-      author: "platform (direction change)",
-    },
-    config,
-  ).catch((error: unknown) => {
-    getLogger().warn("direction.vault_failed", { error: String(error).slice(0, 200) });
-    return undefined;
-  });
+  // The vault holds decisions every agent reads: never one kept for some agents.
+  const savedKey = alreadySaved ? (prior.written[0]?.key ?? key) : key;
+  const vaultPath = scoped
+    ? undefined
+    : await writeVaultNote(
+        deps.prisma,
+        {
+          spaceId: run.spaceId,
+          userId: run.userId,
+          path: `decisions/${savedKey}`,
+          title: `Decision: ${savedKey}`,
+          content: `${statement}${previous && !alreadySaved ? `\n\nSupersedes: ${previous}` : ""}\n\nRecorded from the owner's message as standing decision [${savedKey}].`,
+          author: "platform (direction change)",
+        },
+        config,
+      ).catch((error: unknown) => {
+        getLogger().warn("direction.vault_failed", { error: String(error).slice(0, 200) });
+        return undefined;
+      });
   if (vaultPath) await store.updateChange(change.id, { vaultPath });
 
   getLogger().info("direction.change", {
@@ -472,17 +698,21 @@ export async function detectDirectionChange(
     "direction.id": change.id,
     "direction.replaced": Boolean(previous),
     "direction.recorded": recorded,
+    "direction.already_saved": alreadySaved,
     "direction.affected": items.length,
     "direction.briefs": items.filter((item) => item.type === "brief").length,
     "direction.runs": items.filter((item) => item.type === "run").length,
     "direction.vault": Boolean(vaultPath),
+    "direction.scope": scope.scope,
   });
   return {
     changeId: change.id,
-    key: change.key,
+    key: alreadySaved ? savedKey : change.key,
     statement: change.statement,
-    ...(previous ? { previous } : {}),
+    ...(previous && !alreadySaved ? { previous } : {}),
     affected: items.length,
+    ...(scoped ? { scope: scope.scope as "agent" | "group", savedFor: scope.names } : {}),
+    ...(scoped && unsure ? { unsure: true } : {}),
   };
 }
 
@@ -504,6 +734,7 @@ async function scopedPivotFields(
  * Fork (FORK.md 1.62): records a change kept for this agent (or the named agents) in their own
  * standing orders. The row is kept (decided, no items), so a resumed run does not read the
  * message again and "not a change of direction" can take it back from the same lists.
+ * Fork (FORK.md 1.64): `write: false` = the agent's standing_set already saved it (D2).
  */
 async function recordScopedChange(
   deps: BriefDeps,
@@ -514,10 +745,13 @@ async function recordScopedChange(
     statement?: string | undefined;
     confidence?: number | undefined;
   },
-  scoped: RuleScopeDecision & { scope: "agent" | "group" },
+  scoped: RuleScopeDecision,
+  options: { unsure: boolean; write: boolean },
+  state: MessageRuleState,
 ): Promise<BriefPromptState["pivot"]> {
   const key = decision.key ?? "";
   const statement = decision.statement ?? "";
+  const scope = scoped.scope === "group" ? "group" : "agent";
   const change: ChangeRow = {
     id: randomUUID(),
     spaceId: run.spaceId,
@@ -539,7 +773,7 @@ async function recordScopedChange(
     decisionId: null,
     decidedAt: null,
     createdAt: new Date(),
-    scope: scoped.scope,
+    scope,
     scopeBotIds: scoped.botIds,
   };
   if (!(await input.store.insertChange(change))) {
@@ -556,21 +790,32 @@ async function recordScopedChange(
   }
   const today = await userToday(deps.prisma, run.userId);
   let recorded = 0;
-  for (const botId of scoped.botIds) {
-    const own = input.standing.agent?.(botId);
-    if (!own) continue;
-    if (await writeStandingDecision(own, key, statement, today)) recorded += 1;
-  }
+  if (options.write)
+    for (const botId of scoped.botIds) {
+      const own = input.standing.agent?.(botId);
+      if (!own) continue;
+      if (await writeStandingDecision(own, key, statement, today)) recorded += 1;
+    }
+  if (recorded)
+    state.pivot = {
+      key,
+      scope,
+      botIds: scoped.botIds,
+      changeId: change.id,
+      created: true,
+      claimed: false,
+    };
   getLogger().info("direction.change", {
     "run.id": run.id,
     "direction.id": change.id,
     "direction.replaced": false,
-    "direction.recorded": recorded > 0,
+    "direction.recorded": recorded > 0 || !options.write,
+    "direction.already_saved": !options.write,
     "direction.affected": 0,
     "direction.briefs": 0,
     "direction.runs": 0,
     "direction.vault": false,
-    "direction.scope": scoped.scope,
+    "direction.scope": scope,
     "direction.scope_agents": scoped.botIds.length,
   });
   return {
@@ -578,9 +823,9 @@ async function recordScopedChange(
     key,
     statement,
     affected: 0,
-    scope: scoped.scope,
+    scope,
     savedFor: scoped.names,
-    ...(scoped.unsure ? { unsure: true } : {}),
+    ...(options.unsure ? { unsure: true } : {}),
   };
 }
 

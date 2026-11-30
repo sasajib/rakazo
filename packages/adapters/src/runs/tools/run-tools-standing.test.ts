@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const suggestRelated = vi.hoisted(() =>
   vi.fn(async () => [] as { key: string; similarity: number }[]),
@@ -22,6 +22,19 @@ vi.mock("../../decisions/judge.js", async (importOriginal) => ({
   judgeRuleScope,
 }));
 
+// Fork (FORK.md 1.64): the standing_set removal that takes back the platform's reading.
+const decideDirectionChange = vi.hoisted(() => vi.fn(async () => ({ block: {}, messages: [] })));
+vi.mock("../../briefs/pivot.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../briefs/pivot.js")>()),
+  decideDirectionChange,
+}));
+
+import {
+  decideScopeOnce,
+  messageRuleState,
+  resetMessageRules,
+  withMessageRule,
+} from "../../memory/message-rule.js";
 import { memoryTools } from "./run-tools-memory.js";
 
 const doc = (content: string) => ({ documents: [{ revision: 3, content }] });
@@ -313,5 +326,163 @@ describe("standing_set scope (FORK.md 1.62, live 1130c N1)", () => {
     )) as { error?: string };
     expect(out.error).toContain("only through standing_set");
     expect(h.commit).not.toHaveBeenCalled();
+  });
+});
+
+// FORK.md 1.64 (live 1130f D1/D2/D4): one rule decision per owner message, shared with the
+// platform's direction-change step (briefs/pivot.ts) through memory/message-rule.ts.
+describe("standing_set bound to the message's one rule decision", () => {
+  const save = (h: ReturnType<typeof harness>, args: Record<string, unknown>) =>
+    memoryTools.standing_set!(h.ctx as never, { args, finish: h.finish } as never) as Promise<
+      Record<string, unknown>
+    >;
+  const scopes = (h: ReturnType<typeof harness>) =>
+    h.commit.mock.calls.map(([request]) => `${request.scope}:${request.botId ?? ""}`);
+  const ofMessage = (h: ReturnType<typeof harness>, id: string) => {
+    (h.ctx.run as Record<string, unknown>).sourceMessageId = id;
+    return h;
+  };
+  const RULE = { kind: "rule", key: "british-spelling", text: "Use British spelling." };
+  // A queued answer an earlier case left unread must not leak in.
+  beforeEach(() => {
+    judgeRuleScope.mockReset();
+    judgeRuleScope.mockImplementation(async () => ({
+      answer: { scope: "space", agents: [], confidence: 0.95 },
+      ms: 1,
+    }));
+  });
+
+  it("reuses the direction step's agent decision: no second judge, never wider", async () => {
+    resetMessageRules();
+    const h = ofMessage(
+      harness("# Standing orders\n", {}, "From now on use British spelling."),
+      "m-1",
+    );
+    await withMessageRule("m-1", (state) =>
+      decideScopeOnce(state, "direction_change", async () => ({
+        scope: "agent",
+        botIds: ["bot-s"],
+        names: ["Stamp"],
+        unsure: false,
+        basis: "judge",
+        ms: 1,
+      })),
+    );
+    // The judge would say "space" now: it is not asked.
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "space", agents: [], confidence: 0.99 },
+      ms: 1,
+    });
+    const out = await save(h, RULE);
+    expect(judgeRuleScope).not.toHaveBeenCalled();
+    expect(scopes(h)).toEqual(["bot:bot-s"]);
+    expect(out).toMatchObject({ ok: true, scope: "agent" });
+    // Noted for the direction step: written once, where.
+    expect([...messageRuleState("m-1").written.values()]).toEqual([
+      { key: "british-spelling", scope: "agent", botIds: ["bot-s"] },
+    ]);
+  });
+
+  it("decides once for the message: a second rule of it asks no second judge", async () => {
+    resetMessageRules();
+    const h = ofMessage(harness("# Standing orders\n"), "m-2");
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "agent", agents: [], confidence: 0.9 },
+      ms: 1,
+    });
+    await save(h, RULE);
+    await save(h, { kind: "rule", key: "oxford-comma", text: "No Oxford comma." });
+    expect(judgeRuleScope).toHaveBeenCalledTimes(1);
+    expect(scopes(h)).toEqual(["bot:bot-s", "bot:bot-s"]);
+    expect(messageRuleState("m-2").scopeBy).toBe("standing_set");
+  });
+
+  it("an unsure decision the direction step made: the line is told once, by whoever tells it first", async () => {
+    resetMessageRules();
+    const h = ofMessage(harness("# Standing orders\n"), "m-3");
+    await withMessageRule("m-3", async (state) => {
+      await decideScopeOnce(state, "direction_change", async () => ({
+        scope: "agent",
+        botIds: ["bot-s"],
+        names: ["Stamp"],
+        unsure: true,
+        basis: "low_confidence",
+        ms: 1,
+      }));
+    });
+    const first = await save(h, RULE);
+    expect(String(first.note)).toContain('Saved for Stamp only; say "for all agents"');
+    expect(messageRuleState("m-3").lineTold).toBe(true);
+    const second = await save(h, { kind: "rule", key: "oxford-comma", text: "No Oxford comma." });
+    expect(String(second.note)).not.toContain("for all agents");
+  });
+
+  it("D2: the first new rule goes under the key the platform already recorded his message as", async () => {
+    resetMessageRules();
+    const h = ofMessage(harness("# Standing orders\n"), "m-4");
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "agent", agents: [], confidence: 0.9 },
+      ms: 1,
+    });
+    const state = messageRuleState("m-4");
+    state.pivot = {
+      key: "spelling",
+      scope: "agent",
+      botIds: ["bot-s"],
+      changeId: "chg-1",
+      created: true,
+      claimed: false,
+    };
+    const out = await save(h, {
+      kind: "rule",
+      key: "use-british-spelling",
+      text: "Use British spelling.",
+    });
+    const content = String(h.commit.mock.calls[0]![0].content);
+    expect(content).toContain("[rule spelling]");
+    expect(content).not.toContain("use-british-spelling");
+    expect(out).toMatchObject({ ok: true, key: "spelling" });
+    expect(state.pivot.claimed).toBe(true);
+    // A second, different rule of the same message keeps its own key.
+    await save(h, { kind: "rule", key: "oxford-comma", text: "No Oxford comma." });
+    expect(String(h.commit.mock.calls[1]![0].content)).toContain("oxford-comma");
+  });
+
+  it("D4: removing the entry the platform wrote for this message takes its reading back", async () => {
+    resetMessageRules();
+    decideDirectionChange.mockClear();
+    const SPACE =
+      "# Standing orders\n\n- [decision no-sunday-messages] 2026-11-30: Agents may message clients on Sundays again.\n";
+    const h = ofMessage(harness(SPACE, {}, "Undo that Sunday rule."), "m-5");
+    const state = messageRuleState("m-5");
+    state.pivot = {
+      key: "no-sunday-messages",
+      scope: "space",
+      botIds: [],
+      changeId: "chg-2",
+      created: false,
+      claimed: false,
+    };
+    const out = await save(h, { kind: "rule", key: "no-sunday-messages", text: "" });
+    expect(decideDirectionChange).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ spaceId: "space-1" }),
+      expect.objectContaining({ changeId: "chg-2", undo: true }),
+    );
+    expect(out.ok).toBe(true);
+    expect(state.pivot).toBeUndefined();
+    expect([...state.removed]).toEqual(["no-sunday-messages"]);
+    expect(judgeRuleScope).not.toHaveBeenCalled();
+  });
+
+  it("a run with no message of his keeps the old, unbound behaviour", async () => {
+    resetMessageRules();
+    const h = harness("# Standing orders\n");
+    judgeRuleScope.mockResolvedValueOnce({
+      answer: { scope: "agent", agents: [], confidence: 0.9 },
+      ms: 1,
+    });
+    await save(h, RULE);
+    expect(judgeRuleScope).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,7 +8,8 @@ import {
   runAsTenant,
   storedMessageBlocks,
 } from "@rakazo/db";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { decideScopeOnce, resetMessageRules, withMessageRule } from "../memory/message-rule.js";
 import type { BriefRun, StandingAccess } from "./briefs.js";
 import {
   applyBriefDecision,
@@ -29,6 +30,7 @@ import {
   resetBriefHoldCache,
   resetLateBriefGates,
   SELF_BRIEF_FIRST_NOTE,
+  sendLateScopeLine,
   settleBriefGateAtTurnEnd,
   supersedeBrief,
   withBriefAttached,
@@ -202,6 +204,46 @@ async function world(name: string) {
     cleanup,
     actor: { spaceId: space.id, userId },
   };
+}
+
+/** Appends one line to an agent's own list kept in the test (what standing_set would write). */
+async function writeOwn(
+  own: Map<string, StandingAccess & { content: string; revision: number }>,
+  botId: string,
+  line: string,
+) {
+  if (!own.has(botId)) own.set(botId, standingDoc(""));
+  const doc = own.get(botId)!;
+  const base = doc.content || "# Standing orders\n";
+  await doc.commit(`${base}\n- ${line}\n`.replace(/\n\n+-/g, "\n\n-"), doc.revision);
+}
+
+/** The Space STANDING.md revisions a run's removal of `no-sunday-messages` leaves in the DB. */
+async function recordRemovalRevision(
+  w: Awaited<ReturnType<typeof world>>,
+  run: BriefRun,
+  before: string,
+) {
+  const after = before
+    .split("\n")
+    .filter((line) => !line.includes("no-sunday-messages"))
+    .join("\n");
+  const document = await w.db.prisma.memoryDocument.create({
+    data: {
+      spaceId: w.space.id,
+      userId: w.userId,
+      scope: "user",
+      path: "STANDING.md",
+      content: after,
+      revision: 2,
+    },
+  });
+  await w.db.prisma.memoryRevision.create({
+    data: { documentId: document.id, revision: 1, content: before },
+  });
+  await w.db.prisma.memoryRevision.create({
+    data: { documentId: document.id, revision: 2, content: after, sourceRunId: run.id },
+  });
 }
 
 const judgeOf =
@@ -1498,6 +1540,366 @@ describePostgres("brief lock under PostgreSQL (fork 1.49)", () => {
       await w.cleanup();
     }
   }, 120_000);
+
+  // FORK.md 1.64 (live 1130f D1-D4): "From now on use British spelling." to ONE agent was kept
+  // for it by the scope judge, then the direction-change step found two of ANOTHER agent's briefs
+  // "affected", skipped the scope check and wrote it Space-wide + vault, held both briefs and
+  // filed a card. The scope is now decided once per message and binds every step; another agent's
+  // work is never held by a rule kept for this one; one entry per rule; a removal removes.
+  it("live 1130f D1-D4: one rule decision per message binds the direction-change step", async () => {
+    const w = await world("Briefs pivot scope 2");
+    const config = briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "30000" });
+    resetMessageRules();
+    try {
+      await runAsTenant(w.actor, async () => {
+        const store = createBriefStore(w.db.prisma);
+        const SPACE =
+          "# Standing orders\n\n- [rule reports] 2026-11-24: Reports are short.\n- [rule no-sunday-messages] 2026-11-24: Never message clients on Sundays.\n";
+        const space = standingDoc(SPACE);
+        const own = new Map<string, ReturnType<typeof standingDoc>>();
+        const standing: StandingAccess = {
+          read: () => space.read(),
+          commit: (next, expected) => space.commit(next, expected),
+          agent(botId) {
+            if (!own.has(botId)) own.set(botId, standingDoc(""));
+            return own.get(botId)!;
+          },
+        };
+        // Two locked briefs of the OTHER agent (Designer) and one of Chief's own.
+        const designerBrief = async (title: string) => {
+          const run = await w.turn(`build ${title}`, {
+            bot: w.designer,
+            thread: w.designerThread,
+          });
+          return String(
+            (
+              await writeBrief(
+                w.deps,
+                run,
+                { title, goal: `${title} for the agency.`, done_when: ["It exists"] },
+                { ownerStartedRun: true, config },
+              )
+            ).briefId,
+          );
+        };
+        const outreach = await designerBrief("LinkedIn outreach wave 1");
+        const aeo = await designerBrief("AEO pass on the site");
+        const chiefRun = await w.turn("write the client report");
+        const report = String(
+          (
+            await writeBrief(
+              w.deps,
+              chiefRun,
+              { title: "Client report", goal: "A short report.", done_when: ["Sent to him"] },
+              { ownerStartedRun: true, config },
+            )
+          ).briefId,
+        );
+        const reading = (over: Partial<PivotJudgeAnswer> = {}): PivotJudgeAnswer => ({
+          directionChange: true,
+          confidence: 0.92,
+          replacesKey: null,
+          key: "british-spelling",
+          statement: "All writing uses British spelling.",
+          affected: [],
+          reason: "",
+          ...over,
+        });
+        const scopes: string[] = [];
+        const detect = (
+          run: BriefRun,
+          text: string,
+          pivot: PivotJudgeAnswer,
+          scope: { scope: string; agents: string[]; confidence: number } | "timeout" = "timeout",
+        ) =>
+          detectDirectionChange(w.deps, run, {
+            store,
+            text,
+            sourceMessageId: run.sourceMessageId!,
+            recent: [],
+            standing,
+            config,
+            judge: async () => ({ answer: pivot, ms: 3, model: "test" }),
+            scopeJudge: async (input) => {
+              scopes.push(input.thisAgent);
+              return { answer: scope as never, ms: 2 };
+            },
+          });
+        const held = async () =>
+          (await Promise.all([outreach, aeo, report].map((id) => store.get(id)))).map((row) =>
+            Boolean(row?.holdChangeId),
+          );
+        // The open work the judge sees: W1/W2 Designer's briefs, W3 Chief's brief (newest last).
+        const keyOf = async (briefId: string, run: BriefRun, text: string) => {
+          let seen = "";
+          await detectDirectionChange(w.deps, run, {
+            store,
+            text,
+            sourceMessageId: `probe-${randomUUID()}`,
+            recent: [],
+            standing,
+            config,
+            judge: async (input: string) => {
+              seen = input;
+              return { answer: "error" as const, ms: 1 };
+            },
+          });
+          const title = (await store.get(briefId))!.title;
+          return (JSON.parse(seen).open_work as Array<{ key: string; title: string }>).find(
+            (item) => item.title === title,
+          )!.key;
+        };
+
+        // (D1) The judge flags Designer's two briefs; the scope judge is unsure (agent, 0.6):
+        // the rule is Chief's own, NOTHING of Designer's is held, no card, Space untouched.
+        const words = "From now on use British spelling.";
+        const spelling = await w.turn(words);
+        const k1 = await keyOf(outreach, spelling, words);
+        const k2 = await keyOf(aeo, spelling, words);
+        const kept = await detect(
+          spelling,
+          words,
+          reading({
+            affected: [
+              { key: k1, action: "adapt", reason: "copy" },
+              { key: k2, action: "adapt", reason: "copy" },
+            ],
+          }),
+          { scope: "space", agents: [], confidence: 0.6 },
+        );
+        expect(kept).toMatchObject({
+          scope: "agent",
+          savedFor: ["Chief"],
+          affected: 0,
+          unsure: true,
+        });
+        expect(space.content).toBe(SPACE);
+        expect(own.get(w.chief.id)!.content).toContain("[decision british-spelling]");
+        expect(own.has(w.designer.id)).toBe(false);
+        expect(await held()).toEqual([false, false, false]);
+        expect(await w.cards("direction_change")).toHaveLength(0);
+        expect(await w.cards("direction_change", w.designerThread.id)).toHaveLength(0);
+        expect(await store.changeOfMessage(spelling.sourceMessageId!)).toMatchObject({
+          scope: "agent",
+          items: [],
+          vaultPath: null,
+        });
+
+        // (D1) Kept for Chief, the judge flags Designer's brief AND Chief's own: only Chief's own
+        // brief is held and listed; the rule is in Chief's list only.
+        const tone = "From now on your reports use a warm tone.";
+        const toneRun = await w.turn(tone);
+        const k3 = await keyOf(report, toneRun, tone);
+        const k1b = await keyOf(outreach, toneRun, tone);
+        const toned = await detect(
+          toneRun,
+          tone,
+          reading({
+            key: "warm-tone",
+            statement: "Reports use a warm tone.",
+            affected: [
+              { key: k1b, action: "adapt", reason: "tone" },
+              { key: k3, action: "adapt", reason: "tone" },
+            ],
+          }),
+          { scope: "agent", agents: [], confidence: 0.95 },
+        );
+        expect(toned).toMatchObject({ scope: "agent", affected: 1 });
+        expect(toned?.unsure).toBeUndefined();
+        expect(await held()).toEqual([false, false, true]);
+        const card = (await w.cards("direction_change")).at(-1)!;
+        expect(card.items.map((item) => item.title)).toEqual(["Client report"]);
+        expect(space.content).toBe(SPACE);
+        expect(own.get(w.chief.id)!.content).toContain("[decision warm-tone]");
+        expect(briefInstruction({ active: [], config, pivot: toned } as never)).toContain(
+          "for Chief only",
+        );
+        await decideDirectionChange(w.deps, w.actor, {
+          changeId: toned!.changeId,
+          undo: true,
+          standing,
+        });
+        expect(await held()).toEqual([false, false, false]);
+
+        // (D1/D2) The agent's standing_set call came first (sure: this agent): the direction
+        // step uses THAT decision (no second scope judge), writes no second entry, holds
+        // nothing of Designer's and owes him no widen line.
+        const csv = 'From now on always add a last row "zz,checked" to your CSV files.';
+        const csvRun = await w.turn(csv);
+        await withMessageRule(csvRun.sourceMessageId!, async (state) => {
+          await decideScopeOnce(state, "standing_set", async () => ({
+            scope: "agent",
+            botIds: [w.chief.id],
+            names: ["Chief"],
+            unsure: false,
+            basis: "judge",
+            ms: 1,
+          }));
+          await writeOwn(
+            own,
+            w.chief.id,
+            "[rule csv-last-row] 2026-11-30: CSV files end with zz,checked.",
+          );
+          state.written.set("csv-last-row", {
+            key: "csv-last-row",
+            scope: "agent",
+            botIds: [w.chief.id],
+          });
+        });
+        const judgedBefore = scopes.length;
+        const csvKey = await keyOf(outreach, csvRun, csv);
+        const csvPivot = await detect(
+          csvRun,
+          csv,
+          reading({
+            key: "csv-checked-row",
+            statement: "Every CSV file agents produce ends with a zz,checked row.",
+            affected: [{ key: csvKey, action: "adapt", reason: "csv" }],
+          }),
+          { scope: "space", agents: [], confidence: 0.95 },
+        );
+        expect(scopes.length).toBe(judgedBefore);
+        expect(csvPivot).toMatchObject({ scope: "agent", affected: 0 });
+        expect(csvPivot?.unsure).toBeUndefined();
+        const chiefList = own.get(w.chief.id)!.content;
+        expect(chiefList).toContain("csv-last-row");
+        expect(chiefList).not.toContain("csv-checked-row");
+        expect(space.content).toBe(SPACE);
+        expect(await held()).toEqual([false, false, false]);
+
+        // (D2) Space-wide: standing_set wrote the Space's list first; the direction step adds no
+        // second line (its card and vault note as before for a Space rule).
+        const sunday = "From now on, all agents: never call clients after 8 pm.";
+        const sundayRun = await w.turn(sunday);
+        const spaceBefore = space.content;
+        await withMessageRule(sundayRun.sourceMessageId!, async (state) => {
+          state.written.set("no-late-calls", { key: "no-late-calls", scope: "space", botIds: [] });
+        });
+        const late = await detect(
+          sundayRun,
+          sunday,
+          reading({ key: "late-calls", statement: "Agents never call clients after 8 pm." }),
+        );
+        expect(late?.scope).toBeUndefined();
+        expect(space.content).toBe(spaceBefore);
+        expect((await store.changeOfMessage(sundayRun.sourceMessageId!))!.scope).toBe("space");
+
+        // (D4) "Undo that Sunday rule: remove both keys": the agent removed the key; the judge
+        // reads the rule turned around ("may ... again") replacing it. Nothing is recorded.
+        const undo = "Undo that Sunday rule: remove both keys.";
+        const undoRun = await w.turn(undo);
+        await withMessageRule(undoRun.sourceMessageId!, async (state) => {
+          state.removed.add("no-sunday-messages");
+        });
+        const counter = await detect(
+          undoRun,
+          undo,
+          reading({
+            replacesKey: "no-sunday-messages",
+            key: "no-sunday-messages",
+            statement: "Agents may message clients on Sundays again.",
+          }),
+          { scope: "space", agents: [], confidence: 0.95 },
+        );
+        expect(counter).toBeUndefined();
+        expect(space.content).not.toContain("again");
+        expect(await store.changeOfMessage(undoRun.sourceMessageId!)).toBeUndefined();
+        // The same message from another process: the run's own revision rows tell it.
+        const fresh = await w.turn(undo);
+        await recordRemovalRevision(w, fresh, SPACE);
+        resetMessageRules();
+        expect(
+          await detect(
+            fresh,
+            undo,
+            reading({
+              replacesKey: "no-sunday-messages",
+              key: "no-sunday-messages",
+              statement: "Agents may message clients on Sundays again.",
+            }),
+          ),
+        ).toBeUndefined();
+      });
+    } finally {
+      resetMessageRules();
+      await w.cleanup();
+    }
+  }, 120_000);
+
+  // FORK.md 1.64 (live 1130f D3): the direction step was unsure and finished after the reply.
+  it("live 1130f D3: a late unsure scope verdict follows as one chat line, never twice", async () => {
+    const w = await world("Briefs pivot late line");
+    resetMessageRules();
+    try {
+      await runAsTenant(w.actor, async () => {
+        const run = await w.turn("keep reports under one page", { status: "completed" });
+        const pivot = {
+          changeId: randomUUID(),
+          key: "one-page",
+          statement: "Reports fit one page.",
+          affected: 0,
+          scope: "agent" as const,
+          savedFor: ["Chief"],
+          unsure: true,
+        };
+        expect(await sendLateScopeLine(w.deps, run, pivot, { pollMs: 5, maxWaitMs: 50 })).toBe(
+          true,
+        );
+        const lines = async () =>
+          (
+            await w.db.prisma.message.findMany({
+              where: { threadId: w.chiefThread.id, role: "bot" },
+              select: { blocks: true, runId: true },
+            })
+          ).flatMap((row) =>
+            storedMessageBlocks(row as never).flatMap((block) =>
+              block.kind === "text" ? [{ text: block.text, runId: row.runId }] : [],
+            ),
+          );
+        expect(await lines()).toEqual([
+          { text: 'Saved for Chief only; say "for all agents" to widen it.', runId: null },
+        ]);
+        // Once per message: the same verdict again, or a standing_set that told it, adds none.
+        await withMessageRule(run.sourceMessageId!, async () => undefined);
+        await sendLateScopeLine(w.deps, run, pivot, { pollMs: 5, maxWaitMs: 50 });
+        const told = await w.turn("from now on name exports date first", { status: "completed" });
+        await withMessageRule(told.sourceMessageId!, async (state) => {
+          state.lineTold = true;
+        });
+        expect(
+          await sendLateScopeLine(
+            w.deps,
+            told,
+            { ...pivot, changeId: randomUUID() },
+            {
+              pollMs: 5,
+              maxWaitMs: 50,
+            },
+          ),
+        ).toBe(false);
+        expect(await lines()).toHaveLength(1);
+
+        // Wired: a direction verdict later than the first model call sends it after the run.
+        const slow = await w.turn("from now on sign reports with my initials");
+        let finish!: (value: typeof pivot) => void;
+        const verdict = new Promise<typeof pivot>((resolve) => {
+          finish = resolve;
+        });
+        await briefPromptState(w.deps, slow, {
+          ownerStartedRun: true,
+          config: briefConfig({ BRIEF_GATE_FIRST_CALL_WAIT_MS: "1" }),
+          gateJudge: judgeOf(SMALL),
+          directionChange: () => verdict,
+        });
+        await w.db.prisma.run.update({ where: { id: slow.id }, data: { status: "completed" } });
+        finish({ ...pivot, changeId: randomUUID() });
+        await vi.waitFor(async () => expect(await lines()).toHaveLength(2), { timeout: 10_000 });
+      });
+    } finally {
+      resetMessageRules();
+      await w.cleanup();
+    }
+  }, 60_000);
 
   // Integration 1129 (part 2): the gate no longer holds the run's first model call.
   // FORK.md 1.57 (live 1129f D20): the agent re-briefed while the direction judge was still
