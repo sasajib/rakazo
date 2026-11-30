@@ -3441,6 +3441,36 @@ known conflicts**. "Seams" are the upstream files the fork edits; everything els
 - **Likely upstream conflicts:** `computer-support.ts` (`resolveBotWorkspacePath`, already fork 1.36),
   `run-assembly-capabilities.ts` (`workspaceInstruction`), `run-tools-computer.ts` (shell `env`).
 
+### 1.60 Typed answers to Waiting-on-you cards of the attention kinds reach the agent
+- **Why:** live 2026-11-30 04:30 UTC, twice: he typed the answer to an `owner_need` work card ("Give a follow-up time for
+  the home owners and tenants deal paper", Umar) and got HTTP 400 "That answer could not be applied.". An owner_need
+  card asks for a concrete thing (1.54), but the API's `attention` hook only took the buttons for work, parked
+  workstream, direction and brief-budget cards, so `answerInboxItem` (reached 0) reopened the card and refused it.
+- **What:** (1) work cards (owner_need, stalled_work): a typed answer = "I gave it": the work is reopened with
+  `note` = his words; `work.update` reopen (internal service input; the public `work.update` contract is unchanged)
+  passes it to `workSendText({ownerSays})`, which puts `My answer: "<text>"` before the request quote, so ONE message
+  goes to the owning agent. The card is answered with his text. (2) direction, parked_workstream, brief_budget cards:
+  his words map to no action, so `wordsToAgentChat` sends them as his message to the asker agent's chat (the existing
+  `sendAsOwner`, `inboxProseAnswerText`); the hook returns `"chat"` and the card is answered via `chat` with his text.
+  Brief approval/directions cards keep the old behaviour (text = change / own reference). (3) a truly refused answer
+  (no agent to give the words to, a feature that moved on) keeps the card open with `INBOX_REFUSED_ANSWER` ("Pick one
+  of the options: this answer could not be applied to the card."). (4) web: `cardTakesTypedAnswer` hides the text box
+  only on a direction/parked card without an asking agent (the only cards a typed answer can never reach).
+- **Files/seams:** `packages/adapters/src/decisions/inbox.ts` (`InboxAnswerHooks.attention` returns `boolean | "chat"`,
+  `answerAsker`, `answerInboxItem` answeredVia), `apps/api/src/bots/decisions.ts` (`hooks().attention`, `Services.work`),
+  `apps/api/src/work/work-ledger.ts` (`workSendText.ownerSays`, `update` reopen `note`),
+  `apps/web/src/pages/space/{WaitingOnYou.tsx,inbox-answer.ts}`.
+- **Migration:** none. **Env:** none.
+- **Guarding tests:** `apps/api/src/bots/decisions-inbox-text.postgres.test.ts` (owner_need text reopens the work, one
+  send containing his words, card answered; direction text goes to the chat, answeredVia chat; a refused answer keeps
+  the card open with the new text; without the hook change 2 of 3 fail), `apps/api/src/work/work-send-text.test.ts`,
+  `apps/web/src/pages/space/inbox-answer.test.ts`, journey `46m` (real API: owner_need card from a waiting_on_owner
+  work item, `inbox/answer {text}` -> answered, exactly one user message with his words in the agent's chat, work no
+  longer waiting on him).
+- **Live verify:** on an open owner_need card type an answer and Send: the card leaves the list, the agent's chat shows
+  "Please pick this up again and finish it: <title> / My answer: "<text>"" and the agent runs.
+- **Likely upstream conflicts:** `decisions/inbox.ts` (`answerInboxItem`), `work-ledger.ts` (`update`), `WaitingOnYou.tsx`.
+
 ### 1.61 Skill learning Auto never asks: every curator proposal is applied, his own skills too, revertible (owner order 2026-11-30)
 - **Why:** his words: "for skill, there is question should we keep skill, that should be automatic. not a questionable
   thing". Skill learning was Auto for the Space and all 14 agents, yet at 01:30 UTC 2026-11-30 "Waiting on you" got

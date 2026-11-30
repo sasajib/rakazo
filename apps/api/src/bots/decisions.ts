@@ -82,7 +82,8 @@ type Services = {
   work?: {
     update(
       actor: Actor,
-      input: { id: string; action: "reopen" | "done" | "drop" },
+      /** Fork (FORK.md 1.60): `note` = his own words, sent to the agent with the reopen. */
+      input: { id: string; action: "reopen" | "done" | "drop"; note?: string },
     ): Promise<{ item: unknown }>;
     updateWorkstream(actor: Actor, input: { id: string; state: string }): Promise<{ ok: boolean }>;
   };
@@ -258,11 +259,23 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
       });
     },
     // Integration 1129: one tap in the inbox is the feature's own procedure, as its card calls it.
+    // Fork (FORK.md 1.60): his own words always reach someone. On a work card they are what he
+    // gave (the work reopens with them); where they map to no action they go to the agent's
+    // chat as his message, and the card is answered via the chat.
     async attention(asker, item, answer) {
       const id = asker.targetId;
       if (!id) return false;
       const text = answer.text?.trim() || undefined;
       const option = answer.optionId;
+      const wordsToAgentChat = async (): Promise<"chat" | false> => {
+        if (!text || !asker.botId) return false;
+        await sendAsOwner(actor, {
+          botId: asker.botId,
+          text: inboxProseAnswerText(item.question, text),
+          clientNonce: `inbox:${item.id}:${asker.botId}`,
+        });
+        return "chat";
+      };
       if (item.kind === "brief") {
         if (!services.briefs) return false;
         if (item.blockKind === "brief_directions") {
@@ -272,7 +285,8 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
             ...(option ? { directionId: option } : { reference: text }),
           });
         } else if (item.blockKind === "brief_budget") {
-          if (option !== "continue" && option !== "stop") return false;
+          if (option !== "continue" && option !== "stop")
+            return option ? false : wordsToAgentChat();
           await services.briefs.budget(actor, { briefId: id, decision: option });
         } else if (option === "approve" || option === "skip") {
           await services.briefs.decide(actor, { briefId: id, decision: option });
@@ -283,6 +297,7 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
         return true;
       }
       if (item.kind === "direction") {
+        if (!option) return wordsToAgentChat();
         if (!services.briefs || (option !== "apply" && option !== "not_a_change")) return false;
         await services.briefs.decideDirectionChange(actor, {
           changeId: id,
@@ -290,13 +305,24 @@ export function createDecisionsService(deps: Deps, sendAsOwner: SendAsOwner, ser
         });
         return true;
       }
-      if (!services.work) return false;
       if (item.blockKind === "parked_workstream") {
-        if (option !== "now" && option !== "dropped") return false;
+        if (!option) return wordsToAgentChat();
+        if (!services.work || (option !== "now" && option !== "dropped")) return false;
         return (await services.work.updateWorkstream(actor, { id, state: option })).ok;
       }
-      if (option !== "reopen" && option !== "done" && option !== "drop") return false;
-      return Boolean((await services.work.update(actor, { id, action: option })).item);
+      if (!services.work) return option ? false : wordsToAgentChat();
+      // A typed answer to a work card is the thing he was asked for: the agent goes on with it.
+      const action = option ?? (text ? "reopen" : undefined);
+      if (action !== "reopen" && action !== "done" && action !== "drop") return false;
+      return Boolean(
+        (
+          await services.work.update(actor, {
+            id,
+            action,
+            ...(action === "reopen" && text ? { note: text } : {}),
+          })
+        ).item,
+      );
     },
   });
 

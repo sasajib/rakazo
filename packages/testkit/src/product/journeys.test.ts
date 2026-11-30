@@ -4623,6 +4623,53 @@ describeJourneys("required product journeys", () => {
       }
     });
 
+    // FORK.md 1.60 (live 1130): an owner_need card asks him for a concrete thing; typing it in
+    // the card's box was refused ("That answer could not be applied."). His words go on to the
+    // agent with the work.
+    it("46m: his typed answer to a work card that asks him for something reopens the work and reaches the agent", async () => {
+      const { cookie, bot, chat } = await newChief("Inbox Typed");
+      const owner = await prisma.bot.findUniqueOrThrow({
+        where: { id: bot.id },
+        select: { spaceId: true, userId: true },
+      });
+      const work = await prisma.workItem.create({
+        data: {
+          spaceId: owner.spaceId,
+          userId: owner.userId,
+          threadId: chat.id,
+          ownerBotId: bot.id,
+          title: "Deal paper for the home owners and tenants",
+          state: "waiting_on_owner",
+          stateReason: "waiting on him: Give a follow-up time for the deal paper",
+        },
+      });
+      type Shown = Item & { blockKind: string; workItemId: string | null };
+      let card: Shown | undefined;
+      await waitForDatabase(async () => {
+        card = (await rpc<Shown[]>(app, cookie, "inbox/list", { state: "open" })).find(
+          (item) => item.kind === "work" && item.workItemId === work.id,
+        );
+        return Boolean(card);
+      });
+      expect(card).toMatchObject({ blockKind: "owner_need" });
+      const words = "Follow up with them on Thursday at 10am";
+      const answered = await rpc<Shown>(app, cookie, "inbox/answer", { id: card!.id, text: words });
+      expect(answered).toMatchObject({ state: "answered", answer: words });
+      await waitForDatabase(async () =>
+        (await prisma.message.findMany({ where: { threadId: chat.id, role: "user" } })).some(
+          (row) => JSON.stringify(storedMessageBlocks(row)).includes(words),
+        ),
+      );
+      const sent = (
+        await prisma.message.findMany({ where: { threadId: chat.id, role: "user" } })
+      ).filter((row) => JSON.stringify(storedMessageBlocks(row)).includes(words));
+      expect(sent).toHaveLength(1);
+      expect((await prisma.workItem.findUniqueOrThrow({ where: { id: work.id } })).state).not.toBe(
+        "waiting_on_owner",
+      );
+      await rpc(app, cookie, "threads/stop", { botId: bot.id }).catch(() => undefined);
+    });
+
     // Integration 1129: the reply never waits for the reading of it, and the "finished"
     // notification waits for it only REPLY_JUDGE_PUSH_WAIT_MS, then goes out by the earlier rule.
     it("46i: the agent asks, he does not answer, the agent later reports it done in the same chat: the item is retired without him", async () => {

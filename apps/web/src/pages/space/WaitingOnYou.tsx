@@ -18,6 +18,7 @@ import { useSpaceQueries } from "../../lib/query/query";
 import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { useAppRail } from "../shell/app-rail";
+import { cardTakesTypedAnswer } from "./inbox-answer";
 
 /**
  * Fork (FORK.md 1.46): "Waiting on you" and "Decisions". One list of everything that waits on the
@@ -150,6 +151,8 @@ function InboxCard({ item }: { item: InboxItem }) {
   const chat = item.askers.find((asker) => asker.botId);
   // A secret, a sign-in or another card that needs its own screen is answered in its chat.
   const chatOnly = item.kind === "chat";
+  // Fork (FORK.md 1.60): hide the box only on a card no typed answer can be applied to.
+  const typed = cardTakesTypedAnswer(item);
   return (
     <section
       data-testid="inbox-item"
@@ -211,24 +214,27 @@ function InboxCard({ item }: { item: InboxItem }) {
               </Button>
             ))}
           </div>
-          <form
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (text.trim()) void run(() => rpc.inbox.answer({ id: item.id, text: text.trim() }));
-            }}
-          >
-            <Input
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder={t`Answer in your own words`}
-              aria-label={t`Answer in your own words`}
-              disabled={busy}
-            />
-            <Button type="submit" size="sm" variant="outline" disabled={busy || !text.trim()}>
-              <Trans>Send</Trans>
-            </Button>
-          </form>
+          {typed ? (
+            <form
+              className="flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (text.trim())
+                  void run(() => rpc.inbox.answer({ id: item.id, text: text.trim() }));
+              }}
+            >
+              <Input
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                placeholder={t`Answer in your own words`}
+                aria-label={t`Answer in your own words`}
+                disabled={busy}
+              />
+              <Button type="submit" size="sm" variant="outline" disabled={busy || !text.trim()}>
+                <Trans>Send</Trans>
+              </Button>
+            </form>
+          ) : null}
         </>
       )}
       <div className="flex flex-wrap gap-2">

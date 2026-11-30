@@ -311,6 +311,10 @@ MARKERS = [("admissionHold", 1), ("bot_queue", 4), ("standing_set", 6), ("normal
             # shell gets AGENT_HOME, and file tools read ~/x from that folder
             ("botFolderRealPath(", 3), ("agentFolderInstruction(", 3), ("agentHomeTail(", 1),
             ("AGENT_HOME: botFolderRealPath", 1),
+            # inbox typed answers (1.60): his words on a work card reopen the work with them, on a
+            # card they map to no action they go to the agent's chat; a refusal says what to do
+            ("ownerSays", 2), ("wordsToAgentChat(", 1), ("INBOX_REFUSED_ANSWER", 1),
+            ("cardTakesTypedAnswer(", 2),
             # skill auto (1.61): Auto applies every curator proposal, his own skills too (revertible
             # byte for byte), and the worker applies pending ones of Auto agents, retiring their items
             ("ownerWritten", 2), ("restoreContent(", 1), ("applyPendingInAuto(", 2),
